@@ -6,8 +6,7 @@
 
 1. `tests/vm_test.cpp`에 실패하는 테스트: 시간 제한 0인 리미터로 반복문 없는 재귀 함수를 VM에서 돌리면 `RuntimeException`이 난다.
 2. `VM::opCall` 입구에서 `checkLimits()`를 부른다.
-3. 같은 테스트를 평가기 백엔드로도 둔다(이미 통과해야 한다).
-4. `HongIkBenchmarks`의 `fib_recursive`를 전·후로 재 차이를 PR에 적는다.
+3. 비용을 전·후로 재 PR에 적는다. `HongIkBenchmarks`는 리미터 없이 VM을 돌려 이 비용이 안 보이므로, 리미터를 붙인 피보나치(27)로 잰다. 평가기는 노드마다 이미 재므로 테스트를 더하지 않는다.
 
 ## PR 3. `refactor/parse-source` (S1)
 

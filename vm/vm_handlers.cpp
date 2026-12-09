@@ -152,6 +152,7 @@ void VM::opLoop() {
 }
 
 void VM::opCall() {
+    checkLimits();
     uint8_t argCount = readByte();
     auto& callee     = peek(argCount);
 
