@@ -7,10 +7,9 @@
 #include "ast/literals.h"
 #include "ast/statements.h"
 #include "lexer/lexer.h"
-#include "parser/parser.h"
+#include "parser/source.h"
 #include "run_source_helper.h"
 #include "utf8_converter/utf8_converter.h"
-#include "util/token_utils.h"
 #include <gtest/gtest.h>
 #include <sstream>
 #include <string>
@@ -20,18 +19,11 @@ using test_helper::runSourceFile;
 
 namespace {
 
-    std::shared_ptr<Program> parseSource(Parser& parser, const std::string& src) {
-        Lexer lexer;
-        auto tokens = lexer.Tokenize(Utf8Converter::Convert(src));
-        token_utils::appendMissingBlockClosers(tokens);
-        return parser.Parsing(tokens);
-    }
-
     // 소스 한 줄짜리 식 문장의 식 노드
     std::shared_ptr<Expression> parseSingleExpression(const std::string& src) {
-        Parser parser;
-        auto program = parseSource(parser, src + "\n");
-        EXPECT_TRUE(parser.getErrors().empty()) << parser.getErrors().front();
+        auto parsed  = parseSource(src + "\n");
+        auto program = parsed.program;
+        EXPECT_TRUE(parsed.errors.empty()) << parsed.errors.front();
         if (program->statements.size() != 1) {
             ADD_FAILURE() << "문장 수가 1이 아님: " << program->statements.size();
             return nullptr;
@@ -51,15 +43,14 @@ namespace {
     }
 
     std::string firstParseError(const std::string& src) {
-        Parser parser;
-        parseSource(parser, src);
-        return parser.getErrors().empty() ? std::string() : parser.getErrors().front();
+        auto parsed = parseSource(src);
+        return parsed.errors.empty() ? std::string() : parsed.errors.front();
     }
 
     TypeChecker::Result typeCheck(const std::string& src) {
-        Parser parser;
-        auto program = parseSource(parser, src);
-        EXPECT_TRUE(parser.getErrors().empty()) << parser.getErrors().front();
+        auto parsed  = parseSource(src);
+        auto program = parsed.program;
+        EXPECT_TRUE(parsed.errors.empty()) << parsed.errors.front();
         TypeChecker tc;
         return tc.check(program);
     }
@@ -155,9 +146,9 @@ TEST(InterpolationParserTest, NestedInterpolationInsideInnerString) {
 }
 
 TEST(InterpolationParserTest, InnerNodesCarryStringLine) {
-    Parser parser;
-    auto program = parseSource(parser, "정수 a = 1\n\n출력(\"{a + 1}\")\n");
-    ASSERT_TRUE(parser.getErrors().empty());
+    auto parsed  = parseSource("정수 a = 1\n\n출력(\"{a + 1}\")\n");
+    auto program = parsed.program;
+    ASSERT_TRUE(parsed.errors.empty());
     auto stmt = std::dynamic_pointer_cast<ExpressionStatement>(program->statements.back());
     ASSERT_NE(stmt, nullptr);
     auto* call = dynamic_cast<CallExpression*>(stmt->expression.get());
@@ -201,10 +192,9 @@ TEST(InterpolationParserTest, NestedErrorHintAppearsOnce) {
 }
 
 TEST(InterpolationParserTest, DiagnosticPointsAtStringToken) {
-    Parser parser;
-    parseSource(parser, "출력(\"{1 +}\")\n");
-    ASSERT_EQ(parser.getDiagnostics().size(), 1u);
-    const auto& d = parser.getDiagnostics()[0];
+    auto parsed = parseSource("출력(\"{1 +}\")\n");
+    ASSERT_EQ(parsed.diagnostics.size(), 1u);
+    const auto& d = parsed.diagnostics[0];
     EXPECT_EQ(d.line, 1);
     EXPECT_EQ(d.column, 3); // 출(0)력(1)((2)"(3)
     EXPECT_GT(d.endColumn, d.column);

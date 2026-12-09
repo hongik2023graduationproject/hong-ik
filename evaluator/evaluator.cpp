@@ -4,14 +4,11 @@
 #include "../ast/literals.h"
 #include "../environment/environment.h"
 #include "../exception/exception.h"
-#include "../lexer/lexer.h"
 #include "../object/builtin_registry.h"
-#include "../parser/parser.h"
-#include "../utf8_converter/utf8_converter.h"
 #include "../util/checked_int.h"
 #include "../util/path_utils.h"
 #include "../util/slice_utils.h"
-#include "../util/token_utils.h"
+#include "../parser/source.h"
 #include "../util/type_utils.h"
 #include "../util/utf8_utils.h"
 #include <cmath>
@@ -1332,21 +1329,12 @@ shared_ptr<Object> Evaluator::evalImport(const string& filename, Environment* en
         fileContent = oss.str();
     }
 
-    // 파일 전체를 한 번에 토큰화한다 (FileMode와 동일). 줄 단위로 나눠 토큰화하면
-    // 블록 안의 빈 줄이 입력 끝 빈 줄로 취급돼 블록을 닫아 버린다.
-    Lexer importLexer;
-    if (fileContent.empty() || fileContent.back() != '\n') {
-        fileContent += "\n";
+    auto parsed = parseSource(fileContent);
+    if (parsed.tokens.empty()) return nullptr;
+    if (!parsed.errors.empty()) {
+        throw RuntimeException("임포트 파싱 오류: " + parsed.errors.front(), current_line);
     }
-    auto allTokens = importLexer.Tokenize(Utf8Converter::Convert(fileContent));
-    token_utils::appendMissingBlockClosers(allTokens);
-    if (allTokens.empty()) return nullptr;
-
-    Parser importParser;
-    auto program = importParser.Parsing(allTokens);
-    if (!importParser.getErrors().empty()) {
-        throw RuntimeException("임포트 파싱 오류: " + importParser.getErrors().front(), current_line);
-    }
+    auto program = parsed.program;
 
     shared_ptr<Object> result = nullptr;
     for (const auto& statement : program->statements) {

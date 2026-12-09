@@ -2,10 +2,7 @@
 
 #include "evaluator/evaluator.h"
 #include "exception/exception.h"
-#include "lexer/lexer.h"
-#include "parser/parser.h"
-#include "utf8_converter/utf8_converter.h"
-#include "util/token_utils.h"
+#include "parser/source.h"
 #include "vm/compiler.h"
 #include "vm/vm.h"
 #include <fstream>
@@ -26,24 +23,16 @@ namespace bench {
     }
 
     std::shared_ptr<Program> parseOnly(const std::string& source) {
-        std::string src = source;
-        if (src.empty() || src.back() != '\n') {
-            src += '\n';
-        }
-        Lexer lexer;
-        std::vector<std::shared_ptr<Token>> tokens;
+        ParsedSource parsed;
         try {
-            tokens = lexer.Tokenize(Utf8Converter::Convert(src));
+            parsed = parseSource(source);
         } catch (const ParseError& e) {
             throw std::runtime_error(std::string("시나리오 렉스 에러: ") + e.what());
         }
-        token_utils::appendMissingBlockClosers(tokens);
-        Parser parser;
-        auto program = parser.Parsing(tokens);
-        if (!parser.getErrors().empty()) {
-            throw std::runtime_error("시나리오 파스 에러: " + parser.getErrors().front());
+        if (!parsed.errors.empty()) {
+            throw std::runtime_error("시나리오 파스 에러: " + parsed.errors.front());
         }
-        return program;
+        return parsed.program;
     }
 
     ScenarioProgram prepare(const std::string& source) {

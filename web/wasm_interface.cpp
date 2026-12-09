@@ -1,13 +1,11 @@
 #include "wasm_interface.h"
 #include "../exception/exception.h"
 #include "../util/json_util.h"
-#include "../util/token_utils.h"
+#include "../parser/source.h"
 #include <sstream>
 
 WasmInterface::WasmInterface() {
     setupIOContext();
-    lexer = std::make_unique<Lexer>();
-    parser = std::make_unique<Parser>();
     evaluator = std::make_unique<Evaluator>(&ioCtx, nullptr);
 }
 
@@ -56,19 +54,13 @@ std::string WasmInterface::Execute(const std::string& code, long long timeoutMs)
     try {
         ExecutionLimiter limiter(timeoutMs);
 
-        auto utf8Strings = Utf8Converter::Convert(code + "\n");
-        auto tokens = lexer->Tokenize(utf8Strings);
-        token_utils::appendMissingBlockClosers(tokens);
-
-        auto program = parser->Parsing(tokens);
-        // 파서가 에러를 errors{}에 모으기만 하고 그대로 진행하면, 깨진 AST가 silent하게 실행돼
-        // 사용자에게 진단이 전혀 노출되지 않는다. 첫 파싱 오류를 surface한다.
-        if (!parser->getErrors().empty()) {
-            throw RuntimeException(parser->getErrors().front());
+        auto parsed = parseSource(code);
+        if (!parsed.errors.empty()) {
+            throw RuntimeException(parsed.errors.front());
         }
 
-        auto result = useVM ? executeWithVM(program, limiter)
-                            : executeWithEvaluator(program, limiter);
+        auto result = useVM ? executeWithVM(parsed.program, limiter)
+                            : executeWithEvaluator(parsed.program, limiter);
 
         json << "{\"success\":true";
         json << ",\"output\":\"" << json_util::escape(outputBuffer) << "\"";
@@ -133,8 +125,6 @@ std::string WasmInterface::GetTokens(const std::string& code) {
 void WasmInterface::Reset() {
     outputBuffer.clear();
     setupIOContext();
-    lexer = std::make_unique<Lexer>();
-    parser = std::make_unique<Parser>();
     evaluator = std::make_unique<Evaluator>(&ioCtx, nullptr);
     memFs.Clear();
 }

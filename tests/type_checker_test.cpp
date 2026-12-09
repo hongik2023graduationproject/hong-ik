@@ -2,9 +2,8 @@
 #include "lexer/lexer.h"
 #include "object/builtin_registry.h"
 #include "object/builtin_signatures.h"
-#include "parser/parser.h"
+#include "parser/source.h"
 #include "utf8_converter/utf8_converter.h"
-#include "util/token_utils.h"
 #include "util/type.h"
 #include <gtest/gtest.h>
 #include <sstream>
@@ -13,20 +12,13 @@
 
 namespace {
 
-// 소스 문자열 → AST → TypeChecker 진단. 파일 모드와 동일하게 전체를 한 번에
-// 토크나이즈 (Tokenize는 호출마다 line을 리셋하므로 줄 단위 호출은 줄 번호를 잃는다)
-// 후 블록 클로저 보정 (repl.cpp FileMode 파이프라인 준용).
+// 소스 문자열 → AST → TypeChecker 진단. 파일 모드와 같은 parseSource를 쓴다.
 TypeChecker::Result checkSource(TypeChecker& tc, const std::string& source) {
-    Lexer lexer;
-    auto utf8 = Utf8Converter::Convert(source);
-    auto tokens = lexer.Tokenize(utf8);
-    token_utils::appendMissingBlockClosers(tokens);
-    Parser parser;
-    auto program = parser.Parsing(tokens);
-    if (!parser.getErrors().empty()) {
-        ADD_FAILURE() << "parse error: " << parser.getErrors().front();
+    auto parsed = parseSource(source);
+    if (!parsed.errors.empty()) {
+        ADD_FAILURE() << "parse error: " << parsed.errors.front();
     }
-    return tc.check(program);
+    return tc.check(parsed.program);
 }
 
 // 단일 진단 검증 헬퍼

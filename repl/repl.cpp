@@ -5,7 +5,7 @@
 #include "../utf8_converter/utf8_converter.h"
 #include "../error/hongik_error.h"
 #include "../exception/exception.h"
-#include "../util/token_utils.h"
+#include "../parser/source.h"
 #include <fstream>
 #include <iostream>
 #include <regex>
@@ -149,16 +149,14 @@ int Repl::FileMode(const string& filename) {
         code += fileLine;
         code += "\n";
     }
-    auto utf8   = Utf8Converter::Convert(code);
-    auto tokens = lexer->Tokenize(utf8);
-    token_utils::appendMissingBlockClosers(tokens);
-    if (tokens.empty()) return 0;
+    auto parsed = parseSource(code);
+    if (parsed.tokens.empty()) return 0;
 
     try {
-        auto program = parser->Parsing(tokens);
-        if (!parser->getErrors().empty()) {
-            throw RuntimeException(parser->getErrors().front());
+        if (!parsed.errors.empty()) {
+            throw RuntimeException(parsed.errors.front());
         }
+        auto program = parsed.program;
         if (typeCheckMode != TypeCheckMode::Off) {
             auto result = typeChecker->check(program);
             printTypeDiagnostics(result.diagnostics, typeCheckMode == TypeCheckMode::Strict);

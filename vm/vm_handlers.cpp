@@ -1,13 +1,10 @@
 // VM — opcode 핸들러 구현 (Phase 2-2 분할: 실행 루프·스택·binaryOp는 vm.cpp 참조)
 #include "../environment/environment.h"
 #include "../exception/exception.h"
-#include "../lexer/lexer.h"
-#include "../parser/parser.h"
-#include "../utf8_converter/utf8_converter.h"
 #include "../util/checked_int.h"
 #include "../util/path_utils.h"
 #include "../util/slice_utils.h"
-#include "../util/token_utils.h"
+#include "../parser/source.h"
 #include "../util/type_utils.h"
 #include "../util/utf8_utils.h"
 #include "compiler.h"
@@ -928,24 +925,13 @@ void VM::opImport() {
     importBuffer << importFile.rdbuf();
     string source = importBuffer.str();
 
-    // Lexer -> Parser -> Compiler pipeline
-    // 파일 전체를 한 번에 토큰화한다 (FileMode와 동일). 줄 단위로 나눠 토큰화하면
-    // 블록 안의 빈 줄이 입력 끝 빈 줄로 취급돼 블록을 닫아 버린다.
-    Lexer importLexer;
-    if (source.empty() || source.back() != '\n') {
-        source += "\n";
-    }
-    auto allTokens = importLexer.Tokenize(Utf8Converter::Convert(source));
-    token_utils::appendMissingBlockClosers(allTokens);
-
-    Parser importParser;
-    auto program = importParser.Parsing(allTokens);
-    if (!importParser.getErrors().empty()) {
-        throw RuntimeException("임포트 파싱 오류: " + importParser.getErrors().front(), currentLine());
+    auto parsed = parseSource(source);
+    if (!parsed.errors.empty()) {
+        throw RuntimeException("임포트 파싱 오류: " + parsed.errors.front(), currentLine());
     }
 
     Compiler importCompiler;
-    auto importedFn = importCompiler.Compile(program);
+    auto importedFn = importCompiler.Compile(parsed.program);
 
     // Store ownership
     importedModules.push_back(importedFn);

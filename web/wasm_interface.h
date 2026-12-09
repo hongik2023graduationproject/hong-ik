@@ -7,12 +7,10 @@
 #include "../sandbox/execution_limiter.h"
 #include "../analyzer/analyzer.h"
 #include "../error/hongik_error.h"
-#include "../lexer/lexer.h"
-#include "../parser/parser.h"
+#include "../ast/program.h"
 #include "../evaluator/evaluator.h"
 #include "../vm/compiler.h"
 #include "../vm/vm.h"
-#include "../utf8_converter/utf8_converter.h"
 #include "memory_filesystem.h"
 
 // 웹 환경용 WASM 인터페이스
@@ -52,8 +50,6 @@ public:
     void DeleteFile(const std::string& path);
 
 private:
-    std::unique_ptr<Lexer> lexer;
-    std::unique_ptr<Parser> parser;
     std::unique_ptr<Evaluator> evaluator;
 
     IOContext ioCtx;
