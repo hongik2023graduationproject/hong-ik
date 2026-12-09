@@ -3,7 +3,7 @@
 #ifndef HONGIK_TESTS_RUN_SOURCE_HELPER_H
 #define HONGIK_TESTS_RUN_SOURCE_HELPER_H
 
-#include "repl/repl.h"
+#include "cli/repl.h"
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
