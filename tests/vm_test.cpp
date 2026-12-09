@@ -1057,6 +1057,22 @@ TEST_F(VMTest, TimeoutZeroFiresImmediatelyInLoop) {
         RuntimeException);
 }
 
+TEST_F(VMTest, TimeoutStopsRecursionWithoutLoops) {
+    // 반복문이 없는 재귀도 시간 제한에 걸려야 한다.
+    // 깨지면: 웹 플레이그라운드에서 재귀 함수가 5초 제한을 무시하고 탭을 붙잡는다(피보나치 36이 42초).
+    ExecutionLimiter limiter(0, ExecutionLimiter::DEFAULT_MAX_LOOP_ITERATIONS);
+    EXPECT_THROW(
+        {
+            runVMWithLimiter("함수 피보나치(정수 수) -> 정수:\n"
+                             "    만약 수 <= 1 라면:\n"
+                             "        리턴 수\n"
+                             "    리턴 피보나치(수 - 1) + 피보나치(수 - 2)\n"
+                             "피보나치(20)\n",
+                &limiter);
+        },
+        RuntimeException);
+}
+
 // ---- VM 최적화 사이클 1: 빌트인 경계 시맨틱 잠금 (spec D2·D3) ----
 // 길이 fast path(VM 네이티브 경로)가 registry 구현과 동일하게 동작하는지 고정.
 TEST(VMBuiltinBoundary, LengthSemanticsLocked) {
