@@ -12,7 +12,7 @@
 | S1 | 소스 → `Program`(UTF-8 쪼개기 → 토큰화 → 빠진 블록 닫기 → 파싱)이 일곱 곳(repl 둘, wasm, lsp, benchmarks, evaluator·vm의 가져오기)에 있다 | `syntax/source.h`의 함수 하나 |
 | S2 | UTF-8 코드포인트 쪼개기가 `Utf8Converter::Convert`와 `utf8::toCodePoints` 두 벌이다 | `common/utf8.h` 하나 |
 | S3 | `util/`에 주인이 다른 것이 섞였다. 정적 타입 모델(`type.h`)은 analyzer만 쓰고, `type_utils.h`는 `vm/opcode.h`를 include해 공용 층이 VM에 기댄다. 블록 닫기(`token_utils.h`)는 문법의 일이다 | 각자 주인 폴더로. `common/`에는 모두가 쓰는 것만 |
-| S4 | 오류가 `exception/`(던지는 예외)과 `error/`(`HongIkError`)로 갈렸다. `HongIkError`는 던지는 곳이 없어 wasm의 `catch`는 닿지 않고, repl은 정적 함수 `formatError` 하나만 쓴다 | 예외는 `common/errors.h` 한 곳. `HongIkError`는 지우고, 오류 JSON은 wasm이, 소스 줄을 붙인 출력은 cli가 만든다 |
+| S4 | 오류가 `exception/`(던지는 예외)과 `error/`(`HongIkError`)로 갈렸다. `HongIkError`는 던지는 곳이 없어 wasm의 `catch`는 닿지 않고, repl은 정적 함수 `formatError` 하나만 쓴다 | 예외는 던지는 층에: 파스 오류는 `syntax/parse_error.h`, 런타임 예외는 `runtime/runtime_exception.h`. `HongIkError`는 지우고, 소스 줄을 붙인 출력은 cli가 만든다 |
 | S5 | 콘솔 REPL(`cin`·`cout`)이 코어 소스에 들어 있어 WASM에도 실린다. `Repl::FileMode`가 파일 실행도 맡는다 | 진입점(cli·lsp·wasm)을 `apps/`로. 코어 라이브러리는 입출력을 모른다 |
 | S6 | `analyzer/`에 독자가 다른 셋이 있다: 하이라이트 토큰(wasm만), 타입 검사(cli·lsp), 심볼 수집(lsp만) | 하이라이트는 `apps/wasm`, 심볼 수집은 `apps/lsp`, 타입 검사는 `src/analysis` |
 | S7 | 코어 폴더 20개가 문서·도구와 함께 루트에 평평하다 | 아래 배치 |
@@ -36,10 +36,10 @@
 
 ```
 src/                      언어 라이브러리(HongIkCore). 입출력 장치를 모른다
-├── common/               모두가 쓰는 것: utf8, errors, checked_int, slice, path, json
-├── syntax/               token, keywords, lexer, ast/, parser, source(소스 → Program)
+├── common/               모든 층이 쓰는 것: utf8, json_util
+├── syntax/               token, keywords, lexer, ast/, parser, parse_error, source(소스 → Program)
 ├── analysis/             정적 타입 모델과 타입 검사
-├── runtime/              객체, 내장 함수(builtins/), 환경, IOContext, 실행 제한
+├── runtime/              객체, 내장 함수(builtins/), 환경, IOContext, 실행 제한, 런타임 예외, checked_int, slice_utils, path_utils
 ├── vm/                   바이트코드 컴파일러, 피홀, VM(기본 백엔드)
 └── evaluator/            AST 순회 실행(--eval)
 apps/                    라이브러리를 쓰는 프로그램
@@ -76,11 +76,11 @@ benchmarks/  docs/  scripts/
 
 - **D1**: 시간 확인을 `opCall` 입구에 더한다. 호출마다 `steady_clock`을 읽는 비용은 벤치마크(`HongIkBenchmarks`의 재귀 시나리오)로 전·후를 재고, 눈에 띄면 호출 N번마다 재는 방식으로 바꾼다. 평가기는 노드마다 이미 잰다.
 - **S1**: `parseSource(text)`가 토큰과 `Program`, 파서 오류·진단을 돌려준다. 렉서 오류는 지금처럼 던진다. 호출자의 오류 처리(wasm·cli는 첫 파서 오류를 던짐, lsp는 진단으로 모음, 가져오기는 문구를 붙임)는 호출자에 남는다. 대화형 REPL은 줄마다 토큰을 이어 붙이다 블록이 닫히면 파싱하는 다른 흐름이라 그대로 둔다. 렉서는 들여쓰기 깊이를 호출 사이에 이어 쓰므로 `parseSource`는 부를 때마다 새 렉서를 만든다.
-- **S4**: `errors.h`에 `ParseError` 계열과 `RuntimeException`을 둔다. `HongIkError`와 그 테스트는 지운다. wasm의 오류 JSON은 지금 실제로 나가는 글자(`type` `RuntimeError`, `typeCode` 1, 위치 0)를 그대로 내는 함수 하나가 된다. hongik-new-web이 이 형식을 읽으므로 글자를 고정하는 테스트를 먼저 둔다.
+- **S4**: 처음에는 예외를 `common/errors.h` 한 곳에 두려 했으나, 파스 오류가 토큰을 받아 common이 syntax를 include하게 되어 경계 테스트가 막았다. 그래서 예외는 던지는 층에 둔다(`syntax/parse_error.h`, `runtime/runtime_exception.h`). `HongIkError`와 그 테스트는 지운다. wasm의 오류 JSON은 지금 실제로 나가는 글자(`type` `RuntimeError`, `typeCode` 1, 위치 0)를 그대로 내는 함수 하나가 된다. hongik-new-web이 이 형식을 읽으므로 글자를 고정하는 테스트를 먼저 둔다.
 - **S8**: `syntax/keywords.h`의 표 하나(`{글자, TokenType}`)에서 렉서 맵과 `TokenTypeToString`의 키워드 갈래를 만든다. `tests/editors/vscode_grammar_test.cpp`가 tmLanguage의 키워드 정규식에 든 낱말과 표가 같은지 본다.
 - **S9**: 릴리스 워크플로가 `wasm-latest`에 `hongik.tmLanguage.json`을 같이 올린다. new-web은 `sync-wasm.sh`처럼 받아 간다(new-web 쪽 변경은 그 저장소에서 한다).
 - **주석**: 이번 범위에서 운영 코드 주석을 일괄로 지우지 않는다. 옮기거나 고치는 함수에서만 이름과 구조로 대신할 수 있는 주석을 정리한다.
-- **이름**: 옮기면서 역할과 어긋난 이름만 바꾼다. `Utf8Converter::Convert`는 지우고 이미 있던 `utf8::toCodePoints`를 쓴다(`split`은 구분자로 쪼개는 관례와 겹친다). 끝이 잘린 바이트는 두 구현이 달리 다뤘는데(남김·버림), 입력을 조용히 버리지 않도록 남기는 쪽으로 맞춘다. 그 밖에 `analyzer` → `highlight`(wasm), `sandbox/execution_limiter` → `runtime/execution_limiter`. `Parser::Parsing` 같은 공개 메서드 이름은 이번에 두고 따로 정한다.
+- **이름**: 옮기면서 역할과 어긋난 이름만 바꾼다. `Utf8Converter::Convert`는 지우고 이미 있던 `utf8::toCodePoints`를 쓴다(`split`은 구분자로 쪼개는 관례와 겹친다). 끝이 잘린 바이트는 두 구현이 달리 다뤘는데(남김·버림), 입력을 조용히 버리지 않도록 남기는 쪽으로 맞춘다. 그 밖에 `analyzer` → `apps/wasm/highlight`(클래스 `Highlighter`), `sandbox/execution_limiter` → `runtime/execution_limiter`. `common/`의 파일 이름은 네임스페이스와 같게 둔다(`utf8.h`의 `utf8::`, `json_util.h`의 `json_util::`). `checked_int`·`slice_utils`·`path_utils`는 런타임(VM·평가기·내장 함수)만 써서 runtime으로 간다. `Parser::Parsing` 같은 공개 메서드 이름은 이번에 두고 따로 정한다.
 
 ## PR 나누기
 
