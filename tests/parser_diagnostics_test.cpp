@@ -1,12 +1,12 @@
 #include "../lexer/lexer.h"
 #include "../parser/parser.h"
-#include "../utf8_converter/utf8_converter.h"
+#include "../util/utf8_utils.h"
 #include <gtest/gtest.h>
 
 namespace {
 std::shared_ptr<Program> parseWith(Parser& parser, const std::string& src) {
     Lexer lexer;
-    return parser.Parsing(lexer.Tokenize(Utf8Converter::Convert(src)));
+    return parser.Parsing(lexer.Tokenize(utf8::toCodePoints(src)));
 }
 } // namespace
 

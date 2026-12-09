@@ -60,7 +60,6 @@ endfunction()
 # 공통 소스 (네이티브 + WASM 모두 사용)
 set(HONGIK_CORE_SOURCES
         repl/repl.cpp
-        utf8_converter/utf8_converter.cpp
         lexer/lexer.cpp
         token/token.cpp
         parser/parser.cpp
@@ -212,7 +211,7 @@ else()
 
     add_executable(HongIkTests
             tests/lexer_test.cpp
-            tests/utf8_converter_test.cpp
+            tests/utf8_utils_test.cpp
             tests/parser_test.cpp
             tests/source_test.cpp
             tests/parser_diagnostics_test.cpp

@@ -3,7 +3,6 @@
 #include "object/builtin_registry.h"
 #include "object/builtin_signatures.h"
 #include "parser/source.h"
-#include "utf8_converter/utf8_converter.h"
 #include "util/type.h"
 #include <gtest/gtest.h>
 #include <sstream>

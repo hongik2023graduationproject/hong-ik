@@ -5,7 +5,7 @@
 #include "object/built_in.h"
 #include "parser/parser.h"
 #include "sandbox/execution_limiter.h"
-#include "utf8_converter/utf8_converter.h"
+#include "util/utf8_utils.h"
 #include "vm/compiler.h"
 #include "vm/vm.h"
 #include <fstream>
@@ -44,7 +44,7 @@ protected:
 
         while (getline(stream, line)) {
             line += "\n";
-            auto utf8   = Utf8Converter::Convert(line);
+            auto utf8   = utf8::toCodePoints(line);
             auto tokens = lexer.Tokenize(utf8);
             allTokens.insert(allTokens.end(), tokens.begin(), tokens.end());
             for (auto& t : tokens) {
@@ -571,7 +571,7 @@ TEST_F(VMTest, ConstantFoldBytecodeSize) {
     Lexer lexer;
     vector<shared_ptr<Token>> allTokens;
     string source = "1 + 2\n";
-    auto utf8     = Utf8Converter::Convert(source);
+    auto utf8     = utf8::toCodePoints(source);
     auto tokens   = lexer.Tokenize(utf8);
     allTokens.insert(allTokens.end(), tokens.begin(), tokens.end());
 
@@ -947,7 +947,7 @@ namespace {
         int indent = 0;
         while (std::getline(stream, line)) {
             line += "\n";
-            auto utf8   = Utf8Converter::Convert(line);
+            auto utf8   = utf8::toCodePoints(line);
             auto tokens = lexer.Tokenize(utf8);
             allTokens.insert(allTokens.end(), tokens.begin(), tokens.end());
             for (auto& t : tokens) {
@@ -1029,7 +1029,7 @@ TEST_F(VMTest, OutputRoutesThroughIOContext) {
     ctx.print = [&captured](const std::string& s) { captured += s; };
 
     Lexer lexer;
-    auto utf8   = Utf8Converter::Convert(std::string("출력(\"안녕\")\n"));
+    auto utf8   = utf8::toCodePoints(std::string("출력(\"안녕\")\n"));
     auto tokens = lexer.Tokenize(utf8);
     Parser parser;
     auto program = parser.Parsing(tokens);

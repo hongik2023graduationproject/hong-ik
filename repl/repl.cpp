@@ -2,7 +2,7 @@
 
 #include "../lexer/lexer.h"
 #include "../token/token.h"
-#include "../utf8_converter/utf8_converter.h"
+#include "../util/utf8_utils.h"
 #include "../error/hongik_error.h"
 #include "../exception/exception.h"
 #include "../parser/source.h"
@@ -77,7 +77,7 @@ void Repl::Run() {
             }
             code += "\n";
 
-            vector<string> utf8_strings        = Utf8Converter::Convert(code);
+            vector<string> utf8_strings        = utf8::toCodePoints(code);
             vector<shared_ptr<Token>> new_tokens = lexer->Tokenize(utf8_strings);
             tokens.insert(tokens.end(), new_tokens.begin(), new_tokens.end());
 

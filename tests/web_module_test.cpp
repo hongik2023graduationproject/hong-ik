@@ -6,7 +6,7 @@
 #include "../analyzer/analyzer.h"
 #include "../io/io_interface.h"
 #include "../lexer/lexer.h"
-#include "../utf8_converter/utf8_converter.h"
+#include "../util/utf8_utils.h"
 #include "../web/wasm_interface.h"
 
 // ===== ExecutionLimiter Tests =====
@@ -347,7 +347,7 @@ protected:
 };
 
 TEST_F(LexerColumnTest, SingleCharOperatorColumn) {
-    auto utf8 = Utf8Converter::Convert("1 + 2\n");
+    auto utf8 = utf8::toCodePoints("1 + 2\n");
     auto tokens = lexer.Tokenize(utf8);
     // tokens: 1(col 0-1), +(col 2-3), 2(col 4-5), \n
     ASSERT_GE(tokens.size(), 3u);
@@ -357,7 +357,7 @@ TEST_F(LexerColumnTest, SingleCharOperatorColumn) {
 }
 
 TEST_F(LexerColumnTest, MultiCharOperatorColumn) {
-    auto utf8 = Utf8Converter::Convert("1 == 2\n");
+    auto utf8 = utf8::toCodePoints("1 == 2\n");
     auto tokens = lexer.Tokenize(utf8);
     ASSERT_GE(tokens.size(), 3u);
     EXPECT_EQ(tokens[0]->column, 0);      // "1"
@@ -367,7 +367,7 @@ TEST_F(LexerColumnTest, MultiCharOperatorColumn) {
 }
 
 TEST_F(LexerColumnTest, StringLiteralColumn) {
-    auto utf8 = Utf8Converter::Convert("\"hello\"\n");
+    auto utf8 = utf8::toCodePoints("\"hello\"\n");
     auto tokens = lexer.Tokenize(utf8);
     ASSERT_GE(tokens.size(), 1u);
     EXPECT_EQ(tokens[0]->column, 0);      // 문자열 시작 (")
@@ -375,7 +375,7 @@ TEST_F(LexerColumnTest, StringLiteralColumn) {
 }
 
 TEST_F(LexerColumnTest, IdentifierColumn) {
-    auto utf8 = Utf8Converter::Convert("abc def\n");
+    auto utf8 = utf8::toCodePoints("abc def\n");
     auto tokens = lexer.Tokenize(utf8);
     ASSERT_GE(tokens.size(), 2u);
     EXPECT_EQ(tokens[0]->column, 0);      // "abc"
@@ -385,7 +385,7 @@ TEST_F(LexerColumnTest, IdentifierColumn) {
 }
 
 TEST_F(LexerColumnTest, NumberColumn) {
-    auto utf8 = Utf8Converter::Convert("123 45\n");
+    auto utf8 = utf8::toCodePoints("123 45\n");
     auto tokens = lexer.Tokenize(utf8);
     ASSERT_GE(tokens.size(), 2u);
     EXPECT_EQ(tokens[0]->column, 0);

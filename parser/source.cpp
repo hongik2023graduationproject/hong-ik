@@ -1,7 +1,7 @@
 #include "source.h"
 
 #include "../lexer/lexer.h"
-#include "../utf8_converter/utf8_converter.h"
+#include "../util/utf8_utils.h"
 
 namespace {
 
@@ -31,7 +31,7 @@ namespace {
 ParsedSource parseSource(std::string text) {
     ParsedSource parsed;
     Lexer lexer;
-    parsed.tokens = lexer.Tokenize(Utf8Converter::Convert(endWithNewline(std::move(text))));
+    parsed.tokens = lexer.Tokenize(utf8::toCodePoints(endWithNewline(std::move(text))));
     closeOpenBlocks(parsed.tokens);
 
     Parser parser;

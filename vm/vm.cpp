@@ -5,10 +5,9 @@
 #include "../lexer/lexer.h"
 #include "../object/builtin_registry.h"
 #include "../parser/parser.h"
-#include "../utf8_converter/utf8_converter.h"
+#include "../util/utf8_utils.h"
 #include "../util/checked_int.h"
 #include "../util/type_utils.h"
-#include "../util/utf8_utils.h"
 #include "compiler.h"
 #include "vm_internal.h"
 #include <algorithm>
