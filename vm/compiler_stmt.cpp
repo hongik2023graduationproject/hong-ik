@@ -1,6 +1,6 @@
 // Compiler — 문장 컴파일 (Phase 3 분할: 코어·표현식은 compiler.cpp / compiler_expr.cpp 참조)
 #include "compiler.h"
-#include "../exception/exception.h"
+#include "../util/errors.h"
 #include "../object/type_names.h"
 #include <cmath>
 #include <limits>

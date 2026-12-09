@@ -1,5 +1,5 @@
 #include "benchmarks/runner.h"
-#include "exception/exception.h"
+#include "util/errors.h"
 #include "io/io_interface.h"
 #include "lexer/lexer.h"
 #include "object/built_in.h"

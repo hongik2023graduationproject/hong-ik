@@ -1,7 +1,7 @@
 #ifndef VM_INTERNAL_H
 #define VM_INTERNAL_H
 
-#include "../exception/exception.h"
+#include "../util/errors.h"
 #include "../object/object.h"
 #include "vm_value.h"
 

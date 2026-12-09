@@ -1,7 +1,7 @@
 #include "vm.h"
 
 #include "../environment/environment.h"
-#include "../exception/exception.h"
+#include "../util/errors.h"
 #include "../lexer/lexer.h"
 #include "../object/builtin_registry.h"
 #include "../parser/parser.h"

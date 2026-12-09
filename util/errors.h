@@ -1,5 +1,5 @@
-#ifndef EXCEPTION_H
-#define EXCEPTION_H
+#ifndef ERRORS_H
+#define ERRORS_H
 #include <exception>
 #include <string>
 #include "../token/token.h"
@@ -99,4 +99,4 @@ public:
 };
 
 
-#endif // EXCEPTION_H
+#endif // ERRORS_H

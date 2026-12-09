@@ -3,7 +3,7 @@
 #include "../ast/expressions.h"
 #include "../ast/literals.h"
 #include "../environment/environment.h"
-#include "../exception/exception.h"
+#include "../util/errors.h"
 #include "../object/builtin_registry.h"
 #include "../util/checked_int.h"
 #include "../util/path_utils.h"

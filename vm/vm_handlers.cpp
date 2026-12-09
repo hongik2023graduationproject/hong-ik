@@ -1,6 +1,6 @@
 // VM — opcode 핸들러 구현 (Phase 2-2 분할: 실행 루프·스택·binaryOp는 vm.cpp 참조)
 #include "../environment/environment.h"
-#include "../exception/exception.h"
+#include "../util/errors.h"
 #include "../util/checked_int.h"
 #include "../util/path_utils.h"
 #include "../util/slice_utils.h"

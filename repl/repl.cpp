@@ -3,8 +3,7 @@
 #include "../lexer/lexer.h"
 #include "../token/token.h"
 #include "../util/utf8_utils.h"
-#include "../error/hongik_error.h"
-#include "../exception/exception.h"
+#include "../util/errors.h"
 #include "../parser/source.h"
 #include <fstream>
 #include <iostream>
@@ -131,6 +130,14 @@ void Repl::Run() {
     }
 }
 
+static string withSourceLine(const string& message, long long line, const string& sourceLine) {
+    string formatted = "[" + to_string(line) + "행] 에러: " + message;
+    if (!sourceLine.empty()) {
+        formatted += "\n  " + sourceLine;
+    }
+    return formatted;
+}
+
 int Repl::FileMode(const string& filename) {
     std::ifstream file(filename);
     if (!file.is_open()) {
@@ -188,8 +195,7 @@ int Repl::FileMode(const string& filename) {
             errorLine = std::stoll(match[1].str());
         }
         if (errorLine > 0 && errorLine <= static_cast<long long>(sourceLines.size())) {
-            cout << HongIkError::formatError(
-                msg, errorLine, sourceLines[errorLine - 1]) << endl;
+            cout << withSourceLine(msg, errorLine, sourceLines[errorLine - 1]) << endl;
         } else {
             cout << "Error: " << msg << endl;
         }

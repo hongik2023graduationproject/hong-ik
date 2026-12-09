@@ -81,7 +81,6 @@ set(HONGIK_CORE_SOURCES
         vm/vm_handlers.cpp
         vm/peephole.cpp
         io/io_interface.cpp
-        error/hongik_error.cpp
         analyzer/analyzer.cpp
         analyzer/type_checker.cpp
         analyzer/type_checker_expr.cpp

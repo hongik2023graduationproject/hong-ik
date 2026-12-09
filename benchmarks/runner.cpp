@@ -1,7 +1,7 @@
 #include "runner.h"
 
 #include "evaluator/evaluator.h"
-#include "exception/exception.h"
+#include "util/errors.h"
 #include "parser/source.h"
 #include "vm/compiler.h"
 #include "vm/vm.h"

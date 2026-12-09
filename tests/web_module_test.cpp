@@ -2,7 +2,6 @@
 #include <thread>
 
 #include "../sandbox/execution_limiter.h"
-#include "../error/hongik_error.h"
 #include "../analyzer/analyzer.h"
 #include "../io/io_interface.h"
 #include "../lexer/lexer.h"
@@ -48,96 +47,6 @@ TEST_F(ExecutionLimiterTest, LoopCounterReset) {
     limiter.resetLoopCounter();
     EXPECT_EQ(limiter.getLoopIterationCount(), 0);
     EXPECT_NO_THROW(limiter.incrementLoopCounter());
-}
-
-// ===== HongIkError Tests =====
-
-class HongIkErrorTest : public ::testing::Test {};
-
-TEST_F(HongIkErrorTest, BasicConstruction) {
-    HongIkError err(HongIkErrorType::RUNTIME_ERROR, "테스트 에러");
-    EXPECT_EQ(err.type, HongIkErrorType::RUNTIME_ERROR);
-    EXPECT_EQ(err.message, "테스트 에러");
-    EXPECT_STREQ(err.what(), "테스트 에러");
-    EXPECT_EQ(err.location.line, 0);
-    EXPECT_TRUE(err.code.empty());
-    EXPECT_TRUE(err.suggestion.empty());
-}
-
-TEST_F(HongIkErrorTest, ConstructionWithLocation) {
-    ErrorLocation loc{10, 5, 10, 15};
-    HongIkError err(HongIkErrorType::SYNTAX_ERROR, "구문 에러", loc, "코드 조각", "수정 제안");
-    EXPECT_EQ(err.type, HongIkErrorType::SYNTAX_ERROR);
-    EXPECT_EQ(err.location.line, 10);
-    EXPECT_EQ(err.location.column, 5);
-    EXPECT_EQ(err.location.endLine, 10);
-    EXPECT_EQ(err.location.endColumn, 15);
-    EXPECT_EQ(err.code, "코드 조각");
-    EXPECT_EQ(err.suggestion, "수정 제안");
-}
-
-TEST_F(HongIkErrorTest, RuntimeErrorHelper) {
-    auto err = HongIkError::RuntimeError("런타임 문제", 42);
-    EXPECT_EQ(err.type, HongIkErrorType::RUNTIME_ERROR);
-    EXPECT_EQ(err.message, "런타임 문제");
-    EXPECT_EQ(err.location.line, 42);
-}
-
-TEST_F(HongIkErrorTest, TypeErrorHelper) {
-    auto err = HongIkError::TypeError("타입 문제", 7);
-    EXPECT_EQ(err.type, HongIkErrorType::TYPE_ERROR);
-    EXPECT_EQ(err.message, "타입 문제");
-    EXPECT_EQ(err.location.line, 7);
-}
-
-TEST_F(HongIkErrorTest, SyntaxErrorHelper) {
-    auto err = HongIkError::SyntaxError("구문 문제", 3);
-    EXPECT_EQ(err.type, HongIkErrorType::SYNTAX_ERROR);
-    EXPECT_EQ(err.message, "구문 문제");
-    EXPECT_EQ(err.location.line, 3);
-}
-
-TEST_F(HongIkErrorTest, ToJsonString) {
-    auto err = HongIkError::RuntimeError("에러 메시지", 5);
-    std::string json = err.toJsonString();
-
-    EXPECT_NE(json.find("\"type\":\"RuntimeError\""), std::string::npos);
-    EXPECT_NE(json.find("\"typeCode\":1"), std::string::npos);
-    EXPECT_NE(json.find("\"line\":5"), std::string::npos);
-}
-
-TEST_F(HongIkErrorTest, ToJsonStringWithCodeAndSuggestion) {
-    ErrorLocation loc{1, 0, 1, 10};
-    HongIkError err(HongIkErrorType::SYNTAX_ERROR, "에러", loc, "코드", "제안");
-    std::string json = err.toJsonString();
-
-    EXPECT_NE(json.find("\"type\":\"SyntaxError\""), std::string::npos);
-    EXPECT_NE(json.find("\"code\""), std::string::npos);
-    EXPECT_NE(json.find("\"suggestion\""), std::string::npos);
-}
-
-TEST_F(HongIkErrorTest, ToJsonStringWithoutOptionalFields) {
-    auto err = HongIkError::RuntimeError("에러");
-    std::string json = err.toJsonString();
-
-    EXPECT_EQ(json.find("\"code\""), std::string::npos);
-    EXPECT_EQ(json.find("\"suggestion\""), std::string::npos);
-}
-
-TEST_F(HongIkErrorTest, ToJsonEscapesSpecialChars) {
-    auto err = HongIkError::RuntimeError("에러\n\"따옴표\"포함");
-    std::string json = err.toJsonString();
-
-    // JSON에서 이스케이프 처리 확인 (\\n, \\\")
-    EXPECT_NE(json.find("\\n"), std::string::npos);
-    EXPECT_NE(json.find("\\\""), std::string::npos);
-}
-
-TEST_F(HongIkErrorTest, IsStdException) {
-    auto err = HongIkError::RuntimeError("테스트");
-    // HongIkError는 std::exception을 상속
-    const std::exception& ex = err;
-    EXPECT_STREQ(ex.what(), "테스트");
 }
 
 // ===== Analyzer Tests =====

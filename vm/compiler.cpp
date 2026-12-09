@@ -1,6 +1,6 @@
 #include "compiler.h"
 
-#include "../exception/exception.h"
+#include "../util/errors.h"
 #include "../object/type_names.h"
 #include "peephole.h"
 #include <cmath>

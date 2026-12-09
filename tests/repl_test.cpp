@@ -5,6 +5,7 @@
 #include "evaluator/evaluator.h"
 #include "parser/parser.h"
 #include "repl/repl.h"
+#include "run_source_helper.h"
 #include <cstdio>
 #include <fstream>
 #include <gtest/gtest.h>
@@ -1992,4 +1993,12 @@ TEST_F(ReplTest, EofFlushesPendingBlockBothBackends) {
         auto output = runRepl("만약 1 == 1 라면:\n    출력(\"블록\")\n", useVM);
         EXPECT_NE(output.find("블록"), string::npos) << (useVM ? "VM" : "Evaluator") << " output: " << output;
     }
+}
+
+// 파일 실행의 런타임 오류는 줄 위치와 그 줄의 소스를 함께 보여 준다.
+// 깨지면: 파일 실행 중 오류가 나도 어느 줄인지 원문이 안 보여 사용자가 줄 번호를 세어 찾아야 한다.
+TEST(ReplFileModeTest, RuntimeErrorShowsLineAndSource) {
+    auto result = test_helper::runSourceFile("출력(\"앞\")\n정수 x = 1 / 0\n", /*useVM=*/true, TypeCheckMode::Off);
+
+    EXPECT_EQ(result.output, "앞\n[2행] 에러: [줄 2] 0으로 나눌 수 없습니다.\n  정수 x = 1 / 0\n");
 }

@@ -1,7 +1,7 @@
 #include "parser.h"
 
 #include "../ast/literals.h"
-#include "../exception/exception.h"
+#include "../util/errors.h"
 #include "../lexer/lexer.h"
 #include "../util/utf8_utils.h"
 #include <algorithm>
