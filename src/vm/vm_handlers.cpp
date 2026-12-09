@@ -152,136 +152,118 @@ void VM::opCall() {
     checkLimits();
     uint8_t argCount = readByte();
     auto& callee     = peek(argCount);
-
     if (callee.isObject()) {
-        if (auto* builtin = dynamic_cast<Builtin*>(callee.asObject().get())) {
-            // '길이' fast path: 인자 vector·결과 Integer 할당·std::function 디스패치 생략 (spec D3)
-            if (argCount == 1 && builtin == lengthBuiltin_.get()) {
-                long long len;
-                if (tryLengthOf(peek(0), len)) {
-                    stack.resize(stack.size() - 2); // 인자 + callee 제거
-                    push(VMValue::Int(len));
-                    return;
-                }
-            }
-            // 제네릭 경로: 버퍼 재사용 (const& 시그니처라 호출 복사 없음, spec D2)
-            builtinArgs_.clear();
-            for (int i = 0; i < argCount; i++) {
-                builtinArgs_.push_back(peek(argCount - 1 - i).toObject());
-            }
-            stack.resize(stack.size() - argCount - 1); // 인자들 + callee 제거
-            auto result = builtin->function(builtinArgs_);
-            // builtin은 void 의미를 Null 객체로 반환한다 (nullptr 반환 안 함). fromObject가 NULL_OBJ를
-            // VMValue::Null()로 정규화.
-            push(VMValue::fromObject(result));
+        auto calleeObject = callee.asObject();
+        if (auto* builtin = dynamic_cast<Builtin*>(calleeObject.get())) {
+            callBuiltin(builtin, argCount);
+            return;
+        }
+        if (auto* closure = dynamic_cast<Closure*>(calleeObject.get())) {
+            callFunction(closure->function.get(), argCount, closure);
+            return;
+        }
+        if (auto* function = dynamic_cast<CompiledFunction*>(calleeObject.get())) {
+            callFunction(function, argCount, nullptr);
+            return;
+        }
+        if (auto* classDef = dynamic_cast<CompiledClassDef*>(calleeObject.get())) {
+            instantiateClass(classDef, calleeObject, argCount);
             return;
         }
     }
-    if (callee.isObject() && dynamic_cast<Closure*>(callee.asObject().get())) {
-        auto* cls = dynamic_cast<Closure*>(callee.asObject().get());
-        auto* fn  = cls->function.get();
-        fillDefaults(fn, argCount);
-        // 매개변수 타입 체크
-        if (!fn->paramTypeChecks.empty()) {
-            for (size_t i = 0; i < fn->paramTypeChecks.size() && i < static_cast<size_t>(fn->arity); i++) {
-                if (fn->paramTypeChecks[i] == ObjectType::NULL_OBJ) {
+    throw RuntimeException(
+        "호출할 수 없는 객체입니다: " + typeToKorean(vmValueToObjectType(callee)) + " 타입", currentLine());
+}
+
+void VM::callBuiltin(Builtin* builtin, uint8_t argCount) {
+    // '길이' fast path: 인자 vector·결과 Integer 할당·std::function 디스패치 생략 (spec D3)
+    if (argCount == 1 && builtin == lengthBuiltin_.get()) {
+        long long len;
+        if (tryLengthOf(peek(0), len)) {
+            stack.resize(stack.size() - 2); // 인자 + callee 제거
+            push(VMValue::Int(len));
+            return;
+        }
+    }
+    // 제네릭 경로: 버퍼 재사용 (const& 시그니처라 호출 복사 없음, spec D2)
+    builtinArgs_.clear();
+    for (int i = 0; i < argCount; i++) {
+        builtinArgs_.push_back(peek(argCount - 1 - i).toObject());
+    }
+    stack.resize(stack.size() - argCount - 1); // 인자들 + callee 제거
+    auto result = builtin->function(builtinArgs_);
+    // builtin은 void 의미를 Null 객체로 반환한다 (nullptr 반환 안 함). fromObject가 NULL_OBJ를
+    // VMValue::Null()로 정규화.
+    push(VMValue::fromObject(result));
+}
+
+void VM::callFunction(CompiledFunction* fn, uint8_t argCount, Closure* closure) {
+    fillDefaults(fn, argCount);
+    checkArgumentTypes(fn);
+    if (frames.size() >= FRAMES_MAX) {
+        throw RuntimeException("최대 호출 프레임 수(" + to_string(FRAMES_MAX) + ")를 초과했습니다.", currentLine());
+    }
+    CallFrame newFrame;
+    newFrame.function    = fn;
+    newFrame.ip          = 0;
+    newFrame.slotOffset  = stack.size() - fn->arity;
+    newFrame.closure     = closure;
+    newFrame.isGenerator = fn->hasYield;
+    frames.push_back(newFrame);
+}
+
+void VM::checkArgumentTypes(CompiledFunction* fn) {
+    if (!fn->paramTypeChecks.empty()) {
+        for (size_t i = 0; i < fn->paramTypeChecks.size() && i < static_cast<size_t>(fn->arity); i++) {
+            if (fn->paramTypeChecks[i] == ObjectType::NULL_OBJ) {
+                continue;
+            }
+            auto& arg          = stack[stack.size() - fn->arity + i];
+            ObjectType argType = vmValueToObjectType(arg);
+            if (argType == ObjectType::NULL_OBJ) {
+                if (i < fn->paramOptionals.size() && fn->paramOptionals[i]) {
                     continue;
                 }
-                auto& arg          = stack[stack.size() - fn->arity + i];
-                ObjectType argType = vmValueToObjectType(arg);
-                if (argType == ObjectType::NULL_OBJ) {
-                    if (i < fn->paramOptionals.size() && fn->paramOptionals[i]) {
-                        continue;
-                    }
-                    throw RuntimeException("함수 인자 타입 오류: " + to_string(i + 1)
-                                               + "번째 인자 (선택적 타입이 아닌 매개변수에 '없음' 전달)",
-                        currentLine());
-                }
-                if (argType != fn->paramTypeChecks[i]) {
-                    throw RuntimeException("함수 인자 타입 오류: " + to_string(i + 1) + "번째 인자 ("
-                                               + typeToKorean(fn->paramTypeChecks[i]) + " 필요, "
-                                               + typeToKorean(argType) + " 전달)",
-                        currentLine());
-                }
+                throw RuntimeException("함수 인자 타입 오류: " + to_string(i + 1)
+                                           + "번째 인자 (선택적 타입이 아닌 매개변수에 '없음' 전달)",
+                    currentLine());
+            }
+            if (argType != fn->paramTypeChecks[i]) {
+                throw RuntimeException("함수 인자 타입 오류: " + to_string(i + 1) + "번째 인자 ("
+                                           + typeToKorean(fn->paramTypeChecks[i]) + " 필요, "
+                                           + typeToKorean(argType) + " 전달)",
+                    currentLine());
             }
         }
-        if (frames.size() >= FRAMES_MAX) {
-            throw RuntimeException("최대 호출 프레임 수(" + to_string(FRAMES_MAX) + ")를 초과했습니다.", currentLine());
-        }
-        CallFrame newFrame;
-        newFrame.function    = fn;
-        newFrame.ip          = 0;
-        newFrame.slotOffset  = stack.size() - fn->arity;
-        newFrame.closure     = cls;
-        newFrame.isGenerator = fn->hasYield;
-        frames.push_back(newFrame);
-    } else if (callee.isObject() && dynamic_cast<CompiledFunction*>(callee.asObject().get())) {
-        auto* fn = dynamic_cast<CompiledFunction*>(callee.asObject().get());
-        fillDefaults(fn, argCount);
-        // 매개변수 타입 체크
-        if (!fn->paramTypeChecks.empty()) {
-            for (size_t i = 0; i < fn->paramTypeChecks.size() && i < static_cast<size_t>(fn->arity); i++) {
-                if (fn->paramTypeChecks[i] == ObjectType::NULL_OBJ) {
-                    continue;
-                }
-                auto& arg          = stack[stack.size() - fn->arity + i];
-                ObjectType argType = vmValueToObjectType(arg);
-                if (argType == ObjectType::NULL_OBJ) {
-                    if (i < fn->paramOptionals.size() && fn->paramOptionals[i]) {
-                        continue;
-                    }
-                    throw RuntimeException("함수 인자 타입 오류: " + to_string(i + 1)
-                                               + "번째 인자 (선택적 타입이 아닌 매개변수에 '없음' 전달)",
-                        currentLine());
-                }
-                if (argType != fn->paramTypeChecks[i]) {
-                    throw RuntimeException("함수 인자 타입 오류: " + to_string(i + 1) + "번째 인자 ("
-                                               + typeToKorean(fn->paramTypeChecks[i]) + " 필요, "
-                                               + typeToKorean(argType) + " 전달)",
-                        currentLine());
-                }
-            }
-        }
-        if (frames.size() >= FRAMES_MAX) {
-            throw RuntimeException("최대 호출 프레임 수(" + to_string(FRAMES_MAX) + ")를 초과했습니다.", currentLine());
-        }
-        CallFrame newFrame;
-        newFrame.function    = fn;
-        newFrame.ip          = 0;
-        newFrame.slotOffset  = stack.size() - fn->arity;
-        newFrame.isGenerator = fn->hasYield;
-        frames.push_back(newFrame);
-    } else if (callee.isObject() && dynamic_cast<CompiledClassDef*>(callee.asObject().get())) {
-        auto* classDef     = dynamic_cast<CompiledClassDef*>(callee.asObject().get());
-        auto instance      = make_shared<Instance>();
-        instance->classDef = dynamic_pointer_cast<ClassDef>(callee.asObject());
-        instance->fields   = make_shared<Environment>();
-        for (auto& fieldName : classDef->fieldNames) {
-            instance->fields->Set(fieldName, make_shared<Null>());
-        }
+    }
+}
 
-        if (classDef->compiledConstructor) {
-            auto* ctorFn = classDef->compiledConstructor.get();
-            fillDefaults(ctorFn, argCount);
-            // 스택: [classDef, arg1, arg2, ..., defaults...]
-            // 생성자 로컬: [자기(slot0), param1, param2, ...]
-            stack[stack.size() - ctorFn->arity - 1] = VMValue::Obj(instance);
+void VM::instantiateClass(CompiledClassDef* classDef, const std::shared_ptr<Object>& classObject, uint8_t argCount) {
+    auto instance      = make_shared<Instance>();
+    instance->classDef = dynamic_pointer_cast<ClassDef>(classObject);
+    instance->fields   = make_shared<Environment>();
+    for (auto& fieldName : classDef->fieldNames) {
+        instance->fields->Set(fieldName, make_shared<Null>());
+    }
 
-            CallFrame ctorFrame;
-            ctorFrame.function   = ctorFn;
-            ctorFrame.ip         = 0;
-            ctorFrame.slotOffset = stack.size() - ctorFn->arity - 1;
-            frames.push_back(ctorFrame);
-        } else {
-            for (int i = 0; i < argCount; i++) {
-                pop();
-            }
-            pop();
-            push(VMValue::Obj(instance));
-        }
+    if (classDef->compiledConstructor) {
+        auto* ctorFn = classDef->compiledConstructor.get();
+        fillDefaults(ctorFn, argCount);
+        // 스택: [classDef, arg1, arg2, ..., defaults...]
+        // 생성자 로컬: [자기(slot0), param1, param2, ...]
+        stack[stack.size() - ctorFn->arity - 1] = VMValue::Obj(instance);
+
+        CallFrame ctorFrame;
+        ctorFrame.function   = ctorFn;
+        ctorFrame.ip         = 0;
+        ctorFrame.slotOffset = stack.size() - ctorFn->arity - 1;
+        frames.push_back(ctorFrame);
     } else {
-        throw RuntimeException(
-            "호출할 수 없는 객체입니다: " + typeToKorean(vmValueToObjectType(callee)) + " 타입", currentLine());
+        for (int i = 0; i < argCount; i++) {
+            pop();
+        }
+        pop();
+        push(VMValue::Obj(instance));
     }
 }
 

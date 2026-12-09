@@ -1,6 +1,7 @@
 #ifndef EVALUATOR_H
 #define EVALUATOR_H
 
+#include "syntax/ast/literals.h"
 #include "syntax/ast/program.h"
 #include "runtime/environment.h"
 #include "runtime/built_in.h"
@@ -34,7 +35,37 @@ private:
 
     std::shared_ptr<Object> evalProgram(const std::shared_ptr<Program>& program, Environment* environment);
 
-    std::shared_ptr<Object> eval(Node* statement, Environment* environment);
+    std::shared_ptr<Object> eval(Node* node, Environment* environment);
+
+    std::shared_ptr<Object> evalStatement(Statement* statement, Environment* environment);
+    std::shared_ptr<Object> evalInitializationStatement(InitializationStatement* initialization_statement, Environment* environment);
+    std::shared_ptr<Object> evalAssignmentStatement(AssignmentStatement* assignment_statement, Environment* environment);
+    std::shared_ptr<Object> evalIndexAssignmentStatement(IndexAssignmentStatement* idx_assign, Environment* environment);
+    std::shared_ptr<Object> evalCompoundAssignmentStatement(CompoundAssignmentStatement* compound_statement, Environment* environment);
+    std::shared_ptr<Object> evalIfStatement(IfStatement* if_statement, Environment* environment);
+    std::shared_ptr<Object> evalWhileStatement(WhileStatement* while_statement, Environment* environment);
+    std::shared_ptr<Object> evalForEachStatement(ForEachStatement* foreach_statement, Environment* environment);
+    std::shared_ptr<Object> evalForRangeStatement(ForRangeStatement* for_range, Environment* environment);
+    std::shared_ptr<Object> evalTryCatchStatement(TryCatchStatement* trycatch, Environment* environment);
+    std::shared_ptr<Object> evalReturnStatement(ReturnStatement* return_statement, Environment* environment);
+    std::shared_ptr<Object> evalFunctionStatement(FunctionStatement* function_statement, Environment* environment);
+    std::shared_ptr<Object> evalMatchStatement(MatchStatement* match_statement, Environment* environment);
+    std::shared_ptr<Object> evalClassStatement(ClassStatement* class_statement, Environment* environment);
+
+    std::shared_ptr<Object> evalExpression(Expression* expression, Environment* environment);
+    std::shared_ptr<Object> evalPrefixExpression(PrefixExpression* prefix_expression, Environment* environment);
+    std::shared_ptr<Object> evalInfixExpression(InfixExpression* infix_expression, Environment* environment);
+    std::shared_ptr<Object> evalIdentifierExpression(IdentifierExpression* identifier_expression, Environment* environment);
+    std::shared_ptr<Object> evalCallExpression(CallExpression* call_expression, Environment* environment);
+    std::shared_ptr<Object> evalMemberAccessExpression(MemberAccessExpression* member_access, Environment* environment);
+    std::shared_ptr<Object> evalMethodCallExpression(MethodCallExpression* method_call, Environment* environment);
+    std::shared_ptr<Object> evalLambdaExpression(LambdaExpression* lambda_expression, Environment* environment);
+    std::shared_ptr<Object> evalPostfixExpression(PostfixExpression* postfix_expression, Environment* environment);
+    std::shared_ptr<Object> evalIndexExpression(IndexExpression* index_expression, Environment* environment);
+    std::shared_ptr<Object> evalSliceExpression(SliceExpression* slice_expression, Environment* environment);
+    std::shared_ptr<Object> evalTupleLiteral(TupleLiteral* tuple_literal, Environment* environment);
+    std::shared_ptr<Object> evalArrayLiteral(ArrayLiteral* array_literal, Environment* environment);
+    std::shared_ptr<Object> evalHashMapLiteral(HashMapLiteral* hashmap_literal, Environment* environment);
 
     std::shared_ptr<Object> evalBlockStatement(const std::vector<std::shared_ptr<Statement>>& statements, Environment* environment);
 

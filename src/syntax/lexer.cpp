@@ -63,7 +63,6 @@ std::vector<std::shared_ptr<Token>> Lexer::Tokenize(const std::vector<std::strin
     line_start_pos = 0;
     tokens.clear();
 
-    // 빈 문자열 예외 처리
     if (characters.empty()) {
         for (int i = indent; i >= 0; i--) {
             addToken(TokenType::END_BLOCK, "");
@@ -71,170 +70,178 @@ std::vector<std::shared_ptr<Token>> Lexer::Tokenize(const std::vector<std::strin
         return tokens;
     }
 
-
     while (current_read_position < static_cast<long long>(characters.size())) {
         token_start = current_read_position;
-        string current_character = characters[current_read_position];
-        string next_character    = (next_read_position < static_cast<long long>(characters.size())) ? characters[next_read_position] : "";
-
-        // 공백 무시 (토큰 생성 안함)
         if (at_line_start) {
-            int space_counter = 0;
-            while (current_read_position < static_cast<long long>(characters.size())
-                   && (characters[current_read_position] == " " || characters[current_read_position] == "\t")) {
-                if (characters[current_read_position] == " ") {
-                    space_counter++;
-                }
-
-                if (characters[current_read_position] == "\t") {
-                    space_counter += 4;
-                }
-
-                current_read_position++;
-                next_read_position++;
-            }
-
-            // 빈 줄·공백만 있는 줄·주석만 있는 줄은 뒤에 코드가 더 이어지면 들여쓰기에 영향을 주지 않는다.
-            // (블록 안의 빈 줄이 END_BLOCK → START_BLOCK을 만들어 파싱을 깨뜨리던 문제)
-            // 입력 끝의 빈 줄은 기존대로 들여쓰기를 반영한다 — REPL이 빈 줄로 여러 줄 입력을 끝내는 동작 유지.
-            // 이런 줄은 NEW_LINE 토큰도 만들지 않고 통째로 건너뛴다 — 토큰열이 빈 줄 없는 소스와 같아진다.
-            if (isBlankLine(current_read_position) && hasCodeAfterBlankLines(current_read_position)) {
-                while (characters[current_read_position] != "\n") {
-                    current_read_position++;
-                    next_read_position++;
-                }
-                current_read_position++;
-                next_read_position++;
-                line++;
-                line_start_pos = current_read_position;
-                continue;
-            }
-
-            const int current_indent = space_counter / 4;
-            if (indent < current_indent) {
-                // 입력 끝의 빈 줄은 블록을 닫기만 하고 새 블록을 열지 않는다
-                if (!isBlankLine(current_read_position)) {
-                    for (int i = indent; i < current_indent; i++) {
-                        addToken(TokenType::START_BLOCK, "");
-                    }
-                    indent = current_indent;
-                }
-            } else if (indent > current_indent) {
-                for (int i = indent; i > current_indent; i--) {
-                    addToken(TokenType::END_BLOCK, "");
-                }
-                indent = current_indent;
-            }
-            at_line_start = false;
-            continue;
+            readIndentation();
+        } else {
+            readToken();
         }
-
-        if (current_character == " ") {
-            current_read_position++;
-            next_read_position++;
-            continue;
-        }
-
-        // \r 문자 무시 (Windows 줄바꿈 호환)
-        if (current_character == "\r") {
-            current_read_position++;
-            next_read_position++;
-            continue;
-        }
-
-        if (current_character == "\n") {
-            current_read_position++;
-            next_read_position++;
-            addToken(TokenType::NEW_LINE, "\n");
-            line++;
-            line_start_pos = current_read_position;
-            at_line_start = true;
-            continue;
-        }
-
-        // 한 줄 주석 처리 (//)
-        if (current_character == "/" && next_character == "/") {
-            skipLineComment();
-            continue;
-        }
-
-        // 여러 줄 주석 처리 (/* */)
-        if (current_character == "/" && next_character == "*") {
-            skipBlockComment();
-            continue;
-        }
-
-        // 2글자 연산자 처리
-        if (auto iterator = multiCharacterTokens.find(current_character + next_character);
-            iterator != multiCharacterTokens.end()) {
-            current_read_position += 2;
-            next_read_position += 2;
-            addToken(iterator->second, current_character + next_character);
-            continue;
-        }
-
-        // 1글자 연산자 처리
-        if (auto iterator = singleCharacterTokens.find(current_character); iterator != singleCharacterTokens.end()) {
-            current_read_position++;
-            next_read_position++;
-            addToken(iterator->second, current_character);
-            continue;
-        }
-
-        // 문자열
-        if (current_character == "\"") {
-            string string_value = readString();
-            addToken(TokenType::STRING, string_value);
-            continue;
-        }
-
-        // 숫자 (정수 또는 실수)
-        if (isNumber(current_character)) {
-            bool isFloat = false;
-            string number_string = readNumber(isFloat);
-            if (isFloat) {
-                addToken(TokenType::FLOAT, number_string);
-            } else {
-                addToken(TokenType::INTEGER, number_string);
-            }
-            continue;
-        }
-
-        // 식별자 | 키워드
-        if (isLetter(current_character)) {
-            string identifier = readLetter();
-            handleIdentifierAndKeywords(identifier);
-            continue;
-        }
-
-        // DOT 또는 ELLIPSIS
-        if (current_character == ".") {
-            // ... (ELLIPSIS) 체크
-            if (next_character == "."
-                && next_read_position + 1 < static_cast<long long>(characters.size())
-                && characters[next_read_position + 1] == ".") {
-                current_read_position += 3;
-                next_read_position += 3;
-                addToken(TokenType::ELLIPSIS, "...");
-                continue;
-            }
-            current_read_position++;
-            next_read_position++;
-            addToken(TokenType::DOT, ".");
-            continue;
-        }
-
-        throw UnknownCharacterException(current_character, line);
     }
-
-    // NOTE: 파일 모드에서 입력이 끝나도 남아있는 들여쓰기에 대해 END_BLOCK을 자동으로
-    // 발행하지 않음. 이는 REPL 모드에서 여러 줄에 걸친 입력을 지원하기 위한 의도적 설계이며,
-    // 파일 모드에서는 외부 호출자(evalImport 등)가 END_BLOCK을 보충해야 함.
-    // M6: REPL의 들여쓰기 추적은 공백 개수 기반 휴리스틱으로, 혼합 들여쓰기 시 부정확할 수 있음.
-    // M7: Lexer는 호출 간에 indent 상태를 유지하여 여러 줄 입력을 지원함.
     return tokens;
 }
 
+void Lexer::readIndentation() {
+    const int spaces = skipIndentSpaces();
+    // 빈 줄·공백만 있는 줄·주석만 있는 줄은 뒤에 코드가 더 이어지면 들여쓰기에 영향을 주지 않는다.
+    // (블록 안의 빈 줄이 END_BLOCK → START_BLOCK을 만들어 파싱을 깨뜨리던 문제)
+    // 입력 끝의 빈 줄은 기존대로 들여쓰기를 반영한다 — REPL이 빈 줄로 여러 줄 입력을 끝내는 동작 유지.
+    // 이런 줄은 NEW_LINE 토큰도 만들지 않고 통째로 건너뛴다 — 토큰열이 빈 줄 없는 소스와 같아진다.
+    if (isBlankLine(current_read_position) && hasCodeAfterBlankLines(current_read_position)) {
+        skipBlankLine();
+        return;
+    }
+    changeIndent(spaces / 4);
+    at_line_start = false;
+}
+
+int Lexer::skipIndentSpaces() {
+    int space_counter = 0;
+    while (current_read_position < static_cast<long long>(characters.size())
+           && (characters[current_read_position] == " " || characters[current_read_position] == "\t")) {
+        if (characters[current_read_position] == " ") {
+            space_counter++;
+        }
+
+        if (characters[current_read_position] == "\t") {
+            space_counter += 4;
+        }
+
+        current_read_position++;
+        next_read_position++;
+    }
+    return space_counter;
+}
+
+void Lexer::skipBlankLine() {
+    while (characters[current_read_position] != "\n") {
+        current_read_position++;
+        next_read_position++;
+    }
+    current_read_position++;
+    next_read_position++;
+    line++;
+    line_start_pos = current_read_position;
+}
+
+void Lexer::changeIndent(int current_indent) {
+    if (indent < current_indent) {
+        // 입력 끝의 빈 줄은 블록을 닫기만 하고 새 블록을 열지 않는다
+        if (!isBlankLine(current_read_position)) {
+            for (int i = indent; i < current_indent; i++) {
+                addToken(TokenType::START_BLOCK, "");
+            }
+            indent = current_indent;
+        }
+    } else if (indent > current_indent) {
+        for (int i = indent; i > current_indent; i--) {
+            addToken(TokenType::END_BLOCK, "");
+        }
+        indent = current_indent;
+    }
+}
+
+void Lexer::readToken() {
+    string current_character = characters[current_read_position];
+    string next_character    = (next_read_position < static_cast<long long>(characters.size())) ? characters[next_read_position] : "";
+
+    if (current_character == " ") {
+        current_read_position++;
+        next_read_position++;
+        return;
+    }
+
+    // \r 문자 무시 (Windows 줄바꿈 호환)
+    if (current_character == "\r") {
+        current_read_position++;
+        next_read_position++;
+        return;
+    }
+
+    if (current_character == "\n") {
+        current_read_position++;
+        next_read_position++;
+        addToken(TokenType::NEW_LINE, "\n");
+        line++;
+        line_start_pos = current_read_position;
+        at_line_start = true;
+        return;
+    }
+
+    // 한 줄 주석 처리 (//)
+    if (current_character == "/" && next_character == "/") {
+        skipLineComment();
+        return;
+    }
+
+    // 여러 줄 주석 처리 (/* */)
+    if (current_character == "/" && next_character == "*") {
+        skipBlockComment();
+        return;
+    }
+
+    // 2글자 연산자 처리
+    if (auto iterator = multiCharacterTokens.find(current_character + next_character);
+        iterator != multiCharacterTokens.end()) {
+        current_read_position += 2;
+        next_read_position += 2;
+        addToken(iterator->second, current_character + next_character);
+        return;
+    }
+
+    // 1글자 연산자 처리
+    if (auto iterator = singleCharacterTokens.find(current_character); iterator != singleCharacterTokens.end()) {
+        current_read_position++;
+        next_read_position++;
+        addToken(iterator->second, current_character);
+        return;
+    }
+
+    // 문자열
+    if (current_character == "\"") {
+        string string_value = readString();
+        addToken(TokenType::STRING, string_value);
+        return;
+    }
+
+    // 숫자 (정수 또는 실수)
+    if (isNumber(current_character)) {
+        bool isFloat = false;
+        string number_string = readNumber(isFloat);
+        if (isFloat) {
+            addToken(TokenType::FLOAT, number_string);
+        } else {
+            addToken(TokenType::INTEGER, number_string);
+        }
+        return;
+    }
+
+    // 식별자 | 키워드
+    if (isLetter(current_character)) {
+        string identifier = readLetter();
+        handleIdentifierAndKeywords(identifier);
+        return;
+    }
+
+    // DOT 또는 ELLIPSIS
+    if (current_character == ".") {
+        // ... (ELLIPSIS) 체크
+        if (next_character == "."
+            && next_read_position + 1 < static_cast<long long>(characters.size())
+            && characters[next_read_position + 1] == ".") {
+            current_read_position += 3;
+            next_read_position += 3;
+            addToken(TokenType::ELLIPSIS, "...");
+            return;
+        }
+        current_read_position++;
+        next_read_position++;
+        addToken(TokenType::DOT, ".");
+        return;
+    }
+
+    throw UnknownCharacterException(current_character, line);
+}
 
 // pos부터 줄 끝까지가 비어 있는지(공백·탭·\r·한 줄 주석뿐인지) 확인한다.
 bool Lexer::isBlankLine(long long pos) const {

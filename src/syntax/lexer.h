@@ -27,6 +27,11 @@ private:
     std::unordered_map<std::string, TokenType> singleCharacterTokens;
     std::unordered_map<std::string, TokenType> multiCharacterTokens;
 
+    void readIndentation();
+    int skipIndentSpaces();
+    void skipBlankLine();
+    void changeIndent(int current_indent);
+    void readToken();
     void handleIdentifierAndKeywords(std::string& identifier);
 
     bool isNumber(const std::string& s);
