@@ -500,3 +500,11 @@ TEST_F(WasmInterfaceBackendTest, ParseErrorSurfacesInBothBackends) {
     EXPECT_EQ(extractField(evalJson, "success"), "false");
     EXPECT_EQ(extractField(vmJson, "success"), "false");
 }
+
+// 오류 JSON의 글자를 고정한다. hongik-new-web이 type·typeCode·message·location을 읽는다.
+// 깨지면: 웹 플레이그라운드가 오류 응답을 못 읽어 오류 위치와 문구를 보여 주지 못한다.
+TEST_F(WasmInterfaceBackendTest, ErrorJsonKeepsShapeReadByWeb) {
+    WasmInterface w;
+    EXPECT_EQ(w.Execute("출력(\"앞\")\n정수 x = 1 / 0\n"), R"({"success":false,"output":"앞\n","error":{"type":"RuntimeError","typeCode":1,"message":"[줄 2] 0으로 나눌 수 없습니다.","location":{"line":0,"column":0,"endLine":0,"endColumn":0}}})");
+    EXPECT_EQ(w.Execute("정수 = 5\n"), R"({"success":false,"output":"","error":{"type":"RuntimeError","typeCode":1,"message":"[줄 1] 해당 토큰 타입 '정수' 에 대한 prefix 파서 함수가 정의되어 있지 않습니다.","location":{"line":0,"column":0,"endLine":0,"endColumn":0}}})");
+}
