@@ -5,7 +5,7 @@
 #include <vector>
 
 // 좌표 규약 (spec v1.1):
-//   내부  = line 1-based, column 0-based 코드포인트 (Utf8Converter가 코드포인트 단위 분해)
+//   내부  = line 1-based, column 0-based 코드포인트 (utf8::toCodePoints가 코드포인트 단위 분해)
 //   LSP   = line 0-based, character 0-based UTF-16 코드 유닛
 // 변환은 반드시 이 모듈을 통해서만 수행한다 (오프바이원 일원화).
 namespace lsp {

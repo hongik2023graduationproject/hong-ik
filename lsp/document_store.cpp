@@ -1,6 +1,6 @@
 #include "document_store.h"
 
-#include "../exception/exception.h"
+#include "../util/errors.h"
 #include "../parser/source.h"
 #include "position.h"
 

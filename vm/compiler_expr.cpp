@@ -1,8 +1,8 @@
 // Compiler — 표현식 컴파일 (Phase 3 분할: 코어·문장은 compiler.cpp / compiler_stmt.cpp 참조)
 #include "compiler.h"
-#include "../exception/exception.h"
+#include "../util/errors.h"
 #include "../util/checked_int.h"
-#include "../util/type_utils.h"
+#include "../object/type_names.h"
 #include <cmath>
 #include <limits>
 #include <stdexcept>

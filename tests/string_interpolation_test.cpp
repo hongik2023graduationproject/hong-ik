@@ -9,7 +9,6 @@
 #include "lexer/lexer.h"
 #include "parser/source.h"
 #include "run_source_helper.h"
-#include "utf8_converter/utf8_converter.h"
 #include <gtest/gtest.h>
 #include <sstream>
 #include <string>

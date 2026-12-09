@@ -1,6 +1,6 @@
 #include "analyzer.h"
 #include "../object/builtin_registry.h"
-#include "../utf8_converter/utf8_converter.h"
+#include "../util/utf8_utils.h"
 #include "../util/json_util.h"
 #include <sstream>
 
@@ -108,7 +108,7 @@ std::string Analyzer::getSemanticType(const std::shared_ptr<Token>& token) {
 AnalysisResult Analyzer::GetTokens(const std::string& code) {
     AnalysisResult result;
     try {
-        auto utf8Strings = Utf8Converter::Convert(code);
+        auto utf8Strings = utf8::toCodePoints(code);
         Lexer lexer;
         auto tokens = lexer.Tokenize(utf8Strings);
 

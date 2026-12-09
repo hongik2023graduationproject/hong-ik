@@ -2,9 +2,8 @@
 
 #include "../lexer/lexer.h"
 #include "../token/token.h"
-#include "../utf8_converter/utf8_converter.h"
-#include "../error/hongik_error.h"
-#include "../exception/exception.h"
+#include "../util/utf8_utils.h"
+#include "../util/errors.h"
 #include "../parser/source.h"
 #include <fstream>
 #include <iostream>
@@ -77,7 +76,7 @@ void Repl::Run() {
             }
             code += "\n";
 
-            vector<string> utf8_strings        = Utf8Converter::Convert(code);
+            vector<string> utf8_strings        = utf8::toCodePoints(code);
             vector<shared_ptr<Token>> new_tokens = lexer->Tokenize(utf8_strings);
             tokens.insert(tokens.end(), new_tokens.begin(), new_tokens.end());
 
@@ -129,6 +128,14 @@ void Repl::Run() {
             indent = 0;
         }
     }
+}
+
+static string withSourceLine(const string& message, long long line, const string& sourceLine) {
+    string formatted = "[" + to_string(line) + "행] 에러: " + message;
+    if (!sourceLine.empty()) {
+        formatted += "\n  " + sourceLine;
+    }
+    return formatted;
 }
 
 int Repl::FileMode(const string& filename) {
@@ -188,8 +195,7 @@ int Repl::FileMode(const string& filename) {
             errorLine = std::stoll(match[1].str());
         }
         if (errorLine > 0 && errorLine <= static_cast<long long>(sourceLines.size())) {
-            cout << HongIkError::formatError(
-                msg, errorLine, sourceLines[errorLine - 1]) << endl;
+            cout << withSourceLine(msg, errorLine, sourceLines[errorLine - 1]) << endl;
         } else {
             cout << "Error: " << msg << endl;
         }

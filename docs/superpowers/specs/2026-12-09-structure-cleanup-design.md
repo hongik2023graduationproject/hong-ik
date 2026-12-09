@@ -80,7 +80,7 @@ benchmarks/  docs/  scripts/
 - **S8**: `syntax/keywords.h`의 표 하나(`{글자, TokenType}`)에서 렉서 맵과 `TokenTypeToString`의 키워드 갈래를 만든다. `tests/editors/vscode_grammar_test.cpp`가 tmLanguage의 키워드 정규식에 든 낱말과 표가 같은지 본다.
 - **S9**: 릴리스 워크플로가 `wasm-latest`에 `hongik.tmLanguage.json`을 같이 올린다. new-web은 `sync-wasm.sh`처럼 받아 간다(new-web 쪽 변경은 그 저장소에서 한다).
 - **주석**: 이번 범위에서 운영 코드 주석을 일괄로 지우지 않는다. 옮기거나 고치는 함수에서만 이름과 구조로 대신할 수 있는 주석을 정리한다.
-- **이름**: 옮기면서 역할과 어긋난 이름만 바꾼다. `Utf8Converter::Convert` → `utf8::split`, `analyzer` → `highlight`(wasm), `sandbox/execution_limiter` → `runtime/execution_limiter`. `Parser::Parsing` 같은 공개 메서드 이름은 이번에 두고 따로 정한다.
+- **이름**: 옮기면서 역할과 어긋난 이름만 바꾼다. `Utf8Converter::Convert`는 지우고 이미 있던 `utf8::toCodePoints`를 쓴다(`split`은 구분자로 쪼개는 관례와 겹친다). 끝이 잘린 바이트는 두 구현이 달리 다뤘는데(남김·버림), 입력을 조용히 버리지 않도록 남기는 쪽으로 맞춘다. 그 밖에 `analyzer` → `highlight`(wasm), `sandbox/execution_limiter` → `runtime/execution_limiter`. `Parser::Parsing` 같은 공개 메서드 이름은 이번에 두고 따로 정한다.
 
 ## PR 나누기
 

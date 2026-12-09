@@ -1,9 +1,9 @@
 #include "parser.h"
 
 #include "../ast/literals.h"
-#include "../exception/exception.h"
+#include "../util/errors.h"
 #include "../lexer/lexer.h"
-#include "../utf8_converter/utf8_converter.h"
+#include "../util/utf8_utils.h"
 #include <algorithm>
 #include <iostream>
 #include <ostream>
@@ -1132,7 +1132,7 @@ shared_ptr<Expression> Parser::parseInterpolationExpression(
     Parser sub;
     try {
         Lexer lexer;
-        sub.tokens = lexer.Tokenize(Utf8Converter::Convert(trimmed));
+        sub.tokens = lexer.Tokenize(utf8::toCodePoints(trimmed));
     } catch (const ParseError& e) {
         throw fail(stripLinePrefix(e.what()));
     }

@@ -3,13 +3,13 @@
 #include "../ast/expressions.h"
 #include "../ast/literals.h"
 #include "../environment/environment.h"
-#include "../exception/exception.h"
+#include "../util/errors.h"
 #include "../object/builtin_registry.h"
 #include "../util/checked_int.h"
 #include "../util/path_utils.h"
 #include "../util/slice_utils.h"
 #include "../parser/source.h"
-#include "../util/type_utils.h"
+#include "../object/type_names.h"
 #include "../util/utf8_utils.h"
 #include <cmath>
 #include <filesystem>

@@ -1,14 +1,14 @@
 #include "../analyzer/symbol_collector.h"
 #include "../lexer/lexer.h"
 #include "../parser/parser.h"
-#include "../utf8_converter/utf8_converter.h"
+#include "../util/utf8_utils.h"
 #include <gtest/gtest.h>
 
 namespace {
     std::vector<SymbolInfo> collectFrom(const std::string& src) {
         Lexer lexer;
         Parser parser;
-        auto program = parser.Parsing(lexer.Tokenize(Utf8Converter::Convert(src)));
+        auto program = parser.Parsing(lexer.Tokenize(utf8::toCodePoints(src)));
         SymbolCollector collector;
         return collector.collect(program);
     }

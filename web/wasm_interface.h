@@ -6,7 +6,6 @@
 #include "../io/io_interface.h"
 #include "../sandbox/execution_limiter.h"
 #include "../analyzer/analyzer.h"
-#include "../error/hongik_error.h"
 #include "../ast/program.h"
 #include "../evaluator/evaluator.h"
 #include "../vm/compiler.h"

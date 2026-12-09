@@ -2,11 +2,10 @@
 #include <thread>
 
 #include "../sandbox/execution_limiter.h"
-#include "../error/hongik_error.h"
 #include "../analyzer/analyzer.h"
 #include "../io/io_interface.h"
 #include "../lexer/lexer.h"
-#include "../utf8_converter/utf8_converter.h"
+#include "../util/utf8_utils.h"
 #include "../web/wasm_interface.h"
 
 // ===== ExecutionLimiter Tests =====
@@ -48,96 +47,6 @@ TEST_F(ExecutionLimiterTest, LoopCounterReset) {
     limiter.resetLoopCounter();
     EXPECT_EQ(limiter.getLoopIterationCount(), 0);
     EXPECT_NO_THROW(limiter.incrementLoopCounter());
-}
-
-// ===== HongIkError Tests =====
-
-class HongIkErrorTest : public ::testing::Test {};
-
-TEST_F(HongIkErrorTest, BasicConstruction) {
-    HongIkError err(HongIkErrorType::RUNTIME_ERROR, "테스트 에러");
-    EXPECT_EQ(err.type, HongIkErrorType::RUNTIME_ERROR);
-    EXPECT_EQ(err.message, "테스트 에러");
-    EXPECT_STREQ(err.what(), "테스트 에러");
-    EXPECT_EQ(err.location.line, 0);
-    EXPECT_TRUE(err.code.empty());
-    EXPECT_TRUE(err.suggestion.empty());
-}
-
-TEST_F(HongIkErrorTest, ConstructionWithLocation) {
-    ErrorLocation loc{10, 5, 10, 15};
-    HongIkError err(HongIkErrorType::SYNTAX_ERROR, "구문 에러", loc, "코드 조각", "수정 제안");
-    EXPECT_EQ(err.type, HongIkErrorType::SYNTAX_ERROR);
-    EXPECT_EQ(err.location.line, 10);
-    EXPECT_EQ(err.location.column, 5);
-    EXPECT_EQ(err.location.endLine, 10);
-    EXPECT_EQ(err.location.endColumn, 15);
-    EXPECT_EQ(err.code, "코드 조각");
-    EXPECT_EQ(err.suggestion, "수정 제안");
-}
-
-TEST_F(HongIkErrorTest, RuntimeErrorHelper) {
-    auto err = HongIkError::RuntimeError("런타임 문제", 42);
-    EXPECT_EQ(err.type, HongIkErrorType::RUNTIME_ERROR);
-    EXPECT_EQ(err.message, "런타임 문제");
-    EXPECT_EQ(err.location.line, 42);
-}
-
-TEST_F(HongIkErrorTest, TypeErrorHelper) {
-    auto err = HongIkError::TypeError("타입 문제", 7);
-    EXPECT_EQ(err.type, HongIkErrorType::TYPE_ERROR);
-    EXPECT_EQ(err.message, "타입 문제");
-    EXPECT_EQ(err.location.line, 7);
-}
-
-TEST_F(HongIkErrorTest, SyntaxErrorHelper) {
-    auto err = HongIkError::SyntaxError("구문 문제", 3);
-    EXPECT_EQ(err.type, HongIkErrorType::SYNTAX_ERROR);
-    EXPECT_EQ(err.message, "구문 문제");
-    EXPECT_EQ(err.location.line, 3);
-}
-
-TEST_F(HongIkErrorTest, ToJsonString) {
-    auto err = HongIkError::RuntimeError("에러 메시지", 5);
-    std::string json = err.toJsonString();
-
-    EXPECT_NE(json.find("\"type\":\"RuntimeError\""), std::string::npos);
-    EXPECT_NE(json.find("\"typeCode\":1"), std::string::npos);
-    EXPECT_NE(json.find("\"line\":5"), std::string::npos);
-}
-
-TEST_F(HongIkErrorTest, ToJsonStringWithCodeAndSuggestion) {
-    ErrorLocation loc{1, 0, 1, 10};
-    HongIkError err(HongIkErrorType::SYNTAX_ERROR, "에러", loc, "코드", "제안");
-    std::string json = err.toJsonString();
-
-    EXPECT_NE(json.find("\"type\":\"SyntaxError\""), std::string::npos);
-    EXPECT_NE(json.find("\"code\""), std::string::npos);
-    EXPECT_NE(json.find("\"suggestion\""), std::string::npos);
-}
-
-TEST_F(HongIkErrorTest, ToJsonStringWithoutOptionalFields) {
-    auto err = HongIkError::RuntimeError("에러");
-    std::string json = err.toJsonString();
-
-    EXPECT_EQ(json.find("\"code\""), std::string::npos);
-    EXPECT_EQ(json.find("\"suggestion\""), std::string::npos);
-}
-
-TEST_F(HongIkErrorTest, ToJsonEscapesSpecialChars) {
-    auto err = HongIkError::RuntimeError("에러\n\"따옴표\"포함");
-    std::string json = err.toJsonString();
-
-    // JSON에서 이스케이프 처리 확인 (\\n, \\\")
-    EXPECT_NE(json.find("\\n"), std::string::npos);
-    EXPECT_NE(json.find("\\\""), std::string::npos);
-}
-
-TEST_F(HongIkErrorTest, IsStdException) {
-    auto err = HongIkError::RuntimeError("테스트");
-    // HongIkError는 std::exception을 상속
-    const std::exception& ex = err;
-    EXPECT_STREQ(ex.what(), "테스트");
 }
 
 // ===== Analyzer Tests =====
@@ -347,7 +256,7 @@ protected:
 };
 
 TEST_F(LexerColumnTest, SingleCharOperatorColumn) {
-    auto utf8 = Utf8Converter::Convert("1 + 2\n");
+    auto utf8 = utf8::toCodePoints("1 + 2\n");
     auto tokens = lexer.Tokenize(utf8);
     // tokens: 1(col 0-1), +(col 2-3), 2(col 4-5), \n
     ASSERT_GE(tokens.size(), 3u);
@@ -357,7 +266,7 @@ TEST_F(LexerColumnTest, SingleCharOperatorColumn) {
 }
 
 TEST_F(LexerColumnTest, MultiCharOperatorColumn) {
-    auto utf8 = Utf8Converter::Convert("1 == 2\n");
+    auto utf8 = utf8::toCodePoints("1 == 2\n");
     auto tokens = lexer.Tokenize(utf8);
     ASSERT_GE(tokens.size(), 3u);
     EXPECT_EQ(tokens[0]->column, 0);      // "1"
@@ -367,7 +276,7 @@ TEST_F(LexerColumnTest, MultiCharOperatorColumn) {
 }
 
 TEST_F(LexerColumnTest, StringLiteralColumn) {
-    auto utf8 = Utf8Converter::Convert("\"hello\"\n");
+    auto utf8 = utf8::toCodePoints("\"hello\"\n");
     auto tokens = lexer.Tokenize(utf8);
     ASSERT_GE(tokens.size(), 1u);
     EXPECT_EQ(tokens[0]->column, 0);      // 문자열 시작 (")
@@ -375,7 +284,7 @@ TEST_F(LexerColumnTest, StringLiteralColumn) {
 }
 
 TEST_F(LexerColumnTest, IdentifierColumn) {
-    auto utf8 = Utf8Converter::Convert("abc def\n");
+    auto utf8 = utf8::toCodePoints("abc def\n");
     auto tokens = lexer.Tokenize(utf8);
     ASSERT_GE(tokens.size(), 2u);
     EXPECT_EQ(tokens[0]->column, 0);      // "abc"
@@ -385,7 +294,7 @@ TEST_F(LexerColumnTest, IdentifierColumn) {
 }
 
 TEST_F(LexerColumnTest, NumberColumn) {
-    auto utf8 = Utf8Converter::Convert("123 45\n");
+    auto utf8 = utf8::toCodePoints("123 45\n");
     auto tokens = lexer.Tokenize(utf8);
     ASSERT_GE(tokens.size(), 2u);
     EXPECT_EQ(tokens[0]->column, 0);
@@ -499,4 +408,12 @@ TEST_F(WasmInterfaceBackendTest, ParseErrorSurfacesInBothBackends) {
     auto vmJson = vmW.Execute(code);
     EXPECT_EQ(extractField(evalJson, "success"), "false");
     EXPECT_EQ(extractField(vmJson, "success"), "false");
+}
+
+// 오류 JSON의 글자를 고정한다. hongik-new-web이 type·typeCode·message·location을 읽는다.
+// 깨지면: 웹 플레이그라운드가 오류 응답을 못 읽어 오류 위치와 문구를 보여 주지 못한다.
+TEST_F(WasmInterfaceBackendTest, ErrorJsonKeepsShapeReadByWeb) {
+    WasmInterface w;
+    EXPECT_EQ(w.Execute("출력(\"앞\")\n정수 x = 1 / 0\n"), R"({"success":false,"output":"앞\n","error":{"type":"RuntimeError","typeCode":1,"message":"[줄 2] 0으로 나눌 수 없습니다.","location":{"line":0,"column":0,"endLine":0,"endColumn":0}}})");
+    EXPECT_EQ(w.Execute("정수 = 5\n"), R"({"success":false,"output":"","error":{"type":"RuntimeError","typeCode":1,"message":"[줄 1] 해당 토큰 타입 '정수' 에 대한 prefix 파서 함수가 정의되어 있지 않습니다.","location":{"line":0,"column":0,"endLine":0,"endColumn":0}}})");
 }

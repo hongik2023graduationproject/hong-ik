@@ -1,6 +1,6 @@
 #include "lexer.h"
 
-#include "../exception/exception.h"
+#include "../util/errors.h"
 #include <stdexcept>
 #include <unordered_map>
 

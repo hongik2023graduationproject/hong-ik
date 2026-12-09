@@ -1,5 +1,5 @@
 #include "lexer/lexer.h"
-#include "utf8_converter/utf8_converter.h"
+#include "util/utf8_utils.h"
 #include <gtest/gtest.h>
 #include <memory>
 
@@ -226,7 +226,7 @@ namespace {
     vector<TokenType> blockTokenTypes(const string& src) {
         Lexer lexer;
         vector<TokenType> types;
-        for (const auto& token : lexer.Tokenize(Utf8Converter::Convert(src))) {
+        for (const auto& token : lexer.Tokenize(utf8::toCodePoints(src))) {
             if (token->type == TokenType::START_BLOCK || token->type == TokenType::END_BLOCK
                 || token->type == TokenType::NEW_LINE) {
                 types.push_back(token->type);
@@ -253,7 +253,7 @@ TEST(LexerBlankLineTest, BlankLinesInsideBlockDoNotChangeIndent) {
 
 TEST(LexerBlankLineTest, SkippedBlankLinesStillAdvanceLineNumbers) {
     Lexer lexer;
-    auto tokens = lexer.Tokenize(Utf8Converter::Convert("만약 a 라면:\n\n  \n    b\n"));
+    auto tokens = lexer.Tokenize(utf8::toCodePoints("만약 a 라면:\n\n  \n    b\n"));
     bool found  = false;
     for (const auto& token : tokens) {
         if (token->type == TokenType::IDENTIFIER && token->text == "b") {
@@ -287,9 +287,9 @@ TEST(LexerBlankLineTest, TrailingBlankLineClosesBlocksButNeverOpensOne) {
 
 TEST(LexerBlankLineTest, ReplStyleLineByLineEmptyLineClosesBlock) {
     Lexer lexer;
-    lexer.Tokenize(Utf8Converter::Convert("만약 a 라면:\n"));
-    lexer.Tokenize(Utf8Converter::Convert("    b\n"));
-    auto tokens = lexer.Tokenize(Utf8Converter::Convert("\n"));
+    lexer.Tokenize(utf8::toCodePoints("만약 a 라면:\n"));
+    lexer.Tokenize(utf8::toCodePoints("    b\n"));
+    auto tokens = lexer.Tokenize(utf8::toCodePoints("\n"));
     ASSERT_FALSE(tokens.empty());
     EXPECT_EQ(tokens.front()->type, TokenType::END_BLOCK);
 }

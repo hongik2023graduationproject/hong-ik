@@ -1,5 +1,5 @@
 #include "wasm_interface.h"
-#include "../exception/exception.h"
+#include "../util/errors.h"
 #include "../util/json_util.h"
 #include "../parser/source.h"
 #include <sstream>
@@ -69,12 +69,6 @@ std::string WasmInterface::Execute(const std::string& code, long long timeoutMs)
         } else {
             json << ",\"result\":null";
         }
-        json << "}";
-
-    } catch (const HongIkError& e) {
-        json << "{\"success\":false";
-        json << ",\"output\":\"" << json_util::escape(outputBuffer) << "\"";
-        json << ",\"error\":" << e.toJsonString();
         json << "}";
 
     } catch (const std::exception& e) {

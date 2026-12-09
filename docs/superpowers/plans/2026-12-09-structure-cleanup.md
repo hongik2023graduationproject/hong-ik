@@ -18,9 +18,9 @@
 ## PR 4. `refactor/common` (S2, S3, S4)
 
 1. wasm 오류 JSON의 지금 글자를 고정하는 테스트(파서 오류, 런타임 오류)를 먼저 둔다.
-2. `utf8_converter/`를 `util/utf8_utils.h`로 합치고(`utf8::split`), 호출자를 바꾼다. 테스트도 합친다.
+2. `utf8_converter/`를 `util/utf8_utils.h`로 합치고(`utf8::toCodePoints`), 호출자를 바꾼다. 첫 바이트로 글자 길이를 정하는 코드 네 벌도 하나로. 테스트도 합친다.
 3. `util/type.{h,cpp}`·`type_checker_util.h`를 analyzer로, `opToSymbol`을 vm으로, 나머지 `type_utils.h`(한글 타입 이름, 선언 호환)를 object로 옮긴다.
-4. `exception/exception.h`를 `util/errors.h`로 옮긴다. `HongIkError`와 그 테스트를 지우고, wasm의 오류 JSON은 함수 하나로, repl의 `formatError`는 repl 안으로.
+4. `exception/exception.h`를 `util/errors.h`로 옮긴다. `HongIkError`와 그 테스트를 지우고, 닿지 않던 wasm의 `HongIkError` 갈래를 지우고, repl의 `formatError`는 repl 안으로 옮겨 출력을 테스트로 고정한다.
 
 ## PR 5. `refactor/layout` (S5, S6, S7)
 
