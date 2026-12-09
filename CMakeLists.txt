@@ -60,6 +60,7 @@ endfunction()
 # 언어 라이브러리. 입출력 장치를 모르고, apps/의 프로그램이 이 위에 선다.
 set(HONGIK_CORE_SOURCES
         src/syntax/token.cpp
+        src/syntax/keywords.cpp
         src/syntax/lexer.cpp
         src/syntax/parser.cpp
         src/syntax/source.cpp
@@ -214,6 +215,7 @@ else()
     add_executable(HongIkTests
             tests/architecture_test.cpp
             tests/common/utf8_test.cpp
+            tests/syntax/token_test.cpp
             tests/syntax/lexer_test.cpp
             tests/syntax/parser_test.cpp
             tests/syntax/parser_diagnostics_test.cpp
@@ -238,6 +240,7 @@ else()
             tests/lsp/symbol_collector_test.cpp
             tests/wasm/wasm_interface_test.cpp
             tests/wasm/highlight_test.cpp
+            tests/editors/vscode_grammar_test.cpp
             tests/benchmarks/scenarios_test.cpp
             benchmarks/runner.cpp
     )

@@ -1,6 +1,6 @@
 #include "lsp/features/completion.h"
 
-#include "syntax/lexer.h"
+#include "syntax/keywords.h"
 #include "runtime/builtin_signatures.h"
 
 namespace lsp::features {
@@ -30,7 +30,7 @@ namespace lsp::features {
 
     nlohmann::json completion(const AnalyzedDocument& doc) {
         nlohmann::json items = nlohmann::json::array();
-        for (const auto& [keyword, type] : Lexer::Keywords()) {
+        for (const auto& [keyword, type] : keywords()) {
             items.push_back({{"label", keyword}, {"kind", kKindKeyword}});
         }
         for (const auto& sig : kBuiltinSignatures) {

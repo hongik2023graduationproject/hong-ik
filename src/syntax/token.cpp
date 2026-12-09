@@ -1,6 +1,20 @@
 #include "syntax/token.h"
+#include "syntax/keywords.h"
 
 using namespace std;
+
+namespace {
+
+std::string keywordText(TokenType type) {
+    for (const auto& [text, keywordType] : keywords()) {
+        if (keywordType == type) {
+            return text;
+        }
+    }
+    return "UNKNOWN";
+}
+
+} // namespace
 
 std::string TokenTypeToString(TokenType type) {
     switch (type) {
@@ -64,70 +78,10 @@ std::string TokenTypeToString(TokenType type) {
         return "COLON";
     case TokenType::SEMICOLON:
         return "SEMICOLON";
-    case TokenType::정수:
-        return "정수";
-    case TokenType::실수:
-        return "실수";
-    case TokenType::문자:
-        return "문자";
-    case TokenType::리턴:
-        return "리턴";
-    case TokenType::만약:
-        return "만약";
-    case TokenType::라면:
-        return "라면";
-    case TokenType::아니면:
-        return "아니면";
-    case TokenType::함수:
-        return "함수";
     case TokenType::TRUE:
         return "TRUE";
     case TokenType::FALSE:
         return "FALSE";
-    case TokenType::반복:
-        return "반복";
-    case TokenType::동안:
-        return "동안";
-    case TokenType::중단:
-        return "중단";
-    case TokenType::계속:
-        return "계속";
-    case TokenType::논리:
-        return "논리";
-    case TokenType::배열:
-        return "배열";
-    case TokenType::사전:
-        return "사전";
-    case TokenType::가져오기:
-        return "가져오기";
-    case TokenType::없음:
-        return "없음";
-    case TokenType::비교:
-        return "비교";
-    case TokenType::경우:
-        return "경우";
-    case TokenType::기본:
-        return "기본";
-    case TokenType::클래스:
-        return "클래스";
-    case TokenType::생성:
-        return "생성";
-    case TokenType::자기:
-        return "자기";
-    case TokenType::부모:
-        return "부모";
-    case TokenType::부터:
-        return "부터";
-    case TokenType::까지:
-        return "까지";
-    case TokenType::각각:
-        return "각각";
-    case TokenType::에서:
-        return "에서";
-    case TokenType::시도:
-        return "시도";
-    case TokenType::실패:
-        return "실패";
     case TokenType::BITWISE_AND:
         return "BITWISE_AND";
     case TokenType::LOGICAL_AND:
@@ -170,5 +124,5 @@ std::string TokenTypeToString(TokenType type) {
     default:
         break;
     }
-    return "UNKNOWN";
+    return keywordText(type);
 }

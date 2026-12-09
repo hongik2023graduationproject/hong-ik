@@ -1,0 +1,40 @@
+#include "syntax/keywords.h"
+
+const std::unordered_map<std::string, TokenType>& keywords() {
+    static const std::unordered_map<std::string, TokenType> kKeywords = {
+        {"정수", TokenType::정수},
+        {"실수", TokenType::실수},
+        {"문자", TokenType::문자},
+        {"리턴", TokenType::리턴},
+        {"만약", TokenType::만약},
+        {"라면", TokenType::라면},
+        {"아니면", TokenType::아니면},
+        {"함수", TokenType::함수},
+        {"반복", TokenType::반복},
+        {"동안", TokenType::동안},
+        {"중단", TokenType::중단},
+        {"계속", TokenType::계속},
+        {"논리", TokenType::논리},
+        {"배열", TokenType::배열},
+        {"사전", TokenType::사전},
+        {"가져오기", TokenType::가져오기},
+        {"각각", TokenType::각각},
+        {"에서", TokenType::에서},
+        {"시도", TokenType::시도},
+        {"실패", TokenType::실패},
+        {"없음", TokenType::없음},
+        {"비교", TokenType::비교},
+        {"경우", TokenType::경우},
+        {"기본", TokenType::기본},
+        {"클래스", TokenType::클래스},
+        {"생성", TokenType::생성},
+        {"자기", TokenType::자기},
+        {"부모", TokenType::부모},
+        {"부터", TokenType::부터},
+        {"까지", TokenType::까지},
+        {"생산", TokenType::생산},
+        {"true", TokenType::TRUE},
+        {"false", TokenType::FALSE},
+    };
+    return kKeywords;
+}
