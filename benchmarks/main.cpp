@@ -28,6 +28,12 @@ namespace {
                     benchmark::DoNotOptimize(bench::runVm(*sp));
                 }
             })->Unit(benchmark::kMillisecond);
+            // 웹 플레이그라운드처럼 실행 제한을 붙인 VM. 제한 확인 비용이 여기서만 보인다.
+            benchmark::RegisterBenchmark(("vm-limited/" + name).c_str(), [sp](benchmark::State& st) {
+                for (auto _ : st) {
+                    benchmark::DoNotOptimize(bench::runVmLimited(*sp));
+                }
+            })->Unit(benchmark::kMillisecond);
             benchmark::RegisterBenchmark(("eval/" + name).c_str(), [sp](benchmark::State& st) {
                 for (auto _ : st) {
                     benchmark::DoNotOptimize(bench::runEval(*sp));

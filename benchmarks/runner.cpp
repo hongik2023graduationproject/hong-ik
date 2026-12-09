@@ -5,6 +5,8 @@
 #include "syntax/source.h"
 #include "vm/compiler.h"
 #include "vm/vm.h"
+#include "runtime/execution_limiter.h"
+#include <limits>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -49,6 +51,12 @@ namespace bench {
 
     std::shared_ptr<Object> runVm(const ScenarioProgram& sp) {
         VM vm;
+        return vm.Execute(sp.bytecode);
+    }
+
+    std::shared_ptr<Object> runVmLimited(const ScenarioProgram& sp) {
+        ExecutionLimiter limiter(std::numeric_limits<long long>::max(), std::numeric_limits<long long>::max());
+        VM vm(nullptr, &limiter);
         return vm.Execute(sp.bytecode);
     }
 

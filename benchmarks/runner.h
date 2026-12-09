@@ -18,6 +18,7 @@ namespace bench {
     ScenarioProgram prepare(const std::string& source);
     ScenarioProgram loadScenario(const std::string& name);
     std::shared_ptr<Object> runVm(const ScenarioProgram& sp);
+    std::shared_ptr<Object> runVmLimited(const ScenarioProgram& sp);
     std::shared_ptr<Object> runEval(const ScenarioProgram& sp);
     std::shared_ptr<Program> parseOnly(const std::string& source);
     std::string buildFrontendSource(int repeats);

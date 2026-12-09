@@ -12,7 +12,7 @@ hong-ik 런타임(VM · 트리워킹)과 프론트엔드(렉스+파스 · 컴파
 | `reference/*.py` | 각 시나리오와 1:1 구조 등가인 CPython 스크립트 (수동 비교용) |
 
 등록되는 벤치마크:
-- 시나리오 8종 × 2백엔드 → `vm/<이름>`, `eval/<이름>` (16개)
+- 시나리오 8종 × 3 → `vm/<이름>`, `vm-limited/<이름>`(웹처럼 실행 제한을 붙인 VM), `eval/<이름>` (24개)
 - 프론트엔드 → `frontend/parse`, `frontend/compile`
 
 정확성은 스위트가 아니라 `tests/benchmark_scenarios_test.cpp`(GoogleTest, `BenchScenarios.*`)가 검증한다. 각 시나리오의 VM/Eval 결과가 등가 Python으로 독립 계산한 기대값과 일치하는지 확인한다.

@@ -43,7 +43,7 @@ shared_ptr<Environment> Evaluator::captureEnvironment(Environment* env) {
 }
 
 void Evaluator::checkLimits() {
-    if (limiter && limiter->isTimeoutExceeded()) {
+    if (limiter && limiter->isTimeoutExceededOnSample()) {
         throw RuntimeException("실행 시간 제한을 초과했습니다.", current_line);
     }
 }
