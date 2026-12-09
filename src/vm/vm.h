@@ -126,6 +126,10 @@ private:
     void opJumpIfFalse();
     void opLoop();
     void opCall();
+    void callBuiltin(Builtin* builtin, uint8_t argCount);
+    void callFunction(CompiledFunction* fn, uint8_t argCount, Closure* closure);
+    void checkArgumentTypes(CompiledFunction* fn);
+    void instantiateClass(CompiledClassDef* classDef, const std::shared_ptr<Object>& classObject, uint8_t argCount);
     std::optional<std::shared_ptr<Object>> opReturn();
     void opBuildArray();
     void opBuildHashMap();
