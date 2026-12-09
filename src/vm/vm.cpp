@@ -76,7 +76,7 @@ VMValue& VM::peek(int distance) {
 void VM::checkLimits() {
     // 타임아웃은 Evaluator와 동일하게 RuntimeException으로 throw하여 동작 일관성을 유지한다.
     // (incrementLoopCounter는 std::runtime_error를 throw하므로 사용자 try/catch는 잡지 못한다.)
-    if (limiter && limiter->isTimeoutExceeded()) {
+    if (limiter && limiter->isTimeoutExceededOnSample()) {
         throw RuntimeException("실행 시간 제한을 초과했습니다.", currentLine());
     }
 }

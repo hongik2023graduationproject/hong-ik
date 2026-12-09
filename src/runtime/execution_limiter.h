@@ -10,6 +10,7 @@ public:
     // 기본값
     static constexpr long long DEFAULT_TIMEOUT_MS = 5000;      // 5초
     static constexpr long long DEFAULT_MAX_LOOP_ITERATIONS = 1000000;
+    static constexpr int CHECKS_PER_CLOCK_READ = 1024;
 
     explicit ExecutionLimiter(
         long long timeoutMs = DEFAULT_TIMEOUT_MS,
@@ -27,6 +28,14 @@ public:
         auto now = std::chrono::steady_clock::now();
         auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - startTime).count();
         return elapsed > maxTimeoutMs;
+    }
+
+    bool isTimeoutExceededOnSample() {
+        if (++checksSinceClockRead < CHECKS_PER_CLOCK_READ) {
+            return false;
+        }
+        checksSinceClockRead = 0;
+        return isTimeoutExceeded();
     }
 
     long long getElapsedMs() const {
@@ -54,6 +63,7 @@ private:
     long long maxTimeoutMs;
     long long maxLoopIterations;
     long long loopIterationCount;
+    int checksSinceClockRead = 0;
 };
 
 #endif // EXECUTION_LIMITER_H

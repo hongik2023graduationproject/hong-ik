@@ -41,3 +41,16 @@ TEST_F(ExecutionLimiterTest, LoopCounterReset) {
     EXPECT_NO_THROW(limiter.incrementLoopCounter());
 }
 
+
+// 제한 확인은 CHECKS_PER_CLOCK_READ번에 한 번만 시계를 읽는다. 시간이 지났어도 그 사이 확인은 넘어간다.
+// 깨지면: 함수 호출·반복마다 시계를 읽어 웹 플레이그라운드의 재귀가 다시 느려지거나(피보나치 27이 약 9% 느렸다),
+// 반대로 표본 확인이 영영 참이 되지 않아 시간 제한이 걸리지 않는다.
+TEST(ExecutionLimiterSampleTest, ReadsClockOncePerSample) {
+    ExecutionLimiter limiter(0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+
+    for (int check = 1; check < ExecutionLimiter::CHECKS_PER_CLOCK_READ; ++check) {
+        ASSERT_FALSE(limiter.isTimeoutExceededOnSample()) << check;
+    }
+    EXPECT_TRUE(limiter.isTimeoutExceededOnSample());
+}
