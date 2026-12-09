@@ -63,6 +63,8 @@ set(HONGIK_CORE_SOURCES
         src/syntax/keywords.cpp
         src/syntax/lexer.cpp
         src/syntax/parser.cpp
+        src/syntax/parser_stmt.cpp
+        src/syntax/parser_expr.cpp
         src/syntax/source.cpp
         src/analysis/type.cpp
         src/analysis/type_checker.cpp

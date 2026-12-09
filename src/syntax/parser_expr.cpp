@@ -1,0 +1,524 @@
+#include "syntax/parser.h"
+
+#include "syntax/ast/literals.h"
+#include "syntax/parse_error.h"
+#include "syntax/lexer.h"
+#include "common/utf8.h"
+#include <stdexcept>
+#include <utility>
+
+using namespace std;
+
+// ── 문자열 보간 ─────────────────────────────────────────────────────────────────────────────
+// 문자열 리터럴 안의 {식}은 파스 시점에 식으로 파싱해 InterpolatedStringLiteral로 만든다 (런타임 재해석 없음).
+// 그래서 보간 안의 오류도 파스 오류(줄 번호 포함)로 나고, 타입 검사기·컴파일러·평가기는 일반 식처럼 다룬다.
+//
+// 규칙 (토큰 텍스트는 렉서가 \n \t \\ \" 이스케이프를 이미 푼 상태):
+//   {식}        임의의 식 — 식별자·인덱싱·멤버 접근·산술·호출·중첩 문자열 등.
+//               식 안의 문자열은 바깥 따옴표와 겹치므로 \" 로 쓴다: "{학생[\"이름\"]}"
+//               값 → 문자열 변환은 출력()과 같은 형식이다.
+//   {{ 와 }}    중괄호 글자 하나씩 ({ , }). 렉서는 \{ \} 도 {{ }} 로 바꿔 주므로 둘 다 쓸 수 있다.
+//               예: "{{\"이름\": 1}}" 또는 "\{\"이름\": 1\}" → {"이름": 1}
+//               사전 리터럴로 시작하는 식은 {{ 와 겹치므로 한 칸 띄운다: "{ {\"k\": 1}[\"k\"] }"
+//   하위 호환   짝이 맞는 '}'가 없는 '{', 짝 없는 '}' 하나, 빈 {} ({ } 포함)는 글자 그대로 둔다
+//               ("{" + 값 + "}" 처럼 나눠 쓰던 코드가 계속 동작).
+//   짝이 맞는 '}'는 중괄호 깊이와 식 안의 "…" 문자열을 고려해 찾는다 ("{f({\"a\": 1})}" 가능).
+namespace {
+    // raw[open]이 '{'일 때 짝이 맞는 '}'의 위치. 없으면 npos.
+    size_t findInterpolationEnd(const string& raw, size_t open) {
+        int depth = 0;
+        for (size_t j = open; j < raw.size(); j++) {
+            const char c = raw[j];
+            if (c == '"') {
+                // 식 안의 중첩 문자열: 닫는 따옴표까지 건너뛴다 (\" 는 문자열 안의 따옴표)
+                for (j++; j < raw.size() && raw[j] != '"'; j++) {
+                    if (raw[j] == '\\') {
+                        j++;
+                    }
+                }
+                if (j >= raw.size()) {
+                    return string::npos;
+                }
+            } else if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                if (--depth == 0) {
+                    return j;
+                }
+            }
+        }
+        return string::npos;
+    }
+
+    bool isBlankText(const string& s) {
+        return s.find_first_not_of(" \t\r\n") == string::npos;
+    }
+
+    // ParseError 메시지 앞의 "[줄 N] " 접두사를 뗀다 (감싸는 메시지가 줄 번호를 다시 붙이므로).
+    string stripLinePrefix(const string& message) {
+        if (message.rfind("[줄 ", 0) == 0) {
+            auto close = message.find("] ");
+            if (close != string::npos) {
+                return message.substr(close + 2);
+            }
+        }
+        return message;
+    }
+} // namespace
+
+shared_ptr<Expression> Parser::parseExpression(Precedence precedence) {
+    if (!prefixParseFunctions.contains(current_token->type)) {
+        throw UnknownPrefixParseFunctionException(current_token->type, *current_token);
+    }
+
+    if (++expressionNesting_ > kMaxExpressionDepth) {
+        --expressionNesting_;
+        throw ExpressionTooDeepException(*current_token, kMaxExpressionDepth);
+    }
+    struct NestingGuard {
+        int& nesting;
+        ~NestingGuard() { --nesting; }
+    } nestingGuard{expressionNesting_};
+
+    // 식의 AST 깊이 = max(왼쪽, 오른쪽 하위 식) + 1. 하위 parseExpression이 nestedExpressionDepth_에 남긴 값으로 계산한다.
+    const int outerNestedDepth = nestedExpressionDepth_;
+    nestedExpressionDepth_     = 0;
+
+    PrefixParseFunction prefixParseFunction = prefixParseFunctions[current_token->type];
+    shared_ptr<Expression> expression       = (this->*prefixParseFunction)();
+    int depth                               = nestedExpressionDepth_ + 1;
+
+    while (next_token != nullptr) {
+        auto precIt = getPrecedence.find(next_token->type);
+        Precedence nextPrec = (precIt != getPrecedence.end()) ? precIt->second : Precedence::LOWEST;
+        if (precedence >= nextPrec) break;
+        if (!infixParseFunctions.contains(next_token->type)) {
+            throw UnknownInfixParseFunctionException(next_token->type, *next_token);
+        }
+        InfixParseFunction infixParseFunction = infixParseFunctions[next_token->type];
+        setNextToken();
+        nestedExpressionDepth_ = 0;
+        expression             = (this->*infixParseFunction)(expression);
+        depth                  = std::max(depth, nestedExpressionDepth_) + 1;
+        if (depth > kMaxExpressionDepth) {
+            throw ExpressionTooDeepException(*current_token, kMaxExpressionDepth);
+        }
+    }
+
+    if (depth > kMaxExpressionDepth) {
+        throw ExpressionTooDeepException(*current_token, kMaxExpressionDepth);
+    }
+    nestedExpressionDepth_ = std::max(outerNestedDepth, depth);
+    return expression;
+}
+
+shared_ptr<Expression> Parser::parseInfixExpression(shared_ptr<Expression> left) {
+    auto infixExpression   = make_shared<InfixExpression>();
+    infixExpression->line  = current_token->line;
+    infixExpression->token = current_token;
+    infixExpression->left  = std::move(left);
+
+    Precedence precedence = getPrecedence[current_token->type];
+    // ** (거듭제곱)은 우결합성: 2 ** 3 ** 2 → 2 ** (3 ** 2)
+    if (current_token->type == TokenType::POWER) {
+        precedence = static_cast<Precedence>(static_cast<int>(precedence) - 1);
+    }
+    setNextToken();
+
+    infixExpression->right = parseExpression(precedence);
+
+    return infixExpression;
+}
+
+shared_ptr<Expression> Parser::parsePrefixExpression() {
+    auto prefixExpression   = make_shared<PrefixExpression>();
+    prefixExpression->line  = current_token->line;
+    prefixExpression->token = current_token;
+    setNextToken();
+
+    prefixExpression->right = parseExpression(Precedence::PREFIX);
+
+    return prefixExpression;
+}
+
+shared_ptr<Expression> Parser::parseGroupedExpression() {
+    skipToken(TokenType::LPAREN);
+    auto expression = parseExpression(Precedence::LOWEST);
+
+    // 튜플 체크: (a, b, c)
+    if (next_token != nullptr && next_token->type == TokenType::COMMA) {
+        auto tuple = make_shared<TupleLiteral>();
+        tuple->line = expression ? expression->line : 0;
+        tuple->elements.push_back(expression);
+        setNextToken(); // expression 뒤로
+        while (current_token->type == TokenType::COMMA) {
+            skipToken(TokenType::COMMA);
+            tuple->elements.push_back(parseExpression(Precedence::LOWEST));
+            setNextToken();
+        }
+        checkToken(TokenType::RPAREN);
+        return tuple;
+    }
+
+    setNextToken();
+    checkToken(TokenType::RPAREN);
+    return expression;
+}
+
+shared_ptr<Expression> Parser::parseIdentifierExpression() {
+    checkToken(TokenType::IDENTIFIER);
+
+    auto identifier_expression  = make_shared<IdentifierExpression>();
+    identifier_expression->line = current_token->line;
+    identifier_expression->name = current_token->text;
+    identifier_expression->token = current_token;
+    return identifier_expression;
+}
+
+shared_ptr<Expression> Parser::parseSelfExpression() {
+    auto identifier_expression  = make_shared<IdentifierExpression>();
+    identifier_expression->line = current_token ? current_token->line : 0;
+    identifier_expression->name = "자기";
+    identifier_expression->token = current_token;
+    return identifier_expression;
+}
+
+shared_ptr<Expression> Parser::parseParentExpression() {
+    auto identifier_expression  = make_shared<IdentifierExpression>();
+    identifier_expression->line = current_token ? current_token->line : 0;
+    identifier_expression->name = "부모";
+    identifier_expression->token = current_token;
+    return identifier_expression;
+}
+
+// object.member 또는 object.method(args)
+shared_ptr<Expression> Parser::parseMemberAccessExpression(shared_ptr<Expression> left) {
+    skipToken(TokenType::DOT);
+
+    checkToken(TokenType::IDENTIFIER);
+    string memberName = current_token->text;
+
+    // 메서드 호출 체크: object.method(args)
+    if (next_token != nullptr && next_token->type == TokenType::LPAREN) {
+        auto methodCall = make_shared<MethodCallExpression>();
+        methodCall->line = current_token->line;
+        methodCall->object = std::move(left);
+        methodCall->method = memberName;
+        skipToken(TokenType::IDENTIFIER);
+        skipToken(TokenType::LPAREN);
+        if (current_token != nullptr && current_token->type != TokenType::RPAREN) {
+            do {
+                methodCall->arguments.push_back(parseExpression(Precedence::LOWEST));
+                setNextToken();
+            } while (current_token->type == TokenType::COMMA && (skipToken(TokenType::COMMA), true));
+        }
+        checkToken(TokenType::RPAREN);
+        return methodCall;
+    }
+
+    auto memberAccess = make_shared<MemberAccessExpression>();
+    memberAccess->line = current_token->line;
+    memberAccess->object = std::move(left);
+    memberAccess->member = memberName;
+    return memberAccess;
+}
+
+// 함수명(인자1, 인자2) - LPAREN이 infix로 동작
+shared_ptr<Expression> Parser::parseCallInfixExpression(shared_ptr<Expression> left) {
+    auto call_expression = make_shared<CallExpression>();
+    call_expression->function = std::move(left);
+    call_expression->line = call_expression->function ? call_expression->function->line
+                                                      : (current_token ? current_token->line : 0);
+
+    skipToken(TokenType::LPAREN);
+    if (current_token != nullptr && current_token->type != TokenType::RPAREN) {
+        do {
+            call_expression->arguments.push_back(parseExpression(Precedence::LOWEST));
+            setNextToken();
+        } while (current_token->type == TokenType::COMMA && (skipToken(TokenType::COMMA), true));
+    }
+    checkToken(TokenType::RPAREN);
+
+    return call_expression;
+}
+
+shared_ptr<Expression> Parser::parseIndexExpression(shared_ptr<Expression> left) {
+    skipToken(TokenType::LBRACKET);
+
+    // Check for slice: [:end]
+    if (current_token && current_token->type == TokenType::COLON) {
+        auto slice = make_shared<SliceExpression>();
+        slice->object = std::move(left);
+        slice->line = slice->object ? slice->object->line : 0;
+        slice->start = nullptr;
+        setNextToken(); // skip ':'
+        if (current_token && current_token->type != TokenType::RBRACKET) {
+            slice->end = parseExpression(Precedence::LOWEST);
+            setNextToken();
+        }
+        checkToken(TokenType::RBRACKET);
+        return slice;
+    }
+
+    auto expr = parseExpression(Precedence::LOWEST);
+    setNextToken();
+
+    // Check for slice: [start:] or [start:end]
+    if (current_token && current_token->type == TokenType::COLON) {
+        auto slice = make_shared<SliceExpression>();
+        slice->object = std::move(left);
+        slice->line = slice->object ? slice->object->line : 0;
+        slice->start = std::move(expr);
+        setNextToken(); // skip ':'
+        if (current_token && current_token->type != TokenType::RBRACKET) {
+            slice->end = parseExpression(Precedence::LOWEST);
+            setNextToken();
+        }
+        checkToken(TokenType::RBRACKET);
+        return slice;
+    }
+
+    // Regular index expression
+    auto index_expression  = make_shared<IndexExpression>();
+    index_expression->name = std::move(left);
+    index_expression->line = index_expression->name ? index_expression->name->line : 0;
+    index_expression->index = std::move(expr);
+    checkToken(TokenType::RBRACKET);
+
+    return index_expression;
+}
+
+shared_ptr<Expression> Parser::parseIntegerLiteral() {
+    auto integerLiteral  = make_shared<IntegerLiteral>();
+    integerLiteral->line  = current_token->line;
+    integerLiteral->token = current_token;
+    try {
+        integerLiteral->value = stoll(current_token->text);
+    } catch (const std::exception&) {
+        throw runtime_error("정수 리터럴 파싱 실패: " + current_token->text);
+    }
+    return integerLiteral;
+}
+
+shared_ptr<Expression> Parser::parseFloatLiteral() {
+    auto floatLiteral  = make_shared<FloatLiteral>();
+    floatLiteral->line  = current_token->line;
+    floatLiteral->token = current_token;
+    try {
+        floatLiteral->value = stod(current_token->text);
+    } catch (const std::exception&) {
+        throw runtime_error("실수 리터럴 파싱 실패: " + current_token->text);
+    }
+    return floatLiteral;
+}
+
+shared_ptr<Expression> Parser::parseBooleanLiteral() {
+    auto booleanLiteral  = make_shared<BooleanLiteral>();
+    booleanLiteral->line  = current_token->line;
+    booleanLiteral->token = current_token;
+    booleanLiteral->value = current_token->type == TokenType::TRUE;
+    return booleanLiteral;
+}
+
+shared_ptr<Expression> Parser::parseStringLiteral() {
+    auto token        = current_token;
+    const string& raw = token->text;
+
+    vector<string> literals;
+    vector<shared_ptr<Expression>> expressions;
+    string current;
+    int innerDepth = 0;
+
+    for (size_t i = 0; i < raw.size();) {
+        const char c = raw[i];
+        if ((c == '{' || c == '}') && i + 1 < raw.size() && raw[i + 1] == c) {
+            current += c; // {{ → {, }} → }
+            i += 2;
+            continue;
+        }
+        if (c == '{') {
+            const size_t close = findInterpolationEnd(raw, i);
+            if (close == string::npos) {
+                current += c;
+                i++;
+                continue;
+            }
+            const string inner = raw.substr(i + 1, close - i - 1);
+            if (isBlankText(inner)) {
+                current += raw.substr(i, close - i + 1);
+            } else {
+                expressions.push_back(parseInterpolationExpression(inner, *token, innerDepth));
+                literals.push_back(std::move(current));
+                current.clear();
+            }
+            i = close + 1;
+            continue;
+        }
+        current += c;
+        i++;
+    }
+    literals.push_back(std::move(current));
+
+    if (expressions.empty()) {
+        auto stringLiteral   = make_shared<StringLiteral>();
+        stringLiteral->line  = token->line;
+        stringLiteral->token = token;
+        stringLiteral->value = std::move(literals.front());
+        return stringLiteral;
+    }
+
+    auto interpolated         = make_shared<InterpolatedStringLiteral>();
+    interpolated->line        = token->line;
+    interpolated->token       = token;
+    interpolated->literals    = std::move(literals);
+    interpolated->expressions = std::move(expressions);
+    // 보간 식의 깊이를 바깥 식 깊이에 더한다 (kMaxExpressionDepth가 보간 안까지 합쳐 적용되도록).
+    nestedExpressionDepth_ = std::max(nestedExpressionDepth_, innerDepth);
+    return interpolated;
+}
+
+// {…} 안의 텍스트를 새 렉서·파서로 식 하나로 파싱한다. 토큰 위치는 바깥 문자열 토큰의 위치로 맞춘다.
+shared_ptr<Expression> Parser::parseInterpolationExpression(
+    const string& text, const Token& stringToken, int& innerDepth) {
+    static const string kBraceHint = " (중괄호를 글자로 쓰려면 {{ 와 }} 또는 \\{ 와 \\}를 쓰세요.)";
+    const auto fail                = [&](const string& reason) -> ParseError {
+        // 중첩 보간의 오류를 다시 감쌀 때는 안내 문구를 한 번만 붙인다
+        const bool hasHint = reason.find(kBraceHint) != string::npos;
+        return ParseError("[줄 " + to_string(stringToken.line) + "] 문자열 보간 {" + text
+                                             + "} 안의 식을 해석할 수 없습니다: " + reason + (hasHint ? "" : kBraceHint),
+                           stringToken.line, stringToken.column, stringToken.endColumn);
+    };
+
+    const size_t first   = text.find_first_not_of(" \t\r\n");
+    const size_t last    = text.find_last_not_of(" \t\r\n");
+    const string trimmed = text.substr(first, last - first + 1);
+
+    Parser sub;
+    try {
+        Lexer lexer;
+        sub.tokens = lexer.Tokenize(utf8::toCodePoints(trimmed));
+    } catch (const ParseError& e) {
+        throw fail(stripLinePrefix(e.what()));
+    }
+    for (auto& t : sub.tokens) {
+        t->line      = stringToken.line;
+        t->column    = stringToken.column;
+        t->endColumn = stringToken.endColumn;
+    }
+    if (sub.tokens.empty()) {
+        throw fail("식이 비어 있습니다.");
+    }
+    // 파서는 문장 끝 NEW_LINE이 있다고 가정한다 (식이 덜 끝났을 때 nullptr 토큰을 보지 않도록).
+    sub.tokens.push_back(make_shared<Token>(
+        Token{TokenType::NEW_LINE, "\n", stringToken.line, stringToken.column, stringToken.endColumn}));
+
+    shared_ptr<Expression> expression;
+    try {
+        sub.initialization();
+        sub.expressionNesting_ = expressionNesting_; // 재귀 한도는 바깥과 합쳐 센다
+        expression             = sub.parseExpression(Precedence::LOWEST);
+        sub.setNextToken();
+    } catch (const ExpressionTooDeepException&) {
+        throw;
+    } catch (const ParseError& e) {
+        throw fail(stripLinePrefix(e.what()));
+    }
+    if (sub.current_token != nullptr && sub.current_token->type != TokenType::NEW_LINE
+        && sub.current_token->type != TokenType::END_OF_FILE) {
+        throw fail("식 뒤에 예상하지 못한 토큰 '" + sub.current_token->text + "'이(가) 있습니다.");
+    }
+    innerDepth = std::max(innerDepth, sub.nestedExpressionDepth_);
+    return expression;
+}
+
+shared_ptr<Expression> Parser::parseArrayLiteral() {
+    auto arrayLiteral = make_shared<ArrayLiteral>();
+    arrayLiteral->line = current_token ? current_token->line : 0;
+
+    skipToken(TokenType::LBRACKET);
+    if (current_token != nullptr && current_token->type != TokenType::RBRACKET) {
+        do {
+            auto element = parseExpression(Precedence::LOWEST);
+            arrayLiteral->elements.push_back(element);
+            setNextToken();
+        } while (current_token != nullptr && current_token->type == TokenType::COMMA && (skipToken(TokenType::COMMA), true));
+    }
+
+    checkToken(TokenType::RBRACKET);
+    return arrayLiteral;
+}
+
+shared_ptr<Expression> Parser::parseHashMapLiteral() {
+    auto hashMapLiteral = make_shared<HashMapLiteral>();
+    hashMapLiteral->line = current_token ? current_token->line : 0;
+
+    skipToken(TokenType::LBRACE);
+    if (current_token != nullptr && current_token->type != TokenType::RBRACE) {
+        do {
+            auto key = parseExpression(Precedence::LOWEST);
+            hashMapLiteral->keys.push_back(key);
+            setNextToken();
+            skipToken(TokenType::COLON);
+            auto value = parseExpression(Precedence::LOWEST);
+            hashMapLiteral->values.push_back(value);
+            setNextToken();
+        } while (current_token != nullptr && current_token->type == TokenType::COMMA && (skipToken(TokenType::COMMA), true));
+    }
+    checkToken(TokenType::RBRACE);
+
+    return hashMapLiteral;
+}
+
+shared_ptr<Expression> Parser::parseNullLiteral() {
+    auto nullLiteral = make_shared<NullLiteral>();
+    nullLiteral->line  = current_token->line;
+    nullLiteral->token = current_token;
+    return nullLiteral;
+}
+
+// 람다: 함수(타입 이름, ...) 표현식
+shared_ptr<Expression> Parser::parseLambdaExpression() {
+    const long long startLine = current_token ? current_token->line : 0;
+    skipToken(TokenType::함수);
+    skipToken(TokenType::LPAREN);
+
+    auto lambda = make_shared<LambdaExpression>();
+    lambda->line = startLine;
+
+    // 파라미터 파싱
+    if (current_token->type != TokenType::RPAREN) {
+        do {
+            lambda->parameterTypes.push_back(current_token);
+            setNextToken();
+
+            checkToken(TokenType::IDENTIFIER);
+            auto ident = make_shared<IdentifierExpression>();
+            ident->name = current_token->text;
+            ident->token = current_token;
+            lambda->parameters.push_back(ident);
+            skipToken(TokenType::IDENTIFIER);
+        } while (current_token->type == TokenType::COMMA && (skipToken(TokenType::COMMA), true));
+    }
+    skipToken(TokenType::RPAREN);
+
+    // 리턴 타입 (선택)
+    if (current_token != nullptr && current_token->type == TokenType::RIGHT_ARROW) {
+        skipToken(TokenType::RIGHT_ARROW);
+        lambda->returnType = current_token;
+        setNextToken();
+    }
+
+    // 본문: 단일 표현식
+    lambda->body = parseExpression(Precedence::LOWEST);
+
+    return lambda;
+}
+
+// 후위 표현식: 변수++ 또는 변수--
+shared_ptr<Expression> Parser::parsePostfixExpression(shared_ptr<Expression> left) {
+    auto postfix = make_shared<PostfixExpression>();
+    postfix->line  = current_token->line;
+    postfix->token = current_token;
+    postfix->left = std::move(left);
+    return postfix;
+}
