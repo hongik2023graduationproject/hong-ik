@@ -2,10 +2,9 @@
 #include "analyzer/type_checker.h"
 #include "ast/statements.h"
 #include "lexer/lexer.h"
-#include "parser/parser.h"
+#include "parser/source.h"
 #include "run_source_helper.h"
 #include "utf8_converter/utf8_converter.h"
-#include "util/token_utils.h"
 #include <gtest/gtest.h>
 #include <string>
 
@@ -14,24 +13,15 @@ using test_helper::runSourceFile;
 
 namespace {
 
-    std::shared_ptr<Program> parseSource(Parser& parser, const std::string& src) {
-        Lexer lexer;
-        auto tokens = lexer.Tokenize(Utf8Converter::Convert(src));
-        token_utils::appendMissingBlockClosers(tokens);
-        return parser.Parsing(tokens);
-    }
-
     std::string firstParseError(const std::string& src) {
-        Parser parser;
-        parseSource(parser, src);
-        return parser.getErrors().empty() ? std::string() : parser.getErrors().front();
+        auto parsed = parseSource(src);
+        return parsed.errors.empty() ? std::string() : parsed.errors.front();
     }
 
 } // namespace
 
 TEST(ElseIfParserTest, ChainDesugarsToNestedIfInElseBlock) {
-    Parser parser;
-    auto program = parseSource(parser, "정수 x = 1\n"
+    auto parsed  = parseSource("정수 x = 1\n"
                                        "만약 x > 2 라면:\n"
                                        "    출력(\"a\")\n"
                                        "아니면 만약 x > 1 라면:\n"
@@ -40,7 +30,8 @@ TEST(ElseIfParserTest, ChainDesugarsToNestedIfInElseBlock) {
                                        "    출력(\"c\")\n"
                                        "아니면:\n"
                                        "    출력(\"d\")\n");
-    ASSERT_TRUE(parser.getErrors().empty()) << parser.getErrors().front();
+    auto program = parsed.program;
+    ASSERT_TRUE(parsed.errors.empty()) << parsed.errors.front();
     ASSERT_EQ(program->statements.size(), 2u);
 
     auto first = std::dynamic_pointer_cast<IfStatement>(program->statements[1]);
@@ -66,13 +57,13 @@ TEST(ElseIfParserTest, ChainDesugarsToNestedIfInElseBlock) {
 }
 
 TEST(ElseIfParserTest, ChainWithoutFinalElse) {
-    Parser parser;
-    auto program = parseSource(parser, "만약 true 라면:\n"
+    auto parsed  = parseSource("만약 true 라면:\n"
                                        "    1\n"
                                        "아니면 만약 false 라면:\n"
                                        "    2\n"
                                        "3\n");
-    ASSERT_TRUE(parser.getErrors().empty()) << parser.getErrors().front();
+    auto program = parsed.program;
+    ASSERT_TRUE(parsed.errors.empty()) << parsed.errors.front();
     ASSERT_EQ(program->statements.size(), 2u);
     auto first = std::dynamic_pointer_cast<IfStatement>(program->statements[0]);
     ASSERT_NE(first, nullptr);
