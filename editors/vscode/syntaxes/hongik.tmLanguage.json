@@ -108,7 +108,7 @@
             "patterns": [
                 {
                     "name": "keyword.control.hongik",
-                    "match": "\\b(만약|라면|아니면|반복|동안|중단|계속|각각|에서|시도|실패|마침내|리턴|가져오기|비교|경우|기본|부터|까지|생산)\\b"
+                    "match": "\\b(만약|라면|아니면|반복|동안|중단|계속|각각|에서|시도|실패|리턴|가져오기|비교|경우|기본|부터|까지|생산)\\b"
                 },
                 {
                     "name": "keyword.declaration.hongik",
@@ -186,7 +186,7 @@
             "patterns": [
                 {
                     "name": "constant.language.boolean.hongik",
-                    "match": "\\b(true|false|참|거짓)\\b"
+                    "match": "\\b(true|false)\\b"
                 },
                 {
                     "name": "constant.language.null.hongik",

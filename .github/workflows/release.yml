@@ -7,6 +7,7 @@ name: release
 # 소비자(hongik-web, hongik-docs)는 다음 URL에서 받을 수 있다:
 #   https://github.com/hongik2023graduationproject/hong-ik/releases/download/wasm-latest/hongik-wasm.js
 #   https://github.com/hongik2023graduationproject/hong-ik/releases/download/wasm-latest/hongik-wasm.wasm
+#   https://github.com/hongik2023graduationproject/hong-ik/releases/download/wasm-latest/hongik.tmLanguage.json (VSCode 문법, 웹 코드 하이라이트용)
 
 on:
   push:
@@ -16,6 +17,7 @@ on:
       - '**/*.cpp'
       - '**/*.h'
       - 'CMakeLists.txt'
+      - 'editors/vscode/syntaxes/hongik.tmLanguage.json'
       - '.github/workflows/release.yml'
   pull_request:
     branches: [main]
@@ -23,6 +25,7 @@ on:
       - '**/*.cpp'
       - '**/*.h'
       - 'CMakeLists.txt'
+      - 'editors/vscode/syntaxes/hongik.tmLanguage.json'
       - '.github/workflows/release.yml'
   workflow_dispatch:
     # 수동 트리거 — 빌드 검증이나 강제 재배포가 필요할 때.
@@ -60,10 +63,12 @@ jobs:
           mkdir -p wasm-dist
           cp build-wasm/hongik-wasm.js wasm-dist/
           cp build-wasm/hongik-wasm.wasm wasm-dist/
+          cp editors/vscode/syntaxes/hongik.tmLanguage.json wasm-dist/
           ls -la wasm-dist/
           # 크기 sanity check (정상 빌드는 보통 .wasm 200KB+ 수준)
           test -s wasm-dist/hongik-wasm.js
           test -s wasm-dist/hongik-wasm.wasm
+          test -s wasm-dist/hongik.tmLanguage.json
 
       - name: 산출물 메타 생성
         # 소비자가 현재 어느 commit에서 빌드된 산출물을 쓰는지 알 수 있게 동봉.
@@ -106,6 +111,7 @@ jobs:
           files: |
             wasm-dist/hongik-wasm.js
             wasm-dist/hongik-wasm.wasm
+            wasm-dist/hongik.tmLanguage.json
             wasm-dist/manifest.json
           fail_on_unmatched_files: true
           body: |
@@ -116,6 +122,7 @@ jobs:
             Stable URLs (consumers fetch these):
             - `https://github.com/${{ github.repository }}/releases/download/wasm-latest/hongik-wasm.js`
             - `https://github.com/${{ github.repository }}/releases/download/wasm-latest/hongik-wasm.wasm`
+            - `https://github.com/${{ github.repository }}/releases/download/wasm-latest/hongik.tmLanguage.json`
 
       # 안정 참조용 — commit SHA로 별도 release. 소비자가 특정 빌드에 고정하고 싶을 때.
       - name: SHA-pinned release 생성
@@ -128,6 +135,7 @@ jobs:
           files: |
             wasm-dist/hongik-wasm.js
             wasm-dist/hongik-wasm.wasm
+            wasm-dist/hongik.tmLanguage.json
             wasm-dist/manifest.json
           fail_on_unmatched_files: true
           generate_release_notes: false
