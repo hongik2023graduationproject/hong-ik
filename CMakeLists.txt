@@ -85,6 +85,8 @@ set(HONGIK_CORE_SOURCES
         src/vm/vm.cpp
         src/vm/vm_handlers.cpp
         src/evaluator/evaluator.cpp
+        src/evaluator/evaluator_stmt.cpp
+        src/evaluator/evaluator_expr.cpp
 )
 
 set(HONGIK_WASM_SOURCES
