@@ -4,7 +4,7 @@
 #include "../ast/expressions.h"
 #include "../ast/literals.h"
 #include "../ast/statements.h"
-#include "../util/type.h"
+#include "type.h"
 
 // type_checker_*.cpp 공용 헬퍼 (TypeChecker 비공개 구현 디테일 — 외부 사용 금지)
 namespace type_checker_util {

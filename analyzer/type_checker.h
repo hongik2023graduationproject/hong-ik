@@ -3,7 +3,7 @@
 
 #include "../ast/program.h"
 #include "../token/token.h"
-#include "../util/type.h"
+#include "type.h"
 
 #include <map>
 #include <memory>

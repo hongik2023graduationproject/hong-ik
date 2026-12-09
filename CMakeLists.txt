@@ -86,7 +86,7 @@ set(HONGIK_CORE_SOURCES
         analyzer/type_checker.cpp
         analyzer/type_checker_expr.cpp
         analyzer/type_checker_class.cpp
-        util/type.cpp
+        analyzer/type.cpp
 )
 
 if(EMSCRIPTEN)

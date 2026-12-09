@@ -1,9 +1,8 @@
-#ifndef TYPE_UTILS_H
-#define TYPE_UTILS_H
+#ifndef TYPE_NAMES_H
+#define TYPE_NAMES_H
 
-#include "../object/object_type.h"
+#include "object_type.h"
 #include "../token/token_type.h"
-#include "../vm/opcode.h"
 #include <string>
 
 // TokenType(한글 키워드) → ObjectType 변환
@@ -58,27 +57,4 @@ inline bool declTypeMatches(const std::string& typeName, ObjectType valueType) {
     }
 }
 
-// OpCode → 연산자 기호
-inline std::string opToSymbol(OpCode op) {
-    switch (op) {
-    case OpCode::OP_ADD: return "+";
-    case OpCode::OP_SUB: return "-";
-    case OpCode::OP_MUL: return "*";
-    case OpCode::OP_DIV: return "/";
-    case OpCode::OP_MOD: return "%";
-    case OpCode::OP_POW: return "**";
-    case OpCode::OP_BITWISE_AND: return "&";
-    case OpCode::OP_BITWISE_OR: return "|";
-    case OpCode::OP_EQUAL: return "==";
-    case OpCode::OP_NOT_EQUAL: return "!=";
-    case OpCode::OP_LESS: return "<";
-    case OpCode::OP_GREATER: return ">";
-    case OpCode::OP_LESS_EQUAL: return "<=";
-    case OpCode::OP_GREATER_EQUAL: return ">=";
-    case OpCode::OP_AND: return "&&";
-    case OpCode::OP_OR: return "||";
-    default: return "?";
-    }
-}
-
-#endif // TYPE_UTILS_H
+#endif // TYPE_NAMES_H

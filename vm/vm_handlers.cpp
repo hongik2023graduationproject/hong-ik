@@ -5,7 +5,7 @@
 #include "../util/path_utils.h"
 #include "../util/slice_utils.h"
 #include "../parser/source.h"
-#include "../util/type_utils.h"
+#include "../object/type_names.h"
 #include "../util/utf8_utils.h"
 #include "compiler.h"
 #include "vm.h"

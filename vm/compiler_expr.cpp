@@ -2,7 +2,7 @@
 #include "compiler.h"
 #include "../exception/exception.h"
 #include "../util/checked_int.h"
-#include "../util/type_utils.h"
+#include "../object/type_names.h"
 #include <cmath>
 #include <limits>
 #include <stdexcept>
