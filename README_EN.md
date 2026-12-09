@@ -345,7 +345,7 @@ true || false    // true
 
 ## Built-in Functions (45 + 3 higher-order)
 
-There are 45 regular built-ins (registered in `object/builtin_registry.cpp`) plus 3 higher-order functions (`매핑`, `걸러내기`, `줄이기`) handled specially by the interpreter (currently `--eval` only). The registry also contains `반복` (string repeat), but it cannot be called because `반복` is the loop keyword, so it is not counted.
+There are 45 regular built-ins (registered in `src/runtime/builtin_registry.cpp`) plus 3 higher-order functions (`매핑`, `걸러내기`, `줄이기`) handled specially by the interpreter (currently `--eval` only). The registry also contains `반복` (string repeat), but it cannot be called because `반복` is the loop keyword, so it is not counted.
 
 ### I/O (4)
 
@@ -457,12 +457,12 @@ cmake --build cmake-build-debug --target hongik-lsp
 
 ### VSCode Extension
 ```bash
-cd vscode-extension
+cd editors/vscode
 npm install
 npm run compile
 ```
 
-Set `hongik.lsp.path` in VSCode to the absolute path of the built `hongik-lsp(.exe)` and the extension will launch it; if empty, it looks up `hongik-lsp` on PATH. See [`vscode-extension/DEVELOPMENT.md`](./vscode-extension/DEVELOPMENT.md) for the verification steps.
+Set `hongik.lsp.path` in VSCode to the absolute path of the built `hongik-lsp(.exe)` and the extension will launch it; if empty, it looks up `hongik-lsp` on PATH. See [`editors/vscode/DEVELOPMENT.md`](./editors/vscode/DEVELOPMENT.md) for the verification steps.
 
 ## Architecture
 
@@ -478,31 +478,24 @@ Source (.hik)  ->  Lexer  ->  Parser  ->  Evaluator  ->  Result
                   Tokens       AST      Environment
 ```
 
+`src/` is the language library (`HongIkCore`) and knows no I/O devices; `apps/` holds the programs built on it. The include-direction rules are in [ARCHITECTURE.md](ARCHITECTURE.md).
+
 | Directory | Role |
 |-----------|------|
-| `lexer/` | Tokenizes Korean source code |
-| `token/` | Token type definitions |
-| `parser/` | Tokens to AST |
-| `ast/` | AST node definitions (statements, expressions, literals) |
-| `analyzer/` | Syntax highlighting, symbol collection, static type checker |
-| `vm/` | Bytecode compiler (`compiler*.cpp`), peephole optimizer, and VM -- the default backend |
-| `evaluator/` | Tree-walking execution engine (`--eval`) |
-| `environment/` | Variable scopes and bindings |
-| `object/` | Runtime object types and built-in functions |
-| `error/` | Structured error type (`HongIkError`, with source location) |
-| `exception/` | Exception definitions |
-| `io/` | Callback-based I/O interface (`IOContext`: console / web) |
-| `sandbox/` | Execution time and loop-iteration limits (`ExecutionLimiter`) |
-| `util/` | Shared helpers (overflow-checked integer ops, static type model, JSON, UTF-8) |
-| `utf8_converter/` | Hangul (UTF-8) encoding utilities |
-| `repl/` | REPL and file execution entry point |
-| `lsp/` | Language Server (`hongik-lsp`) |
-| `web/` | WASM (Emscripten) bindings and in-memory filesystem |
-| `vscode-extension/` | VSCode extension (syntax highlighting, snippets, LSP client) |
+| `src/common/` | Used by every layer: UTF-8 code points, JSON string escaping |
+| `src/syntax/` | Tokens, lexer, AST (`ast/`), parser, parse errors, source to `Program` (`source.h`) |
+| `src/analysis/` | Static type model and type checker |
+| `src/runtime/` | Runtime objects, built-ins (`builtins/`), environments, `IOContext`, `ExecutionLimiter`, runtime exceptions, overflow-checked integers |
+| `src/vm/` | Bytecode compiler, peephole optimizer, and VM -- the default backend |
+| `src/evaluator/` | Tree-walking execution engine (`--eval`) |
+| `apps/cli/` | `HongIk` executable: command line, REPL, file execution |
+| `apps/lsp/` | Language Server (`hongik-lsp`) and symbol collection |
+| `apps/wasm/` | WASM (Emscripten) bindings, in-memory filesystem, syntax highlight tokens |
+| `editors/vscode/` | VSCode extension (syntax highlighting, snippets, LSP client) |
 | `benchmarks/` | Google Benchmark suite (`HongIkBenchmarks`) |
 | `scripts/` | Build scripts (`build-wasm.sh`) |
 | `docs/` | Design specs and benchmark results |
-| `tests/` | Google Test unit tests |
+| `tests/` | Google Test unit tests, mirroring `src/` and `apps/` |
 
 ## Contributing
 

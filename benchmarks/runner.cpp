@@ -1,8 +1,8 @@
-#include "runner.h"
+#include "benchmarks/runner.h"
 
 #include "evaluator/evaluator.h"
-#include "util/errors.h"
-#include "parser/source.h"
+#include "syntax/parse_error.h"
+#include "syntax/source.h"
 #include "vm/compiler.h"
 #include "vm/vm.h"
 #include <fstream>

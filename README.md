@@ -39,12 +39,12 @@ cmake --build build
 
 ```bash
 cmake --build build --target hongik-lsp
-cd vscode-extension
+cd editors/vscode
 npm install
 npm run compile
 ```
 
-VSCode의 `hongik.lsp.path` 설정에 빌드된 `hongik-lsp(.exe)`의 절대 경로를 지정하면 확장이 서버를 실행합니다. 비어 있으면 PATH에서 `hongik-lsp`를 찾습니다. 검증 절차는 [vscode-extension/DEVELOPMENT.md](vscode-extension/DEVELOPMENT.md)에 있습니다.
+VSCode의 `hongik.lsp.path` 설정에 빌드된 `hongik-lsp(.exe)`의 절대 경로를 지정하면 확장이 서버를 실행합니다. 비어 있으면 PATH에서 `hongik-lsp`를 찾습니다. 검증 절차는 [editors/vscode/DEVELOPMENT.md](editors/vscode/DEVELOPMENT.md)에 있습니다.
 
 ## 언어 문법
 
@@ -292,7 +292,7 @@ true || false    // true
 
 ## 내장 함수 (45개 + 고차 함수 3개)
 
-일반 내장 함수 45개(`object/builtin_registry.cpp`)와, 인터프리터가 별도로 처리하는 고차 함수 3개(`매핑`, `걸러내기`, `줄이기`, 현재 `--eval` 전용)가 있습니다. 레지스트리에는 `반복`(문자열 반복)도 등록되어 있지만 `반복`이 반복문 키워드라서 호출할 수 없으므로 개수에서 뺐습니다.
+일반 내장 함수 45개(`src/runtime/builtin_registry.cpp`)와, 인터프리터가 별도로 처리하는 고차 함수 3개(`매핑`, `걸러내기`, `줄이기`, 현재 `--eval` 전용)가 있습니다. 레지스트리에는 `반복`(문자열 반복)도 등록되어 있지만 `반복`이 반복문 키워드라서 호출할 수 없으므로 개수에서 뺐습니다.
 
 | 함수 | 설명 | 예시 |
 |------|------|------|

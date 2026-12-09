@@ -57,59 +57,53 @@ function(hongik_apply_stack_size target)
     endif()
 endfunction()
 
-# 공통 소스 (네이티브 + WASM 모두 사용)
+# 언어 라이브러리. 입출력 장치를 모르고, apps/의 프로그램이 이 위에 선다.
 set(HONGIK_CORE_SOURCES
-        repl/repl.cpp
-        lexer/lexer.cpp
-        token/token.cpp
-        parser/parser.cpp
-        parser/source.cpp
-        evaluator/evaluator.cpp
-        environment/environment.cpp
-        object/builtin_registry.cpp
-        object/builtins/math.cpp
-        object/builtins/string.cpp
-        object/builtins/array.cpp
-        object/builtins/collection.cpp
-        object/builtins/io.cpp
-        object/builtins/conversion.cpp
-        object/builtins/json.cpp
-        vm/compiler.cpp
-        vm/compiler_stmt.cpp
-        vm/compiler_expr.cpp
-        vm/vm.cpp
-        vm/vm_handlers.cpp
-        vm/peephole.cpp
-        io/io_interface.cpp
-        analyzer/analyzer.cpp
-        analyzer/type_checker.cpp
-        analyzer/type_checker_expr.cpp
-        analyzer/type_checker_class.cpp
-        analyzer/type.cpp
+        src/syntax/token.cpp
+        src/syntax/lexer.cpp
+        src/syntax/parser.cpp
+        src/syntax/source.cpp
+        src/analysis/type.cpp
+        src/analysis/type_checker.cpp
+        src/analysis/type_checker_expr.cpp
+        src/analysis/type_checker_class.cpp
+        src/runtime/environment.cpp
+        src/runtime/io_interface.cpp
+        src/runtime/builtin_registry.cpp
+        src/runtime/builtins/math.cpp
+        src/runtime/builtins/string.cpp
+        src/runtime/builtins/array.cpp
+        src/runtime/builtins/collection.cpp
+        src/runtime/builtins/io.cpp
+        src/runtime/builtins/conversion.cpp
+        src/runtime/builtins/json.cpp
+        src/vm/compiler.cpp
+        src/vm/compiler_stmt.cpp
+        src/vm/compiler_expr.cpp
+        src/vm/peephole.cpp
+        src/vm/vm.cpp
+        src/vm/vm_handlers.cpp
+        src/evaluator/evaluator.cpp
+)
+
+set(HONGIK_WASM_SOURCES
+        apps/wasm/wasm_interface.cpp
+        apps/wasm/highlight.cpp
 )
 
 if(EMSCRIPTEN)
-    # ==========================================
-    # Emscripten WASM 빌드
-    # ==========================================
     set(CMAKE_CXX_STANDARD 20)
     add_compile_options(-fexceptions)
 
-    add_library(HongIkLib STATIC ${HONGIK_CORE_SOURCES})
-    target_include_directories(HongIkLib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-    # WASM 빌드는 링크 시점에만 -O3 -flto가 들어가 있었다.
-    # 정적 라이브러리(HongIkLib) 컴파일에도 동일 최적화를 명시해 LTO/devirtualization 기회를 늘린다.
-    target_compile_options(HongIkLib PRIVATE -fexceptions -O3 -flto)
+    add_library(HongIkCore STATIC ${HONGIK_CORE_SOURCES})
+    target_include_directories(HongIkCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    # 정적 라이브러리 컴파일에도 링크와 같은 최적화를 줘 LTO·devirtualization 기회를 늘린다.
+    target_compile_options(HongIkCore PRIVATE -fexceptions -O3 -flto)
 
-    # WASM 타겟
-    add_executable(hongik-wasm
-            web/wasm_interface.cpp
-            web/bindings.cpp
-    )
-    target_include_directories(hongik-wasm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(hongik-wasm HongIkLib)
+    add_executable(hongik-wasm ${HONGIK_WASM_SOURCES} apps/wasm/bindings.cpp)
+    target_include_directories(hongik-wasm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/apps)
+    target_link_libraries(hongik-wasm HongIkCore)
 
-    # Emscripten 링크 플래그
     set(WASM_LINK_FLAGS
         "--bind"
         "-sWASM=1"
@@ -126,9 +120,6 @@ if(EMSCRIPTEN)
     set_target_properties(hongik-wasm PROPERTIES SUFFIX ".js")
 
 else()
-    # ==========================================
-    # 네이티브 빌드 (기존)
-    # ==========================================
     set(CMAKE_CXX_STANDARD 26)
 
     # For visual studio — 모든 타깃 정의보다 앞에 있어야 적용된다
@@ -141,25 +132,21 @@ else()
         add_compile_options(/fsanitize=address)
     endif()
 
-    # Google Test
     include(FetchContent)
     FetchContent_Declare(
             googletest
             URL https://github.com/google/googletest/archive/03597a01ee50ed33e9dfd640b249b4be3799d395.zip
     )
-
     # For Windows: Prevent overriding the parent project's compiler/linker settings
     set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
     FetchContent_MakeAvailable(googletest)
 
-    # ---- LSP 서버 (native 전용) ----
     FetchContent_Declare(
             nlohmann_json
             URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz
     )
     FetchContent_MakeAvailable(nlohmann_json)
 
-    # ---- Google Benchmark (native 전용, 벤치마크 타깃용) ----
     FetchContent_Declare(
             googlebenchmark
             URL https://github.com/google/benchmark/archive/refs/tags/v1.9.1.zip
@@ -168,92 +155,102 @@ else()
     set(BENCHMARK_ENABLE_GTEST_TESTS OFF CACHE BOOL "" FORCE)
     FetchContent_MakeAvailable(googlebenchmark)
 
-    set(HONGIK_LSP_SOURCES
-            lsp/position.cpp
-            lsp/jsonrpc.cpp
-            lsp/document_store.cpp
-            lsp/server.cpp
-            lsp/features/diagnostics.cpp
-            lsp/features/hover.cpp
-            lsp/features/completion.cpp
-            lsp/features/definition.cpp
-            lsp/features/symbols.cpp
-            analyzer/symbol_collector.cpp
-    )
-    add_library(HongIkLspLib STATIC ${HONGIK_LSP_SOURCES})
-    target_include_directories(HongIkLspLib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(HongIkLspLib PUBLIC HongIkLib nlohmann_json::nlohmann_json)
-    hongik_apply_sanitizers(HongIkLspLib)
+    add_library(HongIkCore STATIC ${HONGIK_CORE_SOURCES})
+    target_include_directories(HongIkCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    hongik_apply_sanitizers(HongIkCore)
 
-    add_executable(hongik-lsp lsp/main.cpp)
-    target_link_libraries(hongik-lsp HongIkLspLib)
-    hongik_apply_sanitizers(hongik-lsp)
-    hongik_apply_stack_size(hongik-lsp)
+    # ---- apps/cli ----
+    add_library(HongIkCli STATIC apps/cli/repl.cpp)
+    target_include_directories(HongIkCli PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/apps)
+    target_link_libraries(HongIkCli PUBLIC HongIkCore)
+    hongik_apply_sanitizers(HongIkCli)
 
-    enable_testing()
-
-    add_library(HongIkLib STATIC ${HONGIK_CORE_SOURCES})
-    hongik_apply_sanitizers(HongIkLib)
-
-    add_executable(HongIk main.cpp)
-    target_link_libraries(HongIk HongIkLib)
+    add_executable(HongIk apps/cli/main.cpp)
+    target_link_libraries(HongIk HongIkCli)
     hongik_apply_sanitizers(HongIk)
     hongik_apply_stack_size(HongIk)
 
+    # ---- apps/lsp ----
+    add_library(HongIkLsp STATIC
+            apps/lsp/position.cpp
+            apps/lsp/jsonrpc.cpp
+            apps/lsp/document_store.cpp
+            apps/lsp/symbol_collector.cpp
+            apps/lsp/server.cpp
+            apps/lsp/features/diagnostics.cpp
+            apps/lsp/features/hover.cpp
+            apps/lsp/features/completion.cpp
+            apps/lsp/features/definition.cpp
+            apps/lsp/features/symbols.cpp
+    )
+    target_include_directories(HongIkLsp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/apps)
+    target_link_libraries(HongIkLsp PUBLIC HongIkCore nlohmann_json::nlohmann_json)
+    hongik_apply_sanitizers(HongIkLsp)
+
+    add_executable(hongik-lsp apps/lsp/main.cpp)
+    target_link_libraries(hongik-lsp HongIkLsp)
+    hongik_apply_sanitizers(hongik-lsp)
+    hongik_apply_stack_size(hongik-lsp)
+
+    # ---- apps/wasm ----
+    # WasmInterface는 plain C++이라 네이티브에서도 빌드해 테스트한다. 바인딩(bindings.cpp)만 Emscripten 전용이다.
+    add_library(HongIkWasm STATIC ${HONGIK_WASM_SOURCES})
+    target_include_directories(HongIkWasm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/apps)
+    target_link_libraries(HongIkWasm PUBLIC HongIkCore)
+    hongik_apply_sanitizers(HongIkWasm)
+
+    # ---- benchmarks ----
     add_executable(HongIkBenchmarks benchmarks/main.cpp benchmarks/runner.cpp)
     target_include_directories(HongIkBenchmarks PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(HongIkBenchmarks HongIkLib benchmark::benchmark)
+    target_link_libraries(HongIkBenchmarks HongIkCore benchmark::benchmark)
     target_compile_definitions(HongIkBenchmarks PRIVATE
             "HONGIK_BENCH_SCENARIO_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/scenarios\"")
     hongik_apply_sanitizers(HongIkBenchmarks)
     hongik_apply_stack_size(HongIkBenchmarks)
 
+    # ---- tests ----
+    enable_testing()
+
     add_executable(HongIkTests
-            tests/lexer_test.cpp
-            tests/utf8_utils_test.cpp
-            tests/parser_test.cpp
-            tests/source_test.cpp
-            tests/parser_diagnostics_test.cpp
-            tests/evaluator_test.cpp
-            tests/repl_test.cpp
-            tests/vm_test.cpp
-            tests/web_module_test.cpp
-            tests/golden_test.cpp
-            tests/type_checker_test.cpp
-            tests/lsp_position_test.cpp
-            tests/lsp_jsonrpc_test.cpp
-            tests/lsp_document_store_test.cpp
-            tests/lsp_server_test.cpp
-            tests/symbol_collector_test.cpp
-            tests/benchmark_scenarios_test.cpp
-            tests/peephole_test.cpp
-            tests/boundary_test.cpp
-            tests/checked_int_test.cpp
-            tests/expression_depth_test.cpp
-            tests/else_if_test.cpp
-            tests/string_interpolation_test.cpp
+            tests/architecture_test.cpp
+            tests/common/utf8_test.cpp
+            tests/syntax/lexer_test.cpp
+            tests/syntax/parser_test.cpp
+            tests/syntax/parser_diagnostics_test.cpp
+            tests/syntax/source_test.cpp
+            tests/analysis/type_checker_test.cpp
+            tests/runtime/checked_int_test.cpp
+            tests/runtime/execution_limiter_test.cpp
+            tests/runtime/io_interface_test.cpp
+            tests/vm/vm_test.cpp
+            tests/vm/peephole_test.cpp
+            tests/evaluator/evaluator_test.cpp
+            tests/language/golden_test.cpp
+            tests/language/boundary_test.cpp
+            tests/language/expression_depth_test.cpp
+            tests/language/else_if_test.cpp
+            tests/language/string_interpolation_test.cpp
+            tests/cli/repl_test.cpp
+            tests/lsp/position_test.cpp
+            tests/lsp/jsonrpc_test.cpp
+            tests/lsp/document_store_test.cpp
+            tests/lsp/server_test.cpp
+            tests/lsp/symbol_collector_test.cpp
+            tests/wasm/wasm_interface_test.cpp
+            tests/wasm/highlight_test.cpp
+            tests/benchmarks/scenarios_test.cpp
             benchmarks/runner.cpp
-            # WasmInterface는 EMSCRIPTEN 빌드의 일부이지만 클래스 자체는 plain C++.
-            # 백엔드 parity 테스트에서 직접 인스턴스화하므로 native 테스트에서도 빌드한다.
-            web/wasm_interface.cpp
     )
-
-    # 헤더 파일 경로 추가
     target_include_directories(HongIkTests PRIVATE
-            ${CMAKE_CURRENT_SOURCE_DIR}  # 프로젝트 루트 디렉토리
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests
+            ${CMAKE_CURRENT_SOURCE_DIR}
     )
-
     target_compile_definitions(HongIkTests PRIVATE
+            "HONGIK_SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\""
             "HONGIK_GOLDEN_FIXTURES_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/golden\""
             "HONGIK_BENCH_SCENARIO_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/scenarios\""
     )
-
-    target_link_libraries(
-            HongIkTests
-            HongIkLib
-            HongIkLspLib
-            GTest::gtest_main
-    )
+    target_link_libraries(HongIkTests HongIkCli HongIkLsp HongIkWasm GTest::gtest_main)
     hongik_apply_sanitizers(HongIkTests)
     hongik_apply_stack_size(HongIkTests)
 

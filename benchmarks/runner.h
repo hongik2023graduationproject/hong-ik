@@ -1,8 +1,8 @@
 #ifndef HONGIK_BENCH_RUNNER_H
 #define HONGIK_BENCH_RUNNER_H
 
-#include "ast/program.h"
-#include "object/object.h"
+#include "syntax/ast/program.h"
+#include "runtime/object.h"
 #include "vm/chunk.h"
 #include <memory>
 #include <string>

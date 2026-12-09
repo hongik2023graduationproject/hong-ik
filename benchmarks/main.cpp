@@ -1,4 +1,4 @@
-#include "runner.h"
+#include "benchmarks/runner.h"
 #include "vm/compiler.h"
 #include <benchmark/benchmark.h>
 #include <cstdio>
