@@ -124,3 +124,16 @@ TEST(WasmInterfaceTest, ReportsTypeWarningsWithTheResult) {
         R"({"success":false,"output":"1\n","error":{"type":"RuntimeError","typeCode":1,"message":"[줄 2] 선언에서 자료형과 값의 타입이 일치하지 않습니다.","location":{"line":0,"column":0,"endLine":0,"endColumn":0}},"warnings":[{"line":2,"code":"TC001","message":"'정수' 타입 변수 'x'에 '문자' 값을 대입할 수 없습니다."}]})");
     EXPECT_EQ(w.Execute("출력(1)\n").find("warnings"), std::string::npos);
 }
+
+TEST(WasmInterfaceTest, ImportsFromTheMemoryFileSystemOnBothBackends) {
+    for (const char* backend : {"vm", "evaluator"}) {
+        WasmInterface w;
+        w.SetBackend(backend);
+        w.WriteFile("수학.hik", "함수 제곱(정수 x) -> 정수:\n    리턴 x * x\n");
+        EXPECT_NE(w.Execute("가져오기 \"수학.hik\"\n출력(제곱(5))\n").find(R"("success":true,"output":"25\n")"),
+            std::string::npos)
+            << backend;
+        EXPECT_NE(w.Execute("가져오기 \"없음.hik\"\n").find("파일을 열 수 없습니다: 없음.hik"), std::string::npos)
+            << backend;
+    }
+}

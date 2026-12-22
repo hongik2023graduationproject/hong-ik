@@ -1035,32 +1035,37 @@ void VM::opImport() {
         throw RuntimeException(pathError, currentLine());
     }
 
-    // Canonicalize path for dedup
-    string canonicalPath;
-    try {
-        canonicalPath = std::filesystem::weakly_canonical(path).string();
-    } catch (...) {
-        canonicalPath = path;
+    string source;
+    if (ioCtx && ioCtx->fileRead) {
+        // 웹처럼 파일을 따로 관리하는 환경에서는 그 환경의 파일을 읽는다.
+        if (!importedFiles.insert(path).second) {
+            return;
+        }
+        try {
+            source = ioCtx->fileRead(path);
+        } catch (const std::exception&) {
+            throw RuntimeException("파일을 열 수 없습니다: " + path, currentLine());
+        }
+    } else {
+        // 같은 파일을 다른 경로로 두 번 가져오지 않도록 정규화한 경로로 기억한다.
+        std::error_code ignored;
+        const auto canonicalPath = std::filesystem::weakly_canonical(path, ignored);
+        if (!importedFiles.insert(canonicalPath.empty() ? path : canonicalPath.string()).second) {
+            return;
+        }
+        ifstream importFile(path);
+        if (!importFile.is_open()) {
+            throw RuntimeException("파일을 열 수 없습니다: " + path, currentLine());
+        }
+        stringstream importBuffer;
+        importBuffer << importFile.rdbuf();
+        source = importBuffer.str();
     }
-
-    // Skip if already imported
-    if (importedFiles.count(canonicalPath)) {
-        return;
-    }
-    importedFiles.insert(canonicalPath);
-
-    // Read file
-    ifstream importFile(path);
-    if (!importFile.is_open()) {
-        throw RuntimeException("파일을 열 수 없습니다: " + filename->value, currentLine());
-    }
-    stringstream importBuffer;
-    importBuffer << importFile.rdbuf();
-    string source = importBuffer.str();
 
     auto parsed = parseSource(source);
     if (!parsed.errors.empty()) {
-        throw RuntimeException("임포트 파싱 오류: " + parsed.errors.front(), currentLine());
+        throw RuntimeException(
+            "가져온 파일 " + path + "에 문법 오류가 있습니다: " + parsed.errors.front(), currentLine());
     }
 
     Compiler importCompiler;

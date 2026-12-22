@@ -258,7 +258,8 @@ shared_ptr<Object> Evaluator::evalImport(const string& filename, Environment* en
 
     auto parsed = parseSource(fileContent);
     if (!parsed.errors.empty()) {
-        throw RuntimeException("임포트 파싱 오류: " + parsed.errors.front(), current_line);
+        throw RuntimeException(
+            "가져온 파일 " + filename + "에 문법 오류가 있습니다: " + parsed.errors.front(), current_line);
     }
     auto program = parsed.program;
 
