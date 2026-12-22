@@ -499,6 +499,13 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
             case OpCode::OP_DUP:
                 push(peek(0));
                 break;
+            case OpCode::OP_DUP2:
+                push(peek(1));
+                push(peek(1));
+                break;
+            case OpCode::OP_RANGE_CONTINUES:
+                opRangeContinues();
+                break;
 
             // 융합 명령 (peephole 산출): 기존 핸들러 + pop — 디스패치 1회 절약
             case OpCode::OP_SET_LOCAL_POP:

@@ -243,7 +243,14 @@ public:
     std::vector<std::string> fieldNames;
     std::vector<std::shared_ptr<Token>> constructorParamTypes;
     std::vector<std::shared_ptr<IdentifierExpression>> constructorParams;
+    std::vector<bool> constructorParamOptionals;
+    std::vector<std::shared_ptr<Expression>> constructorDefaults;
     std::shared_ptr<BlockStatement> constructorBody;
+    struct FieldType {
+        std::string typeName;
+        bool optional = false;
+    };
+    std::map<std::string, FieldType> declaredFields; // 물려받은 필드 포함
     std::vector<std::shared_ptr<Function>> methods;
     std::vector<std::string> methodNames;
     std::shared_ptr<Environment> env;
@@ -251,6 +258,12 @@ public:
 
     ClassDef() {
         type = ObjectType::CLASS_DEF;
+    }
+
+    void declareFields(const ClassStatement& statement) {
+        for (size_t i = 0; i < statement.fieldNames.size(); i++) {
+            declaredFields[statement.fieldNames[i]] = {statement.fieldTypes[i]->text, statement.fieldOptionals[i]};
+        }
     }
 
     std::string ToString() override {
@@ -262,6 +275,7 @@ class Instance final : public Object {
 public:
     std::shared_ptr<ClassDef> classDef;
     std::shared_ptr<Environment> fields;
+    std::shared_ptr<Instance> self; // 평가기의 '부모': 클래스만 한 단계 위로 보는 인스턴스일 때 원래 객체
 
     Instance() {
         type = ObjectType::INSTANCE;

@@ -31,6 +31,7 @@ namespace {
         case OpCode::OP_DECL_CHECK:
         case OpCode::OP_ASSIGN_CHECK:
         case OpCode::OP_IMPORT:
+        case OpCode::OP_RANGE_CONTINUES:
         case OpCode::OP_SET_LOCAL_POP:
         case OpCode::OP_SET_GLOBAL_POP:
         case OpCode::OP_SET_UPVALUE_POP:
@@ -73,6 +74,7 @@ namespace {
         case OpCode::OP_ITER_VALUE:
         case OpCode::OP_POP:
         case OpCode::OP_DUP:
+        case OpCode::OP_DUP2:
         case OpCode::OP_RANGE_CHECK: // opRangeCheck는 read* 호출 없음 — 피연산자 0
         case OpCode::OP_ASSERT_BOOL:
         case OpCode::OP_YIELD:

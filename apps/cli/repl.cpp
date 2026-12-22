@@ -157,7 +157,9 @@ int Repl::FileMode(const string& filename) {
         code += "\n";
     }
     auto parsed = parseSource(code);
-    if (parsed.tokens.empty()) return 0;
+    if (parsed.tokens.empty() && parsed.errors.empty()) {
+        return 0;
+    }
 
     try {
         if (!parsed.errors.empty()) {

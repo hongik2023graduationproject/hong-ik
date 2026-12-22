@@ -44,6 +44,10 @@ private:
     std::shared_ptr<Object> assignVariable(
         const std::string& name, std::shared_ptr<Object> value, Environment* environment);
     std::shared_ptr<Object> evalAssignmentStatement(AssignmentStatement* assignment_statement, Environment* environment);
+    std::shared_ptr<Object> evalMemberAssignmentStatement(
+        MemberAssignmentStatement* statement, Environment* environment);
+    std::shared_ptr<Object> applyCompoundOperator(
+        const Token& op, const std::shared_ptr<Object>& before, const std::shared_ptr<Object>& value);
     std::shared_ptr<Object> evalIndexAssignmentStatement(IndexAssignmentStatement* idx_assign, Environment* environment);
     std::shared_ptr<Object> evalCompoundAssignmentStatement(CompoundAssignmentStatement* compound_statement, Environment* environment);
     std::shared_ptr<Object> evalIfStatement(IfStatement* if_statement, Environment* environment);
@@ -142,7 +146,13 @@ private:
     std::shared_ptr<Object> evalHigherOrderCall(
         const std::string& name, std::vector<std::shared_ptr<Object>> arguments);
     static bool isHigherOrderName(const std::string& name);
-    static void bindParent(Environment* environment, const Instance& instance, const ClassDef* definingClass);
+    static void bindParent(
+        Environment* environment, const std::shared_ptr<Instance>& self, const ClassDef* definingClass);
+    void runConstructor(const ClassDef& classDef, const std::shared_ptr<Instance>& self,
+        std::vector<std::shared_ptr<Object>> arguments);
+    void checkArguments(const std::string& callee, const std::vector<std::shared_ptr<Token>>& types,
+        const std::vector<bool>& optionals, const std::vector<std::shared_ptr<Expression>>& defaults,
+        Environment* definitionEnv, std::vector<std::shared_ptr<Object>>& arguments);
 
     // 제너레이터 관련
 

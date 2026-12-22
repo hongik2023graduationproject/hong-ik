@@ -170,6 +170,7 @@ private:
     void opGetUpvalue();
     void opSetUpvalue();
     void opRangeCheck();
+    void opRangeContinues();
     void opTypeCheck();
     void checkDeclaredType(const char* mismatchMessage);
     void opAssertBool();

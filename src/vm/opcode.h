@@ -66,7 +66,7 @@ enum class OpCode : uint8_t {
 
     // 클래스 및 인스턴스
     OP_GET_MEMBER, // [uint16 nameIdx]
-    OP_SET_MEMBER, // [uint16 nameIdx]
+    OP_SET_MEMBER, // [uint16 nameIdx] pop value, pop instance, push value
     OP_INVOKE, // [uint16 nameIdx] [uint8 argCount]
     OP_INVOKE_PARENT, // [uint16 nameIdx] [uint8 argCount] 메서드를 정의한 클래스의 부모에서 찾는다
 
@@ -82,11 +82,13 @@ enum class OpCode : uint8_t {
     // 스택
     OP_POP,
     OP_DUP,
+    OP_DUP2, // 위의 두 값을 순서대로 복사 (배열[번호] += 값)
 
     // 문자열 보간
     OP_INTERPOLATE, // [uint16 segmentCount]
 
     // 패턴 매칭
+    OP_RANGE_CONTINUES, // [uint16 slot] slot의 변수, 다음 slot의 끝, 그다음 slot의 간격으로 반복을 이어 갈지 push
     OP_RANGE_CHECK, // pop end, pop start, pop subject → push bool (start <= subject <= end)
     OP_TYPE_CHECK, // [uint16 typeIdx] pop subject → push bool (subject의 타입이 typeIdx와 일치)
     OP_DECL_CHECK, // [uint16 typeIdx] peek 값이 선언 타입과 호환되는지 검사, 불일치 시 예외 (런타임 일관성 D1)

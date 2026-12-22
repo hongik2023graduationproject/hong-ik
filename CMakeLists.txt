@@ -243,6 +243,7 @@ else()
             tests/language/error_message_test.cpp
             tests/language/assignment_test.cpp
             tests/language/value_test.cpp
+            tests/language/syntax_test.cpp
             tests/language/string_interpolation_test.cpp
             tests/cli/repl_test.cpp
             tests/lsp/position_test.cpp

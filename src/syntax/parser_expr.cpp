@@ -151,8 +151,7 @@ shared_ptr<Expression> Parser::parseGroupedExpression() {
         tuple->line = expression ? expression->line : 0;
         tuple->elements.push_back(expression);
         setNextToken(); // expression 뒤로
-        while (current_token->type == TokenType::COMMA) {
-            skipToken(TokenType::COMMA);
+        while (current_token->type == TokenType::COMMA && anotherItemFollows(TokenType::RPAREN)) {
             tuple->elements.push_back(parseExpression(Precedence::LOWEST));
             setNextToken();
         }
@@ -195,7 +194,12 @@ shared_ptr<Expression> Parser::parseParentExpression() {
 shared_ptr<Expression> Parser::parseMemberAccessExpression(shared_ptr<Expression> left) {
     skipToken(TokenType::DOT);
 
-    checkToken(TokenType::IDENTIFIER);
+    auto* target = dynamic_cast<IdentifierExpression*>(left.get());
+    const bool parentConstructor =
+        target && target->name == "부모" && current_token != nullptr && current_token->type == TokenType::생성;
+    if (!parentConstructor) {
+        checkToken(TokenType::IDENTIFIER);
+    }
     string memberName = current_token->text;
 
     // 메서드 호출 체크: object.method(args)
@@ -204,13 +208,13 @@ shared_ptr<Expression> Parser::parseMemberAccessExpression(shared_ptr<Expression
         methodCall->line = current_token->line;
         methodCall->object = std::move(left);
         methodCall->method = memberName;
-        skipToken(TokenType::IDENTIFIER);
+        setNextToken();
         skipToken(TokenType::LPAREN);
         if (current_token != nullptr && current_token->type != TokenType::RPAREN) {
             do {
                 methodCall->arguments.push_back(parseExpression(Precedence::LOWEST));
                 setNextToken();
-            } while (current_token->type == TokenType::COMMA && (skipToken(TokenType::COMMA), true));
+            } while (current_token->type == TokenType::COMMA && anotherItemFollows(TokenType::RPAREN));
         }
         checkToken(TokenType::RPAREN);
         return methodCall;
@@ -235,7 +239,7 @@ shared_ptr<Expression> Parser::parseCallInfixExpression(shared_ptr<Expression> l
         do {
             call_expression->arguments.push_back(parseExpression(Precedence::LOWEST));
             setNextToken();
-        } while (current_token->type == TokenType::COMMA && (skipToken(TokenType::COMMA), true));
+        } while (current_token->type == TokenType::COMMA && anotherItemFollows(TokenType::RPAREN));
     }
     checkToken(TokenType::RPAREN);
 
@@ -431,6 +435,12 @@ shared_ptr<Expression> Parser::parseInterpolationExpression(
     return expression;
 }
 
+// 쉼표를 건너뛴다. 닫는 괄호 바로 앞의 쉼표면 false (끝에 쉼표를 남겨도 된다).
+bool Parser::anotherItemFollows(TokenType closing) {
+    skipToken(TokenType::COMMA);
+    return current_token != nullptr && current_token->type != closing;
+}
+
 shared_ptr<Expression> Parser::parseArrayLiteral() {
     auto arrayLiteral = make_shared<ArrayLiteral>();
     arrayLiteral->line = current_token ? current_token->line : 0;
@@ -441,7 +451,8 @@ shared_ptr<Expression> Parser::parseArrayLiteral() {
             auto element = parseExpression(Precedence::LOWEST);
             arrayLiteral->elements.push_back(element);
             setNextToken();
-        } while (current_token != nullptr && current_token->type == TokenType::COMMA && (skipToken(TokenType::COMMA), true));
+        } while (current_token != nullptr && current_token->type == TokenType::COMMA
+                 && anotherItemFollows(TokenType::RBRACKET));
     }
 
     checkToken(TokenType::RBRACKET);
@@ -462,7 +473,8 @@ shared_ptr<Expression> Parser::parseHashMapLiteral() {
             auto value = parseExpression(Precedence::LOWEST);
             hashMapLiteral->values.push_back(value);
             setNextToken();
-        } while (current_token != nullptr && current_token->type == TokenType::COMMA && (skipToken(TokenType::COMMA), true));
+        } while (current_token != nullptr && current_token->type == TokenType::COMMA
+                 && anotherItemFollows(TokenType::RBRACE));
     }
     checkToken(TokenType::RBRACE);
 

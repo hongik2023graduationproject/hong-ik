@@ -73,6 +73,7 @@ private:
     long long currentLine_ = 0;  // 토큰 보유 노드 방문 시 갱신 (evaluator current_line 준용)
 
     void checkStatement(const std::shared_ptr<Statement>& stmt);
+    void checkMemberAssignment(MemberAssignmentStatement& assign);
     void checkFunctionStatement(FunctionStatement& fn);
     // declareName=false: 클래스 메서드 — 이름을 스코프에 올리지 않는다 (직접 호출은 양 런타임 거부, 부록 C)
     void checkFunctionLike(FunctionStatement& fn, bool declareName);

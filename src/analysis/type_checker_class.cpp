@@ -8,11 +8,14 @@
 // 생성자 미정의(constructorBody 없음) 시 부모 생성자 arity 상속 (런타임 실측 2026-06-11)
 void TypeChecker::checkClassStatement(ClassStatement& cls) {
     int constructorArity = static_cast<int>(cls.constructorParams.size());
+    int constructorRequired =
+        static_cast<int>(std::count(cls.constructorDefaults.begin(), cls.constructorDefaults.end(), nullptr));
     auto parent = cls.parentName.empty() ? classTypes_.end() : classTypes_.find(cls.parentName);
     if (!cls.constructorBody && parent != classTypes_.end()) {
-        constructorArity = parent->second->constructorArity;
+        constructorArity    = parent->second->constructorArity;
+        constructorRequired = parent->second->constructorRequired;
     }
-    auto classType = std::make_shared<ClassType>(cls.name, constructorArity);
+    auto classType        = std::make_shared<ClassType>(cls.name, constructorArity, constructorRequired);
     classTypes_[cls.name] = classType;
     declare(cls.name, classType);
     if (!cls.parentName.empty() && parent == classTypes_.end()) {
@@ -24,7 +27,7 @@ void TypeChecker::checkClassStatement(ClassStatement& cls) {
     info.parentName = cls.parentName;
     info.constructorArity = constructorArity;
     for (size_t i = 0; i < cls.fieldNames.size() && i < cls.fieldTypes.size(); i++) {
-        info.fields[cls.fieldNames[i]] = typeFromToken(cls.fieldTypes[i], false);
+        info.fields[cls.fieldNames[i]] = typeFromToken(cls.fieldTypes[i], cls.fieldOptionals[i]);
     }
     for (const auto& method : cls.methods) {
         if (!method) {
@@ -73,9 +76,11 @@ void TypeChecker::checkClassBody(ClassStatement& cls) {
                 continue;
             }
             declare(cls.constructorParams[i]->name,
-                    typeFromToken(i < cls.constructorParamTypes.size() ? cls.constructorParamTypes[i]
-                                                                       : nullptr,
-                                  false));
+                typeFromToken(i < cls.constructorParamTypes.size() ? cls.constructorParamTypes[i] : nullptr,
+                    cls.constructorParamOptionals[i]));
+        }
+        for (const auto& defaultValue : cls.constructorDefaults) {
+            inferExpression(defaultValue);
         }
         checkStatement(cls.constructorBody);
         popScope();

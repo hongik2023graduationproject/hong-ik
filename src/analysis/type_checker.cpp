@@ -52,29 +52,12 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
     }
 
     if (auto* assign = dynamic_cast<AssignmentStatement*>(stmt.get())) {
-        // `자기.필드 = 값` (parser가 name="자기.필드"로 만듦) — 필드 검사/동적 등록 (spec D5)
-        static const std::string kSelfPrefix = "자기.";
-        if (assign->name.rfind(kSelfPrefix, 0) == 0 && !currentClassName_.empty()) {
-            std::string field = assign->name.substr(kSelfPrefix.size());
-            auto valueType = inferExpression(assign->value);
-            if (auto fieldType = lookupField(currentClassName_, field)) {
-                if (!fieldType->isAssignableFrom(*valueType)) {
-                    warn(currentLine_, "TC002",
-                         "'" + fieldType->toKorean() + "' 타입 변수 '" + assign->name + "'에 '"
-                             + valueType->toKorean() + "' 값을 대입할 수 없습니다.");
-                }
-            } else {
-                // 동적 필드 등록 (부록 C — 양 런타임 허용). 첫 대입 값으로 타입 추론.
-                classInfos_[currentClassName_].fields[field] = valueType;
-            }
-            return;
-        }
         // TC002: 기존 타입 vs 새 값 타입.
         // 재대입은 좁힘을 해제하고 원(선언) 타입 기준으로 검사 (spec D3)
+        auto valueType = inferExpression(assign->value);
         for (auto& overlay : narrowOverlays_) {
             overlay.erase(assign->name);
         }
-        auto valueType = inferExpression(assign->value);
         auto existing = lookup(assign->name);
         if (!existing) {
             warn(currentLine_, "TC006", "식별자 '" + assign->name + "'를 찾을 수 없습니다.");
@@ -130,9 +113,13 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
 
     if (auto* whileStmt = dynamic_cast<WhileStatement*>(stmt.get())) {
         inferExpression(whileStmt->condition);
+        std::map<std::string, std::shared_ptr<Type>> bodyNarrow;
+        collectNarrowings(whileStmt->condition, true, bodyNarrow);
+        narrowOverlays_.push_back(std::move(bodyNarrow));
         pushScope();  // 런타임은 반복마다 새 env — 체커는 단일 블록 스코프로 근사
         checkStatement(whileStmt->body);
         popScope();
+        narrowOverlays_.pop_back();
         return;
     }
 
@@ -144,9 +131,11 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
         // TC302: 순회 불가 타입 (런타임 통일 D5로 양 백엔드 거부 — D7에서 부활)
         auto iterableType = inferExpression(forEach->iterable);
         if (dynamic_cast<PrimType*>(iterableType.get()) && !isPrimKind(*iterableType, ObjectType::ARRAY)
-            && !isPrimKind(*iterableType, ObjectType::TUPLE) && !isPrimKind(*iterableType, ObjectType::STRING)) {
+            && !isPrimKind(*iterableType, ObjectType::TUPLE) && !isPrimKind(*iterableType, ObjectType::HASH_MAP)
+            && !isPrimKind(*iterableType, ObjectType::STRING)) {
             warn(currentLine_, "TC302",
-                "'" + iterableType->toKorean() + "' 타입은 순회할 수 없습니다. 배열, 튜플 또는 문자만 가능합니다.");
+                "'" + iterableType->toKorean()
+                    + "' 타입은 순회할 수 없습니다. 배열, 튜플, 사전 또는 문자만 가능합니다.");
         }
         checkStatement(forEach->body);
         popScope();
@@ -167,6 +156,9 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
         };
         checkBound(inferExpression(forRange->startExpr));
         checkBound(inferExpression(forRange->endExpr));
+        if (forRange->stepExpr) {
+            checkBound(inferExpression(forRange->stepExpr));
+        }
         checkStatement(forRange->body);
         popScope();
         return;
@@ -203,6 +195,11 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
         return;
     }
 
+    if (auto* memberAssign = dynamic_cast<MemberAssignmentStatement*>(stmt.get())) {
+        checkMemberAssignment(*memberAssign);
+        return;
+    }
+
     if (auto* indexAssign = dynamic_cast<IndexAssignmentStatement*>(stmt.get())) {
         // 타입 일치 검사 안 함 (spec D6.5) — 미선언 식별자 진단을 위한 traverse만
         inferExpression(indexAssign->collection);
@@ -233,6 +230,30 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
     }
 
     // 그 외 (Import/Break/Continue 등): 검사 대상 없음.
+}
+
+void TypeChecker::checkMemberAssignment(MemberAssignmentStatement& assign) {
+    auto objectType = inferExpression(assign.object);
+    auto valueType  = inferExpression(assign.value);
+    auto* instance  = dynamic_cast<InstanceType*>(objectType.get());
+    if (!instance || !findClassInfo(instance->className)) {
+        return;
+    }
+    if (auto fieldType = lookupField(instance->className, assign.member)) {
+        if (!assign.op && !fieldType->isAssignableFrom(*valueType)) {
+            warn(currentLine_, "TC002",
+                "'" + fieldType->toKorean() + "' 타입 변수 '" + assign.object->String() + "." + assign.member + "'에 '"
+                    + valueType->toKorean() + "' 값을 대입할 수 없습니다.");
+        }
+        return;
+    }
+    auto* target = dynamic_cast<IdentifierExpression*>(assign.object.get());
+    if (target && target->name == "자기" && !currentClassName_.empty() && !assign.op) {
+        // 동적 필드 등록 (부록 C — 양 런타임 허용). 첫 대입 값으로 타입 추론.
+        classInfos_[currentClassName_].fields[assign.member] = valueType;
+        return;
+    }
+    warnUnknownMember(instance->className, assign.member);
 }
 
 // spec 2.3: top-down 검사. 본문 진입 직전 declare로 재귀만 허용, hoisting 없음.

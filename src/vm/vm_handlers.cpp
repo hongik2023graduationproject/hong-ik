@@ -108,6 +108,7 @@ void VM::opDefineGlobal() {
                         }
                         ccd->fieldNames = mergedFieldNames;
                         ccd->fieldTypes = mergedFieldTypes;
+                        ccd->declaredFields.insert(parentCcd->declaredFields.begin(), parentCcd->declaredFields.end());
                         // 부모 생성자 상속 (자식에 없으면)
                         if (!ccd->compiledConstructor && parentCcd->compiledConstructor) {
                             ccd->compiledConstructor = parentCcd->compiledConstructor;
@@ -647,13 +648,20 @@ void VM::opSetMember() {
     auto& frame      = currentFrame();
     uint16_t nameIdx = readUint16();
     auto* memberName = static_cast<String*>(checkedConstant(frame.function->constants, nameIdx, currentLine()).get());
-    auto instance    = pop();
-    auto& value      = peek(0);
-    if (instance.isObject()) {
-        if (auto* inst = dynamic_cast<Instance*>(instance.asObject().get())) {
-            inst->fields->Set(memberName->value, value.toObject());
-            return;
+    auto value       = pop();
+    auto target      = pop();
+    auto* instance   = target.isObject() ? dynamic_cast<Instance*>(target.asObject().get()) : nullptr;
+    if (instance) {
+        const auto& declared = instance->classDef->declaredFields;
+        if (auto field = declared.find(memberName->value); field != declared.end()) {
+            if (value.isNull() ? !field->second.optional : !valueMatchesTypeName(value, field->second.typeName)) {
+                throw RuntimeException(
+                    value.isNull() ? assignment_error::kNull : assignment_error::kAssignment, currentLine());
+            }
         }
+        instance->fields->Set(memberName->value, value.toObject());
+        push(std::move(value));
+        return;
     }
     throw RuntimeException("멤버 설정은 인스턴스에서만 사용할 수 있습니다.", currentLine());
 }
@@ -697,12 +705,13 @@ void VM::opInvoke() {
 }
 
 void VM::callMethod(const CompiledClassDef* classDef, const string& name, uint8_t argCount) {
-    auto it = classDef->compiledMethods.find(name);
-    if (it == classDef->compiledMethods.end()) {
+    auto it              = classDef->compiledMethods.find(name);
+    const bool construct = name == "생성" && classDef->compiledConstructor; // 부모.생성(…)
+    if (it == classDef->compiledMethods.end() && !construct) {
         throw RuntimeException("인스턴스에 '" + name + "' 메서드가 존재하지 않습니다.", currentLine());
     }
     checkLimits();
-    auto* method = it->second.get();
+    auto* method = construct ? classDef->compiledConstructor.get() : it->second.get();
     fillDefaults(method, static_cast<int>(argCount));
     checkArgumentTypes(method);
 
@@ -749,6 +758,12 @@ void VM::opIterInit() {
         auto elements      = make_shared<Array>();
         elements->elements = tuple->elements;
         iterable           = elements;
+    } else if (auto* map = dynamic_cast<HashMap*>(iterable.get())) {
+        auto keys = make_shared<Array>();
+        for (const auto& [key, value] : map->pairs) {
+            keys->elements.push_back(make_shared<String>(key));
+        }
+        iterable = keys;
     }
     if (!dynamic_cast<Array*>(iterable.get()) && !dynamic_cast<String*>(iterable.get())) {
         throw RuntimeException(kNotIterableMessage, currentLine());
@@ -862,6 +877,17 @@ void VM::opSetUpvalue() {
     if (frame.closure && slot < frame.closure->upvalues.size()) {
         frame.closure->upvalues[slot]->value = peek(0).toObject();
     }
+}
+
+void VM::opRangeContinues() {
+    const size_t slot = currentFrame().slotOffset + readUint16();
+    const auto value  = stack.at(slot).asInt();
+    const auto end    = stack.at(slot + 1).asInt();
+    const auto step   = stack.at(slot + 2).asInt();
+    if (step == 0) {
+        throw RuntimeException(kZeroStepMessage, currentLine());
+    }
+    push(VMValue::Bool(step > 0 ? value < end : value > end));
 }
 
 void VM::opRangeCheck() {

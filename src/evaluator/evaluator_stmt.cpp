@@ -23,6 +23,9 @@ shared_ptr<Object> Evaluator::evalStatement(Statement* statement, Environment* e
     if (auto* assignment_statement = dynamic_cast<AssignmentStatement*>(statement)) {
         return evalAssignmentStatement(assignment_statement, environment);
     }
+    if (auto* member_assign = dynamic_cast<MemberAssignmentStatement*>(statement)) {
+        return evalMemberAssignmentStatement(member_assign, environment);
+    }
     if (auto* idx_assign = dynamic_cast<IndexAssignmentStatement*>(statement)) {
         return evalIndexAssignmentStatement(idx_assign, environment);
     }
@@ -102,21 +105,6 @@ void Evaluator::checkDeclaredType(
 }
 
 shared_ptr<Object> Evaluator::evalAssignmentStatement(AssignmentStatement* assignment_statement, Environment* environment) {
-    if (assignment_statement->name.substr(0, std::string("자기.").size()) == "자기.") {
-        string fieldName = assignment_statement->name.substr(std::string("자기.").size());
-        auto selfObj = environment->Get("자기");
-        if (!selfObj) {
-            throw RuntimeException("'자기'가 현재 스코프에 존재하지 않습니다.", current_line);
-        }
-        auto* instance = dynamic_cast<Instance*>(selfObj.get());
-        if (!instance) {
-            throw RuntimeException("'자기'가 인스턴스가 아닙니다.", current_line);
-        }
-        auto value = eval(assignment_statement->value.get(), environment);
-        instance->fields->Set(fieldName, value);
-        return value;
-    }
-
     return assignVariable(
         assignment_statement->name, eval(assignment_statement->value.get(), environment), environment);
 }
@@ -133,10 +121,47 @@ shared_ptr<Object> Evaluator::assignVariable(const string& name, shared_ptr<Obje
     return value;
 }
 
+shared_ptr<Object> Evaluator::evalMemberAssignmentStatement(
+    MemberAssignmentStatement* statement, Environment* environment) {
+    auto target    = eval(statement->object.get(), environment);
+    auto* instance = dynamic_cast<Instance*>(target.get());
+    if (!instance) {
+        throw RuntimeException("멤버 설정은 인스턴스에서만 사용할 수 있습니다.", current_line);
+    }
+    const string& field = statement->member;
+    // 새 필드는 클래스 안에서 '자기'로만 만들 수 있다. 복합 대입은 어디서든 있는 필드여야 한다.
+    auto* identifier          = dynamic_cast<IdentifierExpression*>(statement->object.get());
+    const bool mayCreateField = identifier && identifier->name == "자기" && !statement->op;
+    auto before               = mayCreateField ? nullptr : evalMemberAccess(target, field);
+
+    auto value = eval(statement->value.get(), environment);
+    if (statement->op) {
+        value = applyCompoundOperator(*statement->op, before, value);
+    }
+    const auto& declared = instance->classDef->declaredFields;
+    if (auto type = declared.find(field); type != declared.end()) {
+        checkDeclaredType(*value, type->second.typeName, type->second.optional, assignment_error::kAssignment);
+    }
+    instance->fields->Set(field, value);
+    return value;
+}
+
+shared_ptr<Object> Evaluator::applyCompoundOperator(
+    const Token& op, const shared_ptr<Object>& before, const shared_ptr<Object>& value) {
+    Token arithmetic = op;
+    arithmetic.type  = compoundToArithmeticOp(op.type);
+    arithmetic.text.pop_back(); // "+=" → "+"
+    return evalInfixExpression(&arithmetic, before, value);
+}
+
 shared_ptr<Object> Evaluator::evalIndexAssignmentStatement(IndexAssignmentStatement* idx_assign, Environment* environment) {
     auto collection = eval(idx_assign->collection.get(), environment);
-    auto index = eval(idx_assign->index.get(), environment);
-    auto value = eval(idx_assign->value.get(), environment);
+    auto index      = eval(idx_assign->index.get(), environment);
+    auto before     = idx_assign->op ? evalIndexExpression(collection, index) : nullptr;
+    auto value      = eval(idx_assign->value.get(), environment);
+    if (idx_assign->op) {
+        value = applyCompoundOperator(*idx_assign->op, before, value);
+    }
 
     if (auto* arr = dynamic_cast<Array*>(collection.get())) {
         auto* idx = dynamic_cast<Integer*>(index.get());
@@ -168,10 +193,7 @@ shared_ptr<Object> Evaluator::evalCompoundAssignmentStatement(CompoundAssignment
 
     auto rhs = eval(compound_statement->value.get(), environment);
 
-    TokenType arithmeticOp = compoundToArithmeticOp(compound_statement->op->type);
-    Token opToken{arithmeticOp, compound_statement->op->text, compound_statement->op->line};
-    auto result = evalInfixExpression(&opToken, before, rhs);
-
+    auto result = applyCompoundOperator(*compound_statement->op, before, rhs);
     return assignVariable(compound_statement->name, result, environment);
 }
 
@@ -219,6 +241,13 @@ shared_ptr<Object> Evaluator::evalForEachStatement(ForEachStatement* foreach_sta
     auto iterable = eval(foreach_statement->iterable.get(), environment);
     shared_ptr<Object> result = nullptr;
 
+    if (auto* map = dynamic_cast<HashMap*>(iterable.get())) {
+        auto keys = make_shared<Array>();
+        for (const auto& [key, value] : map->pairs) {
+            keys->elements.push_back(make_shared<String>(key));
+        }
+        iterable = keys;
+    }
     auto* array = dynamic_cast<Array*>(iterable.get());
     auto* tuple = dynamic_cast<Tuple*>(iterable.get());
     if (array || tuple) {
@@ -280,8 +309,18 @@ shared_ptr<Object> Evaluator::evalForRangeStatement(ForRangeStatement* for_range
     if (!startInt || !endInt) {
         throw RuntimeException("반복 범위의 시작과 끝은 정수이어야 합니다.", current_line);
     }
+    long long step = 1;
+    if (for_range->stepExpr) {
+        auto stepValue = eval(for_range->stepExpr.get(), environment);
+        checkDeclaredType(*stepValue, "정수", false, assignment_error::kDeclaration);
+        step = static_cast<Integer&>(*stepValue).value;
+        if (step == 0) {
+            throw RuntimeException(kZeroStepMessage, current_line);
+        }
+    }
+    const long long end       = endInt->value;
     shared_ptr<Object> result = nullptr;
-    for (long long i = startInt->value; i < endInt->value; i++) {
+    for (long long i = startInt->value; step > 0 ? i < end : i > end; i += step) {
         if (limiter) limiter->incrementLoopCounter();
         auto loopEnv = make_shared<Environment>(environment->shared_from_this());
         loopEnv->Declare(for_range->varName, make_shared<Integer>(i), "정수", false);
@@ -406,6 +445,14 @@ shared_ptr<Object> Evaluator::evalMatchStatement(MatchStatement* match_statement
 
 }
 
+static void inheritConstructor(ClassDef& child, const ClassDef& parent) {
+    child.constructorParamTypes     = parent.constructorParamTypes;
+    child.constructorParams         = parent.constructorParams;
+    child.constructorParamOptionals = parent.constructorParamOptionals;
+    child.constructorDefaults       = parent.constructorDefaults;
+    child.constructorBody           = parent.constructorBody;
+}
+
 shared_ptr<Object> Evaluator::evalClassStatement(ClassStatement* class_statement, Environment* environment) {
     auto classDef = make_shared<ClassDef>();
     classDef->name = class_statement->name;
@@ -426,16 +473,17 @@ shared_ptr<Object> Evaluator::evalClassStatement(ClassStatement* class_statement
         // 부모 필드 복사
         classDef->fieldTypes = parentDef->fieldTypes;
         classDef->fieldNames = parentDef->fieldNames;
+        classDef->declaredFields = parentDef->declaredFields;
         // 부모 메서드 복사
         classDef->methods = parentDef->methods;
         classDef->methodNames = parentDef->methodNames;
         // 부모 생성자 기본값
-        if (!parentDef->constructorParams.empty() && class_statement->constructorParams.empty()) {
-            classDef->constructorParamTypes = parentDef->constructorParamTypes;
-            classDef->constructorParams = parentDef->constructorParams;
-            classDef->constructorBody = parentDef->constructorBody;
+        if (parentDef->constructorBody && !class_statement->constructorBody) {
+            inheritConstructor(*classDef, *parentDef);
         }
     }
+
+    classDef->declareFields(*class_statement);
 
     // 자식 필드 추가 (중복 없이)
     for (size_t i = 0; i < class_statement->fieldNames.size(); i++) {
@@ -457,6 +505,8 @@ shared_ptr<Object> Evaluator::evalClassStatement(ClassStatement* class_statement
     if (class_statement->constructorBody) {
         classDef->constructorParamTypes = class_statement->constructorParamTypes;
         classDef->constructorParams = class_statement->constructorParams;
+        classDef->constructorParamOptionals = class_statement->constructorParamOptionals;
+        classDef->constructorDefaults       = class_statement->constructorDefaults;
         classDef->constructorBody = class_statement->constructorBody;
     }
 

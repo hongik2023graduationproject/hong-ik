@@ -99,6 +99,10 @@ void Compiler::compileStatement(Statement* stmt) {
         compileImport(s);
         return;
     }
+    if (auto* s = dynamic_cast<MemberAssignmentStatement*>(stmt)) {
+        compileMemberAssignment(s);
+        return;
+    }
     if (auto* s = dynamic_cast<IndexAssignmentStatement*>(stmt)) {
         compileIndexAssignment(s);
         return;
@@ -135,32 +139,70 @@ void Compiler::compileInitialization(InitializationStatement* stmt) {
 
 void Compiler::compileAssignment(AssignmentStatement* stmt) {
     compileExpression(stmt->value.get());
-
-    // 멤버 대입: 자기.필드
-    if (stmt->name.size() > 6 && stmt->name.substr(0, 7) == "자기.") {
-        // "자기."는 UTF-8로 9바이트 (자기=6 + .=1... wait)
-        // Actually in this codebase, 자기 is Korean UTF-8 chars stored as string
-        // The parser stores "자기.필드" as the name
-        string fieldName = stmt->name.substr(stmt->name.find('.') + 1);
-        // 자기를 스택에 로드
-        compileIdentifier("자기", 0);
-        uint16_t nameIdx = identifierConstant(fieldName);
-        chunk().emitOpAndUint16(OpCode::OP_SET_MEMBER, nameIdx, 0);
-        chunk().emitOp(OpCode::OP_POP, 0); // SET_MEMBER이 남긴 값 정리
-        return;
-    }
-
     storeVariable(stmt->name, 0);
 }
 
 
+void Compiler::compileMemberAssignment(MemberAssignmentStatement* stmt) {
+    auto* target         = dynamic_cast<IdentifierExpression*>(stmt->object.get());
+    const bool isSelf    = target && target->name == "자기";
+    const uint16_t field = identifierConstant(stmt->member);
+
+    compileExpression(stmt->object.get());
+    if (stmt->op) {
+        chunk().emitOp(OpCode::OP_DUP, 0);
+        chunk().emitOpAndUint16(OpCode::OP_GET_MEMBER, field, 0);
+    } else if (!isSelf) {
+        // 새 필드는 클래스 안에서 '자기'로만 만들 수 있다. 밖에서는 있는 필드인지 먼저 읽어 본다.
+        chunk().emitOp(OpCode::OP_DUP, 0);
+        chunk().emitOpAndUint16(OpCode::OP_GET_MEMBER, field, 0);
+        chunk().emitOp(OpCode::OP_POP, 0);
+    }
+    compileExpression(stmt->value.get());
+    if (stmt->op) {
+        emitCompoundOperator(*stmt->op);
+    }
+    chunk().emitOpAndUint16(OpCode::OP_SET_MEMBER, field, 0);
+    chunk().emitOp(OpCode::OP_POP, 0);
+}
+
+
 void Compiler::compileIndexAssignment(IndexAssignmentStatement* stmt) {
-    long long line = 0;
     compileExpression(stmt->collection.get());
     compileExpression(stmt->index.get());
+    if (stmt->op) {
+        chunk().emitOp(OpCode::OP_DUP2, 0);
+        chunk().emitOp(OpCode::OP_INDEX_GET, 0);
+    }
     compileExpression(stmt->value.get());
-    chunk().emitOp(OpCode::OP_INDEX_SET, line);
-    chunk().emitOp(OpCode::OP_POP, line);
+    if (stmt->op) {
+        emitCompoundOperator(*stmt->op);
+    }
+    chunk().emitOp(OpCode::OP_INDEX_SET, 0);
+    chunk().emitOp(OpCode::OP_POP, 0);
+}
+
+
+void Compiler::emitCompoundOperator(const Token& op) {
+    switch (op.type) {
+    case TokenType::PLUS_ASSIGN:
+        chunk().emitOp(OpCode::OP_ADD, op.line);
+        break;
+    case TokenType::MINUS_ASSIGN:
+        chunk().emitOp(OpCode::OP_SUB, op.line);
+        break;
+    case TokenType::ASTERISK_ASSIGN:
+        chunk().emitOp(OpCode::OP_MUL, op.line);
+        break;
+    case TokenType::SLASH_ASSIGN:
+        chunk().emitOp(OpCode::OP_DIV, op.line);
+        break;
+    case TokenType::PERCENT_ASSIGN:
+        chunk().emitOp(OpCode::OP_MOD, op.line);
+        break;
+    default:
+        break;
+    }
 }
 
 
@@ -173,16 +215,7 @@ void Compiler::compileCompoundAssignment(CompoundAssignmentStatement* stmt) {
     // 우항 컴파일
     compileExpression(stmt->value.get());
 
-    // 연산
-    switch (stmt->op->type) {
-    case TokenType::PLUS_ASSIGN: chunk().emitOp(OpCode::OP_ADD, line); break;
-    case TokenType::MINUS_ASSIGN: chunk().emitOp(OpCode::OP_SUB, line); break;
-    case TokenType::ASTERISK_ASSIGN: chunk().emitOp(OpCode::OP_MUL, line); break;
-    case TokenType::SLASH_ASSIGN: chunk().emitOp(OpCode::OP_DIV, line); break;
-    case TokenType::PERCENT_ASSIGN: chunk().emitOp(OpCode::OP_MOD, line); break;
-    default: break;
-    }
-
+    emitCompoundOperator(*stmt->op);
     storeVariable(stmt->name, line);
 }
 
@@ -347,17 +380,24 @@ void Compiler::compileForRange(ForRangeStatement* stmt) {
     compileExpression(stmt->endExpr.get());
     chunk().emitOpAndUint16(OpCode::OP_DECL_CHECK, identifierConstant("정수"),
                             stmt->varType ? stmt->varType->line : 0);
-    uint16_t endSlot = declareLocal("__end__");
-    (void)endSlot;
+    declareLocal("__end__");
+    if (stmt->stepExpr) {
+        compileExpression(stmt->stepExpr.get());
+        chunk().emitOpAndUint16(OpCode::OP_DECL_CHECK, identifierConstant("정수"), 0);
+        declareLocal("__step__");
+    }
 
     size_t loopStart = chunk().code.size();
     // continueTarget = 1 is a sentinel meaning "use continueJumps for forward patching"
     current->loops.push_back({loopStart, 1, {}, {}, current->locals.size(), current->tryDepth});
 
-    // 조건: i < end
-    chunk().emitOpAndUint16(OpCode::OP_GET_LOCAL, varSlot, 0);
-    chunk().emitOpAndUint16(OpCode::OP_GET_LOCAL, static_cast<uint16_t>(varSlot + 1), 0);
-    chunk().emitOp(OpCode::OP_LESS, 0);
+    if (stmt->stepExpr) {
+        chunk().emitOpAndUint16(OpCode::OP_RANGE_CONTINUES, varSlot, 0);
+    } else {
+        chunk().emitOpAndUint16(OpCode::OP_GET_LOCAL, varSlot, 0);
+        chunk().emitOpAndUint16(OpCode::OP_GET_LOCAL, static_cast<uint16_t>(varSlot + 1), 0);
+        chunk().emitOp(OpCode::OP_LESS, 0);
+    }
     size_t exitJump = chunk().emitJump(OpCode::OP_JUMP_IF_FALSE, 0);
 
     // 본문
@@ -375,9 +415,13 @@ void Compiler::compileForRange(ForRangeStatement* stmt) {
         chunk().patchJump(offset);
     }
 
-    // i += 1
+    // i += 간격
     chunk().emitOpAndUint16(OpCode::OP_GET_LOCAL, varSlot, 0);
-    emitConstant(make_shared<Integer>(1), 0);
+    if (stmt->stepExpr) {
+        chunk().emitOpAndUint16(OpCode::OP_GET_LOCAL, static_cast<uint16_t>(varSlot + 2), 0);
+    } else {
+        emitConstant(make_shared<Integer>(1), 0);
+    }
     chunk().emitOp(OpCode::OP_ADD, 0);
     chunk().emitOpAndUint16(OpCode::OP_SET_LOCAL, varSlot, 0);
     chunk().emitOp(OpCode::OP_POP, 0); // SET_LOCAL이 남긴 값 정리
@@ -536,9 +580,8 @@ shared_ptr<CompiledFunction> Compiler::compileConstructor(ClassStatement* stmt) 
 
     current = &state;
     declareLocal("자기");
-    // 생성자와 메서드는 '없음'을 인자로 받을 수 있다 (연결 리스트의 끝처럼). 평가기와 같은 규칙이다.
-    declareParameters(
-        stmt->constructorParams, stmt->constructorParamTypes, vector<bool>(stmt->constructorParams.size(), true));
+    declareParameters(stmt->constructorParams, stmt->constructorParamTypes, stmt->constructorParamOptionals);
+    compileDefaultValues(stmt->constructorDefaults);
     for (auto& s : stmt->constructorBody->statements) {
         compileStatement(s.get());
     }
@@ -556,7 +599,7 @@ shared_ptr<CompiledFunction> Compiler::compileMethod(FunctionStatement* stmt, co
 
     current = &state;
     declareLocal("자기");
-    declareParameters(stmt->parameters, stmt->parameterTypes, vector<bool>(stmt->parameters.size(), true));
+    declareParameters(stmt->parameters, stmt->parameterTypes, stmt->parameterOptionals);
     compileFunctionBody(stmt);
     current = enclosing;
     return state.function;
@@ -568,6 +611,7 @@ void Compiler::compileClass(ClassStatement* stmt) {
     classDef->name       = stmt->name;
     classDef->fieldNames = stmt->fieldNames;
     classDef->fieldTypes = stmt->fieldTypes;
+    classDef->declareFields(*stmt);
     classDef->parentName = stmt->parentName; // 부모 정의는 VM이 실행 중에 찾는다
 
     auto enclosingClass = currentClass;

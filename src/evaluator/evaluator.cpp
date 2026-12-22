@@ -112,32 +112,7 @@ shared_ptr<Object> Evaluator::evalBlockStatement(const std::vector<std::shared_p
 
 shared_ptr<Object> Evaluator::applyFunction(shared_ptr<Object> function, std::vector<shared_ptr<Object>> arguments) {
     if (auto* fn = dynamic_cast<Function*>(function.get())) {
-        // 기본값으로 부족한 인자 채우기
-        if (arguments.size() < fn->parameterTypes.size() && !fn->defaultValues.empty()) {
-            for (size_t i = arguments.size(); i < fn->parameterTypes.size(); i++) {
-                if (i < fn->defaultValues.size() && fn->defaultValues[i] != nullptr) {
-                    auto defaultVal = eval(fn->defaultValues[i].get(), fn->env.get());
-                    arguments.push_back(defaultVal);
-                }
-            }
-        }
-
-        if (fn->parameterTypes.size() != arguments.size()) {
-            throw RuntimeException("함수가 필요한 인자 개수와 입력된 인자 개수가 다릅니다. (필요: "
-                                   + to_string(fn->parameterTypes.size()) + ", 입력: "
-                                   + to_string(arguments.size()) + ")", current_line);
-        }
-
-        for (size_t i = 0; i < fn->parameterTypes.size(); i++) {
-            bool isParamOptional = i < fn->parameterOptionals.size() && fn->parameterOptionals[i];
-            if (dynamic_cast<Null*>(arguments[i].get())) {
-                if (!isParamOptional) {
-                    throw RuntimeException("함수 인자 타입 오류: " + to_string(i + 1) + "번째 인자 (선택적 타입이 아닌 매개변수에 '없음' 전달)", current_line);
-                }
-            } else if (!typeCheck(fn->parameterTypes[i].get(), arguments[i])) {
-                throw RuntimeException("함수 인자 타입 오류: " + to_string(i + 1) + "번째 인자", current_line);
-            }
-        }
+        checkArguments("함수", fn->parameterTypes, fn->parameterOptionals, fn->defaultValues, fn->env.get(), arguments);
 
         auto extended_env = extendFunctionEnvironment(fn, arguments);
 
@@ -276,7 +251,6 @@ shared_ptr<Object> Evaluator::evalImport(const string& filename, Environment* en
     }
 
     auto parsed = parseSource(fileContent);
-    if (parsed.tokens.empty()) return nullptr;
     if (!parsed.errors.empty()) {
         throw RuntimeException("임포트 파싱 오류: " + parsed.errors.front(), current_line);
     }
@@ -312,32 +286,66 @@ shared_ptr<Object> Evaluator::instantiateClass(shared_ptr<Object> classDefObj, v
     }
 
     if (classDef->constructorBody) {
-        if (classDef->constructorParamTypes.size() != arguments.size()) {
-            throw RuntimeException("생성자가 필요한 인자 개수와 입력된 인자 개수가 다릅니다. (필요: "
-                                   + to_string(classDef->constructorParamTypes.size()) + ", 입력: "
-                                   + to_string(arguments.size()) + ")", current_line);
-        }
-        for (size_t i = 0; i < classDef->constructorParamTypes.size(); i++) {
-            if (!typeCheck(classDef->constructorParamTypes[i].get(), arguments[i])) {
-                throw RuntimeException("생성자 인자 타입 오류: " + to_string(i + 1) + "번째 인자", current_line);
-            }
-        }
-
-        auto constructorEnv = make_shared<Environment>(environment->shared_from_this());
-        constructorEnv->Set("자기", instance);
-        const ClassDef* definingClass = classDef;
-        while (definingClass->parent && definingClass->parent->constructorBody == classDef->constructorBody) {
-            definingClass = definingClass->parent.get();
-        }
-        bindParent(constructorEnv.get(), *instance, definingClass);
-        size_t paramCount = min(classDef->constructorParams.size(), arguments.size());
-        for (size_t i = 0; i < paramCount; i++) {
-            constructorEnv->Declare(
-                classDef->constructorParams[i]->name, arguments[i], classDef->constructorParamTypes[i]->text, true);
-        }
-        eval(classDef->constructorBody.get(), constructorEnv.get());
+        runConstructor(*classDef, instance, std::move(arguments));
+    } else if (!arguments.empty()) {
+        throw RuntimeException("생성자가 없는 클래스에는 인자를 넘길 수 없습니다.", current_line);
     }
-
     return instance;
 }
 
+// 새 인스턴스를 만들 때와 '부모.생성(…)'이 함께 쓴다. classDef는 생성자를 찾을 클래스, self는 채울 객체다.
+void Evaluator::runConstructor(
+    const ClassDef& classDef, const shared_ptr<Instance>& self, vector<shared_ptr<Object>> arguments) {
+    checkArguments("생성자", classDef.constructorParamTypes, classDef.constructorParamOptionals,
+        classDef.constructorDefaults, classDef.env.get(), arguments);
+
+    auto constructorEnv = make_shared<Environment>(classDef.env);
+    constructorEnv->Set("자기", self);
+    const ClassDef* definingClass = &classDef;
+    while (definingClass->parent && definingClass->parent->constructorBody == classDef.constructorBody) {
+        definingClass = definingClass->parent.get();
+    }
+    bindParent(constructorEnv.get(), self, definingClass);
+    for (size_t i = 0; i < arguments.size(); i++) {
+        constructorEnv->Declare(classDef.constructorParams[i]->name, arguments[i],
+            classDef.constructorParamTypes[i]->text, classDef.constructorParamOptionals[i]);
+    }
+
+    struct YieldPause {
+        GeneratorObject*& active;
+        GeneratorObject* outer;
+        explicit YieldPause(GeneratorObject*& active) : active(active), outer(active) {
+            active = nullptr;
+        }
+        ~YieldPause() {
+            active = outer;
+        }
+    } yieldPause(activeGenerator);
+    eval(classDef.constructorBody.get(), constructorEnv.get());
+}
+
+// 빠진 인자를 기본값으로 채운 뒤 개수와 타입을 확인한다.
+void Evaluator::checkArguments(const string& callee, const vector<shared_ptr<Token>>& types,
+    const vector<bool>& optionals, const vector<shared_ptr<Expression>>& defaults, Environment* definitionEnv,
+    vector<shared_ptr<Object>>& arguments) {
+    while (arguments.size() < types.size() && arguments.size() < defaults.size() && defaults[arguments.size()]) {
+        arguments.push_back(eval(defaults[arguments.size()].get(), definitionEnv));
+    }
+    if (types.size() != arguments.size()) {
+        throw RuntimeException(callee + "가 필요한 인자 개수와 입력된 인자 개수가 다릅니다. (필요: "
+                                   + to_string(types.size()) + ", 입력: " + to_string(arguments.size()) + ")",
+            current_line);
+    }
+    for (size_t i = 0; i < types.size(); i++) {
+        const string position = callee + " 인자 타입 오류: " + to_string(i + 1) + "번째 인자";
+        if (arguments[i]->type == ObjectType::NULL_OBJ) {
+            if (i >= optionals.size() || !optionals[i]) {
+                throw RuntimeException(position + " (선택적 타입이 아닌 매개변수에 '없음' 전달)", current_line);
+            }
+        } else if (!matchesTypeName(*arguments[i], types[i]->text)) {
+            throw RuntimeException(
+                position + " (" + types[i]->text + " 필요, " + typeToKorean(arguments[i]->type) + " 전달)",
+                current_line);
+        }
+    }
+}

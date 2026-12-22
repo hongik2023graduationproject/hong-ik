@@ -219,6 +219,7 @@ public:
     std::shared_ptr<Token> nameToken;  // 이름 토큰 (LSP 위치용, 없으면 nullptr)
     std::shared_ptr<Expression> startExpr;
     std::shared_ptr<Expression> endExpr;
+    std::shared_ptr<Expression> stepExpr; // '3씩'. 없으면 1
     std::shared_ptr<BlockStatement> body;
 
     std::string String() override {
@@ -236,9 +237,12 @@ public:
     std::string parentName;
     std::vector<std::shared_ptr<Token>> fieldTypes;
     std::vector<std::string> fieldNames;
+    std::vector<bool> fieldOptionals;
     std::vector<std::shared_ptr<Token>> fieldNameTokens;  // fieldNames와 1:1
     std::vector<std::shared_ptr<Token>> constructorParamTypes;
     std::vector<std::shared_ptr<IdentifierExpression>> constructorParams;
+    std::vector<bool> constructorParamOptionals;
+    std::vector<std::shared_ptr<Expression>> constructorDefaults;
     std::shared_ptr<BlockStatement> constructorBody;
     std::vector<std::shared_ptr<FunctionStatement>> methods;
 
@@ -260,14 +264,28 @@ public:
     }
 };
 
+// 대상.필드 = 값, 대상.필드 += 값
+class MemberAssignmentStatement : public Statement {
+public:
+    std::shared_ptr<Expression> object;
+    std::string member;
+    std::shared_ptr<Token> op; // 복합 대입 연산자. '='이면 nullptr
+    std::shared_ptr<Expression> value;
+
+    std::string String() override {
+        return object->String() + "." + member + " " + (op ? op->text : "=") + " " + value->String();
+    }
+};
+
 class IndexAssignmentStatement : public Statement {
 public:
+    std::shared_ptr<Token> op; // 복합 대입 연산자. '='이면 nullptr
     std::shared_ptr<Expression> collection;
     std::shared_ptr<Expression> index;
     std::shared_ptr<Expression> value;
 
     std::string String() override {
-        return collection->String() + "[" + index->String() + "] = " + value->String();
+        return collection->String() + "[" + index->String() + "] " + (op ? op->text : "=") + " " + value->String();
     }
 };
 

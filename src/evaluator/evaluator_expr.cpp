@@ -5,6 +5,7 @@
 #include "runtime/environment.h"
 #include "runtime/runtime_exception.h"
 #include "runtime/slice_utils.h"
+#include "runtime/type_names.h"
 #include "syntax/ast/expressions.h"
 #include "syntax/ast/literals.h"
 #include <algorithm>
@@ -330,7 +331,9 @@ shared_ptr<Object> Evaluator::evalInfixExpression(Token* token, shared_ptr<Objec
         return evalStringInfixExpression(token, left, right);
     }
 
-    throw RuntimeException("좌항과 우항의 타입을 연산할 수 없습니다.", token->line);
+    throw RuntimeException(typeToKorean(left->type) + " " + token->text + " " + typeToKorean(right->type)
+                               + ": 좌항과 우항의 타입을 연산할 수 없습니다.",
+        token->line);
 }
 
 shared_ptr<Object> Evaluator::evalIntegerInfixExpression(Token* token, shared_ptr<Object> left, shared_ptr<Object> right) {
@@ -588,44 +591,33 @@ shared_ptr<Object> Evaluator::evalMethodCall(shared_ptr<Object> obj, const strin
         }
     }
 
-    if (auto* instance = dynamic_cast<Instance*>(obj.get())) {
+    if (auto instance = dynamic_pointer_cast<Instance>(obj)) {
+        const auto self = instance->self ? instance->self : instance;
+        if (method == "생성" && instance->classDef->constructorBody) {
+            runConstructor(*instance->classDef, self, std::move(arguments));
+            return make_shared<Null>();
+        }
         // 현재 클래스에서 메서드 검색 (상속된 메서드 포함 - 이미 classDef에 복사됨)
         for (size_t i = 0; i < instance->classDef->methodNames.size(); i++) {
             if (instance->classDef->methodNames[i] == method) {
                 auto* fn = instance->classDef->methods[i].get();
 
-                // 기본값으로 부족한 인자 채우기
-                if (arguments.size() < fn->parameterTypes.size() && !fn->defaultValues.empty()) {
-                    for (size_t j = arguments.size(); j < fn->parameterTypes.size(); j++) {
-                        if (j < fn->defaultValues.size() && fn->defaultValues[j] != nullptr) {
-                            auto defaultVal = eval(fn->defaultValues[j].get(), fn->env.get());
-                            arguments.push_back(defaultVal);
-                        }
-                    }
-                }
-
-                if (fn->parameterTypes.size() != arguments.size()) {
-                    throw RuntimeException("메서드 '" + method + "'가 필요한 인자 개수와 입력된 인자 개수가 다릅니다.", current_line);
-                }
-                for (size_t j = 0; j < fn->parameterTypes.size(); j++) {
-                    if (!typeCheck(fn->parameterTypes[j].get(), arguments[j])) {
-                        throw RuntimeException("메서드 '" + method + "' 인자 타입 오류: " + to_string(j + 1) + "번째 인자", current_line);
-                    }
-                }
+                checkArguments("메서드 '" + method + "'", fn->parameterTypes, fn->parameterOptionals, fn->defaultValues,
+                    fn->env.get(), arguments);
 
                 auto methodEnv = make_shared<Environment>(fn->env);
-                methodEnv->Set("자기", obj);
-
+                methodEnv->Set("자기", self);
                 const ClassDef* definingClass = instance->classDef.get();
                 while (definingClass->parent
                        && ranges::find(definingClass->parent->methods, instance->classDef->methods[i])
                               != definingClass->parent->methods.end()) {
                     definingClass = definingClass->parent.get();
                 }
-                bindParent(methodEnv.get(), *instance, definingClass);
+                bindParent(methodEnv.get(), self, definingClass);
 
                 for (size_t j = 0; j < fn->parameters.size(); j++) {
-                    methodEnv->Declare(fn->parameters[j]->name, arguments[j], fn->parameterTypes[j]->text, true);
+                    methodEnv->Declare(
+                        fn->parameters[j]->name, arguments[j], fn->parameterTypes[j]->text, fn->parameterOptionals[j]);
                 }
 
                 return runFunctionBody(fn, methodEnv.get());
@@ -638,13 +630,14 @@ shared_ptr<Object> Evaluator::evalMethodCall(shared_ptr<Object> obj, const strin
 
 // '부모'는 같은 필드를 나눠 쓰면서 클래스만 한 단계 위인 인스턴스다. 물려받은 코드가 다시 자기 자신을 부르지
 // 않도록, 객체의 클래스가 아니라 코드를 정의한 클래스의 부모를 묶는다.
-void Evaluator::bindParent(Environment* environment, const Instance& instance, const ClassDef* definingClass) {
+void Evaluator::bindParent(Environment* environment, const shared_ptr<Instance>& self, const ClassDef* definingClass) {
     if (!definingClass->parent) {
         return;
     }
     auto parentInstance      = make_shared<Instance>();
     parentInstance->classDef = definingClass->parent;
-    parentInstance->fields   = instance.fields;
+    parentInstance->fields   = self->fields;
+    parentInstance->self     = self;
     environment->Set("부모", parentInstance);
 }
 

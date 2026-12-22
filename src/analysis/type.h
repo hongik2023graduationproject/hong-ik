@@ -92,9 +92,12 @@ class ClassType final : public Type {
 public:
     std::string name;
     int constructorArity;
+    int constructorRequired; // 기본값이 없는 매개변수 수
     std::shared_ptr<ClassDef> def;  // Phase A 미사용, Phase B에서 메서드/필드 lookup용
 
-    ClassType(std::string n, int arity) : name(std::move(n)), constructorArity(arity) {}
+    ClassType(std::string n, int arity) : ClassType(std::move(n), arity, arity) {}
+    ClassType(std::string n, int arity, int required)
+        : name(std::move(n)), constructorArity(arity), constructorRequired(required) {}
 
     bool isAssignableFrom(const Type& other) const override;
     std::string toKorean() const override;

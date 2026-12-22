@@ -1,7 +1,8 @@
 #include "syntax/source.h"
 
-#include "syntax/lexer.h"
 #include "common/utf8.h"
+#include "syntax/lexer.h"
+#include "syntax/parse_error.h"
 
 namespace {
 
@@ -31,7 +32,13 @@ namespace {
 ParsedSource parseSource(std::string text) {
     ParsedSource parsed;
     Lexer lexer;
-    parsed.tokens = lexer.Tokenize(utf8::toCodePoints(endWithNewline(std::move(text))));
+    try {
+        parsed.tokens = lexer.Tokenize(utf8::toCodePoints(endWithNewline(std::move(text))));
+    } catch (const ParseError& e) {
+        parsed.errors.push_back(e.what());
+        parsed.diagnostics.push_back({e.line, e.column, e.endColumn, e.what()});
+        return parsed;
+    }
     closeOpenBlocks(parsed.tokens);
 
     Parser parser;

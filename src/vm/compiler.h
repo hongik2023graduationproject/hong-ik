@@ -76,7 +76,9 @@ private:
     void compileTryCatch(TryCatchStatement* stmt);
     void emitLeaveToLoop(const LoopContext& loop);
     void compileImport(ImportStatement* stmt);
+    void compileMemberAssignment(MemberAssignmentStatement* stmt);
     void compileIndexAssignment(IndexAssignmentStatement* stmt);
+    void emitCompoundOperator(const Token& op);
     void compileYield(YieldStatement* stmt);
 
     // 함수·메서드·람다가 함께 쓰는 단계

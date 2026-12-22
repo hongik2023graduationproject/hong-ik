@@ -3,17 +3,39 @@
     "name": "Hong-Ik",
     "scopeName": "source.hongik",
     "patterns": [
-        { "include": "#comments" },
-        { "include": "#strings" },
-        { "include": "#numbers" },
-        { "include": "#function-call" },
-        { "include": "#function-def" },
-        { "include": "#keywords" },
-        { "include": "#types" },
-        { "include": "#builtins" },
-        { "include": "#constants" },
-        { "include": "#operators" },
-        { "include": "#punctuation" }
+        {
+            "include": "#comments"
+        },
+        {
+            "include": "#strings"
+        },
+        {
+            "include": "#numbers"
+        },
+        {
+            "include": "#function-call"
+        },
+        {
+            "include": "#function-def"
+        },
+        {
+            "include": "#keywords"
+        },
+        {
+            "include": "#types"
+        },
+        {
+            "include": "#builtins"
+        },
+        {
+            "include": "#constants"
+        },
+        {
+            "include": "#operators"
+        },
+        {
+            "include": "#punctuation"
+        }
     ],
     "repository": {
         "comments": {
@@ -27,7 +49,9 @@
                     "begin": "/\\*",
                     "end": "\\*/",
                     "captures": {
-                        "0": { "name": "punctuation.definition.comment.hongik" }
+                        "0": {
+                            "name": "punctuation.definition.comment.hongik"
+                        }
                     }
                 }
             ]
@@ -38,8 +62,16 @@
                     "name": "string.quoted.double.hongik",
                     "begin": "\"",
                     "end": "\"",
-                    "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.hongik" } },
-                    "endCaptures": { "0": { "name": "punctuation.definition.string.end.hongik" } },
+                    "beginCaptures": {
+                        "0": {
+                            "name": "punctuation.definition.string.begin.hongik"
+                        }
+                    },
+                    "endCaptures": {
+                        "0": {
+                            "name": "punctuation.definition.string.end.hongik"
+                        }
+                    },
                     "patterns": [
                         {
                             "name": "constant.character.escape.hongik",
@@ -53,10 +85,20 @@
                             "name": "variable.other.interpolation.hongik",
                             "begin": "\\{(?!\\s*\\})",
                             "end": "\\}",
-                            "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.hongik" } },
-                            "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.hongik" } },
+                            "beginCaptures": {
+                                "0": {
+                                    "name": "punctuation.section.interpolation.begin.hongik"
+                                }
+                            },
+                            "endCaptures": {
+                                "0": {
+                                    "name": "punctuation.section.interpolation.end.hongik"
+                                }
+                            },
                             "patterns": [
-                                { "include": "$self" }
+                                {
+                                    "include": "$self"
+                                }
                             ]
                         }
                     ]
@@ -81,14 +123,18 @@
                     "comment": "hong-ik function call syntax :(...) name",
                     "match": "(:)\\s*\\(",
                     "captures": {
-                        "1": { "name": "keyword.operator.call.hongik" }
+                        "1": {
+                            "name": "keyword.operator.call.hongik"
+                        }
                     }
                 },
                 {
                     "comment": "function name after call parens",
                     "match": "\\)\\s*([가-힣a-zA-Z_][가-힣a-zA-Z0-9_]*)",
                     "captures": {
-                        "1": { "name": "entity.name.function.call.hongik" }
+                        "1": {
+                            "name": "entity.name.function.call.hongik"
+                        }
                     }
                 }
             ]
@@ -99,7 +145,9 @@
                     "comment": "function definition name before ->",
                     "match": "\\b(함수)\\s*:",
                     "captures": {
-                        "1": { "name": "keyword.declaration.hongik" }
+                        "1": {
+                            "name": "keyword.declaration.hongik"
+                        }
                     }
                 }
             ]
@@ -108,7 +156,8 @@
             "patterns": [
                 {
                     "name": "keyword.control.hongik",
-                    "match": "\\b(만약|라면|아니면|반복|동안|중단|계속|각각|에서|시도|실패|리턴|가져오기|비교|경우|기본|부터|까지|생산)\\b"
+                    "match":
+                        "\\b(만약|라면|아니면|반복|동안|중단|계속|각각|에서|시도|실패|리턴|가져오기|비교|경우|기본|부터|까지|생산|그리고|또는)\\b"
                 },
                 {
                     "name": "keyword.declaration.hongik",
@@ -158,7 +207,8 @@
                 {
                     "comment": "Math functions",
                     "name": "support.function.math.hongik",
-                    "match": "\\b(절대값|제곱근|최대|최소|난수|사인|코사인|탄젠트|로그|자연로그|거듭제곱|파이|자연수e|반올림|올림|내림)(?=\\s*\\()"
+                    "match":
+                        "\\b(절대값|제곱근|최대|최소|난수|사인|코사인|탄젠트|로그|자연로그|거듭제곱|파이|자연수e|반올림|올림|내림)(?=\\s*\\()"
                 },
                 {
                     "comment": "File I/O functions",
@@ -178,7 +228,8 @@
                 {
                     "comment": "Fallback: builtin without lookahead for call-style usage",
                     "name": "support.function.hongik",
-                    "match": "\\b(출력|길이|추가|타입|정수변환|실수변환|문자변환|입력|키목록|포함|설정|삭제|파일읽기|파일쓰기|절대값|제곱근|최대|최소|난수|분리|대문자|소문자|치환|자르기|정렬|뒤집기|찾기|조각|매핑|걸러내기|줄이기|사인|코사인|탄젠트|로그|자연로그|거듭제곱|파이|자연수e|반올림|올림|내림|시작확인|끝확인|반복|채우기|부분문자|JSON_파싱|JSON_직렬화)\\b"
+                    "match":
+                        "\\b(출력|길이|추가|타입|정수변환|실수변환|문자변환|입력|키목록|포함|설정|삭제|파일읽기|파일쓰기|절대값|제곱근|최대|최소|난수|분리|대문자|소문자|치환|자르기|정렬|뒤집기|찾기|조각|매핑|걸러내기|줄이기|사인|코사인|탄젠트|로그|자연로그|거듭제곱|파이|자연수e|반올림|올림|내림|시작확인|끝확인|반복|채우기|부분문자|JSON_파싱|JSON_직렬화)\\b"
                 }
             ]
         },

@@ -799,13 +799,13 @@ TEST(TypeCheckerTest, TC302_NonIterableForeach) {
     expectSingleDiagnostic(result, "TC302");
 }
 
-TEST(TypeCheckerTest, TC302_HashMapForeach) {
+TEST(TypeCheckerTest, HashMapForeachWalksKeys) {
     TypeChecker tc;
     auto result = checkSource(tc,
         "사전 d = {\"k\": 1}\n"
         "각각 문자 k d 에서:\n"
         "    출력(k)\n");
-    expectSingleDiagnostic(result, "TC302");
+    EXPECT_TRUE(result.diagnostics.empty());
 }
 
 TEST(TypeCheckerTest, TC601_BoolComparisonRejected) {
