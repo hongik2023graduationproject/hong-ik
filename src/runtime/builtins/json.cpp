@@ -239,7 +239,11 @@ private:
 };
 
 // hong-ik 객체를 JSON 문자열로 직렬화
-string serializeToJson(const shared_ptr<Object>& obj) {
+string serializeToJson(const shared_ptr<Object>& obj, int depth = 0) {
+    constexpr int kMaxDepth = 500;
+    if (depth > kMaxDepth) {
+        throw runtime_error("너무 깊게 중첩되었거나 자기 자신을 담은 값은 JSON으로 바꿀 수 없습니다.");
+    }
     if (!obj || dynamic_cast<Null*>(obj.get())) {
         return "null";
     }
@@ -260,7 +264,7 @@ string serializeToJson(const shared_ptr<Object>& obj) {
         string result = "[";
         for (size_t i = 0; i < arr->elements.size(); i++) {
             if (i > 0) result += ",";
-            result += serializeToJson(arr->elements[i]);
+            result += serializeToJson(arr->elements[i], depth + 1);
         }
         result += "]";
         return result;
@@ -270,7 +274,7 @@ string serializeToJson(const shared_ptr<Object>& obj) {
         size_t i = 0;
         for (auto& [key, value] : map->pairs) {
             if (i > 0) result += ",";
-            result += "\"" + json_util::escape(key) + "\":" + serializeToJson(value);
+            result += "\"" + json_util::escape(key) + "\":" + serializeToJson(value, depth + 1);
             i++;
         }
         result += "}";

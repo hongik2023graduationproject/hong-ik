@@ -32,8 +32,8 @@ inline constexpr BuiltinSignature kBuiltinSignatures[] = {
     // 수학 (math.cpp)
     {"절대값", 1, 1, true, ObjectType::NULL_OBJ, true}, // math.cpp:12 (정수→정수, 실수→실수)
     {"제곱근", 1, 1, true, ObjectType::FLOAT, false}, // math.cpp:25
-    {"최대", 2, 2, true, ObjectType::NULL_OBJ, true}, // math.cpp:43 (정수쌍→정수, 그외→실수)
-    {"최소", 2, 2, true, ObjectType::NULL_OBJ, true}, // math.cpp:63
+    {"최대", 1, INT_MAX, true, ObjectType::NULL_OBJ, true}, // math.cpp:43 (정수쌍→정수, 그외→실수)
+    {"최소", 1, INT_MAX, true, ObjectType::NULL_OBJ, true}, // math.cpp:63
     {"난수", 2, 2, true, ObjectType::INTEGER, false}, // math.cpp:82
     {"사인", 1, 1, true, ObjectType::FLOAT, false}, // math.cpp:101
     {"코사인", 1, 1, true, ObjectType::FLOAT, false}, // math.cpp:116

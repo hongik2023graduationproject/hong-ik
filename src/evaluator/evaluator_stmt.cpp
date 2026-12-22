@@ -203,15 +203,17 @@ shared_ptr<Object> Evaluator::evalCompoundAssignmentStatement(CompoundAssignment
 shared_ptr<Object> Evaluator::evalIfStatement(IfStatement* if_statement, Environment* environment) {
     auto condition = eval(if_statement->condition.get(), environment);
 
-    if (auto* boolean = dynamic_cast<Boolean*>(condition.get())) {
-        // 블록 스코프 (런타임 일관성 D2 — VM 시맨틱 합치): 분기 내 선언은 밖에서 안 보임
-        if (boolean->value) {
-            auto blockEnv = make_shared<Environment>(environment->shared_from_this());
-            return eval(if_statement->consequence.get(), blockEnv.get());
-        } else if (if_statement->then != nullptr) {
-            auto blockEnv = make_shared<Environment>(environment->shared_from_this());
-            return eval(if_statement->then.get(), blockEnv.get());
-        }
+    auto* boolean = dynamic_cast<Boolean*>(condition.get());
+    if (!boolean) {
+        throw RuntimeException(kConditionMessage, current_line);
+    }
+    // 블록 스코프 (런타임 일관성 D2 — VM 시맨틱 합치): 분기 내 선언은 밖에서 안 보임
+    if (boolean->value) {
+        auto blockEnv = make_shared<Environment>(environment->shared_from_this());
+        return eval(if_statement->consequence.get(), blockEnv.get());
+    } else if (if_statement->then != nullptr) {
+        auto blockEnv = make_shared<Environment>(environment->shared_from_this());
+        return eval(if_statement->then.get(), blockEnv.get());
     }
     return nullptr;
 
@@ -225,7 +227,7 @@ shared_ptr<Object> Evaluator::evalWhileStatement(WhileStatement* while_statement
         auto condition = eval(while_statement->condition.get(), environment);
         auto* boolean = dynamic_cast<Boolean*>(condition.get());
         if (!boolean) {
-            throw RuntimeException("반복문의 조건은 참/거짓 값이어야 합니다.", current_line);
+            throw RuntimeException(kConditionMessage, current_line);
         }
         if (!boolean->value) break;
 
@@ -345,6 +347,7 @@ shared_ptr<Object> Evaluator::evalReturnStatement(ReturnStatement* return_statem
     auto returnValue  = make_shared<ReturnValue>();
     auto value        = eval(return_statement->expression.get(), environment);
     returnValue->value = value;
+    returnValue->line  = return_statement->line;
     return returnValue;
 
 }

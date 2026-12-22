@@ -137,7 +137,7 @@ void VM::opJumpIfFalse() {
     uint16_t offset = readUint16();
     auto condition  = pop();
     if (!condition.isBool()) {
-        throw RuntimeException("조건식의 결과는 논리(참/거짓) 값이어야 합니다.", currentLine());
+        throw RuntimeException(kConditionMessage, currentLine());
     }
     if (!condition.asBool()) {
         currentFrame().ip += offset;
@@ -367,8 +367,8 @@ void VM::instantiateClass(CompiledClassDef* classDef, const std::shared_ptr<Obje
         ctorFrame.hasCallee  = false; // 클래스가 있던 자리를 인스턴스가 차지해 slot 0이 되었다
         pushFrame(std::move(ctorFrame));
     } else {
-        for (int i = 0; i < argCount; i++) {
-            pop();
+        if (argCount > 0) {
+            throw RuntimeException(kNoConstructorMessage, currentLine());
         }
         pop();
         push(VMValue::Obj(instance));
@@ -648,6 +648,10 @@ void VM::opGetMember() {
             }
             throw RuntimeException("인스턴스에 '" + memberName->value + "' 필드가 존재하지 않습니다.", currentLine());
         }
+    }
+    if (long long length = 0; memberName->value == "길이" && tryLengthOf(obj, length)) {
+        push(VMValue::Int(length));
+        return;
     }
     throw RuntimeException("멤버 접근은 인스턴스에서만 사용할 수 있습니다.", currentLine());
 }

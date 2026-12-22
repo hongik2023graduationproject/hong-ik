@@ -3,8 +3,10 @@
 
 #include "common/utf8.h"
 #include "runtime/object_type.h"
+#include "runtime/ordered_map.h"
 #include "syntax/ast/expressions.h"
 #include "syntax/ast/statements.h"
+#include <algorithm>
 #include <charconv>
 #include <map>
 #include <memory>
@@ -98,6 +100,7 @@ private:
 class ReturnValue final : public Object {
 public:
     std::shared_ptr<Object> value = nullptr;
+    long long line                = 0; // '리턴'을 적은 줄
 
     ReturnValue() {
         type = ObjectType::RETURN_VALUE;
@@ -130,6 +133,33 @@ public:
     }
 };
 
+// 값을 글자로 바꾸는 동안 지금 바꾸고 있는 컬렉션들을 기억한다. 자기 자신을 담은 배열도 끝없이 파고들지 않는다.
+class PrintScope {
+public:
+    explicit PrintScope(const Object* object) : object_(object) {
+        auto& active = activeObjects();
+        isRepeated_  = std::find(active.begin(), active.end(), object) != active.end();
+        active.push_back(object_);
+    }
+    ~PrintScope() {
+        activeObjects().pop_back();
+    }
+    PrintScope(const PrintScope&)            = delete;
+    PrintScope& operator=(const PrintScope&) = delete;
+
+    bool isRepeated() const {
+        return isRepeated_;
+    }
+
+private:
+    static std::vector<const Object*>& activeObjects() {
+        thread_local std::vector<const Object*> objects;
+        return objects;
+    }
+    const Object* object_;
+    bool isRepeated_;
+};
+
 class Array final : public Object {
 public:
     std::vector<std::shared_ptr<Object>> elements;
@@ -139,6 +169,10 @@ public:
     }
 
     std::string ToString() override {
+        const PrintScope scope(this);
+        if (scope.isRepeated()) {
+            return "[...]";
+        }
         std::string s = "[";
         for (size_t i = 0; i < elements.size(); i++) {
             if (i > 0) s += ", ";
@@ -151,13 +185,17 @@ public:
 
 class HashMap final : public Object {
 public:
-    std::map<std::string, std::shared_ptr<Object>> pairs;
+    OrderedMap<std::shared_ptr<Object>> pairs;
 
     HashMap() {
         type = ObjectType::HASH_MAP;
     }
 
     std::string ToString() override {
+        const PrintScope scope(this);
+        if (scope.isRepeated()) {
+            return "{...}";
+        }
         std::string s = "{";
         size_t i = 0;
         for (auto& [key, value] : pairs) {
@@ -227,6 +265,10 @@ public:
     }
 
     std::string ToString() override {
+        const PrintScope scope(this);
+        if (scope.isRepeated()) {
+            return "(...)";
+        }
         std::string s = "(";
         for (size_t i = 0; i < elements.size(); i++) {
             if (i > 0) s += ", ";

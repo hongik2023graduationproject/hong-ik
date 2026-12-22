@@ -45,43 +45,42 @@ std::shared_ptr<Object> Sqrt::function(const std::vector<std::shared_ptr<Object>
     return make_shared<Float>(std::sqrt(val));
 }
 
-std::shared_ptr<Object> Max::function(const std::vector<std::shared_ptr<Object>>& parameters) {
-    if (parameters.size() != 2) {
-        throw runtime_error("최대 함수는 인자를 2개 받습니다.");
-    }
-    if (auto* a = dynamic_cast<Integer*>(parameters[0].get())) {
-        if (auto* b = dynamic_cast<Integer*>(parameters[1].get())) {
-            return make_shared<Integer>(std::max(a->value, b->value));
+namespace {
+    // 최대·최소의 공통 부분: 값 여러 개나 배열 하나에서 고른다.
+    template <typename IsBetter>
+    shared_ptr<Object> pickBest(const string& name, const vector<shared_ptr<Object>>& parameters, IsBetter isBetter) {
+        auto* array        = parameters.size() == 1 ? dynamic_cast<Array*>(parameters[0].get()) : nullptr;
+        const auto& values = array ? array->elements : parameters;
+        if (array && values.empty()) {
+            throw runtime_error(name + " 함수에 빈 배열을 넘길 수 없습니다.");
         }
+        if (!array && values.size() < 2) {
+            throw runtime_error(name + " 함수는 배열 하나나 값 두 개 이상을 받습니다.");
+        }
+        const auto isNumber = [](const Object& o) {
+            return o.type == ObjectType::INTEGER || o.type == ObjectType::FLOAT;
+        };
+        shared_ptr<Object> best = values[0];
+        for (const auto& value : values) {
+            const bool comparable = (isNumber(*value) && isNumber(*best))
+                                 || (value->type == ObjectType::STRING && best->type == ObjectType::STRING);
+            if (!comparable) {
+                throw runtime_error(name + " 함수는 숫자끼리나 문자열끼리만 비교합니다.");
+            }
+            if (isBetter(*value, *best)) {
+                best = value;
+            }
+        }
+        return best;
     }
-    // 실수로 변환하여 비교
-    double va, vb;
-    if (auto* i = dynamic_cast<Integer*>(parameters[0].get())) va = static_cast<double>(i->value);
-    else if (auto* f = dynamic_cast<Float*>(parameters[0].get())) va = f->value;
-    else throw runtime_error("최대 함수는 숫자만 지원합니다.");
-    if (auto* i = dynamic_cast<Integer*>(parameters[1].get())) vb = static_cast<double>(i->value);
-    else if (auto* f = dynamic_cast<Float*>(parameters[1].get())) vb = f->value;
-    else throw runtime_error("최대 함수는 숫자만 지원합니다.");
-    return make_shared<Float>(std::max(va, vb));
+} // namespace
+
+std::shared_ptr<Object> Max::function(const std::vector<std::shared_ptr<Object>>& parameters) {
+    return pickBest("최대", parameters, [](const Object& a, const Object& b) { return comesBefore(b, a); });
 }
 
 std::shared_ptr<Object> Min::function(const std::vector<std::shared_ptr<Object>>& parameters) {
-    if (parameters.size() != 2) {
-        throw runtime_error("최소 함수는 인자를 2개 받습니다.");
-    }
-    if (auto* a = dynamic_cast<Integer*>(parameters[0].get())) {
-        if (auto* b = dynamic_cast<Integer*>(parameters[1].get())) {
-            return make_shared<Integer>(std::min(a->value, b->value));
-        }
-    }
-    double va, vb;
-    if (auto* i = dynamic_cast<Integer*>(parameters[0].get())) va = static_cast<double>(i->value);
-    else if (auto* f = dynamic_cast<Float*>(parameters[0].get())) va = f->value;
-    else throw runtime_error("최소 함수는 숫자만 지원합니다.");
-    if (auto* i = dynamic_cast<Integer*>(parameters[1].get())) vb = static_cast<double>(i->value);
-    else if (auto* f = dynamic_cast<Float*>(parameters[1].get())) vb = f->value;
-    else throw runtime_error("최소 함수는 숫자만 지원합니다.");
-    return make_shared<Float>(std::min(va, vb));
+    return pickBest("최소", parameters, [](const Object& a, const Object& b) { return comesBefore(a, b); });
 }
 
 std::shared_ptr<Object> Random::function(const std::vector<std::shared_ptr<Object>>& parameters) {

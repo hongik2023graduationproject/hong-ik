@@ -280,6 +280,11 @@ VMValue VM::binaryOp(OpCode op, const VMValue& left, const VMValue& right, long 
                 throw RuntimeException("0으로 나눌 수 없습니다.", line);
             }
             return VMValue::Float(lv / rv);
+        case OpCode::OP_MOD:
+            if (rv == 0.0) {
+                throw RuntimeException("0으로 나눌 수 없습니다.", line);
+            }
+            return VMValue::Float(std::fmod(lv, rv));
         case OpCode::OP_POW:
             return VMValue::Float(std::pow(lv, rv));
         case OpCode::OP_EQUAL:

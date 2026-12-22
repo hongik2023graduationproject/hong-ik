@@ -390,6 +390,12 @@ shared_ptr<Object> Evaluator::evalFloatInfixExpression(Token* token, double lv, 
         if (rv == 0.0) throw RuntimeException("0으로 나눌 수 없습니다.", token->line);
         return make_shared<Float>(lv / rv);
     }
+    if (token->type == TokenType::PERCENT) {
+        if (rv == 0.0) {
+            throw RuntimeException("0으로 나눌 수 없습니다.", token->line);
+        }
+        return make_shared<Float>(std::fmod(lv, rv));
+    }
     if (token->type == TokenType::POWER) return make_shared<Float>(std::pow(lv, rv));
     if (token->type == TokenType::EQUAL) return make_shared<Boolean>(lv == rv);
     if (token->type == TokenType::NOT_EQUAL) return make_shared<Boolean>(lv != rv);
@@ -545,16 +551,8 @@ shared_ptr<Object> Evaluator::evalBangPrefixExpression(shared_ptr<Object> right)
 
 shared_ptr<Object> Evaluator::evalMemberAccess(shared_ptr<Object> obj, const string& member) {
     // 내장 타입의 길이 프로퍼티 지원
-    if (member == "길이") {
-        if (auto* str = dynamic_cast<String*>(obj.get())) {
-            return make_shared<Integer>(static_cast<long long>(str->value.size()));
-        }
-        if (auto* arr = dynamic_cast<Array*>(obj.get())) {
-            return make_shared<Integer>(static_cast<long long>(arr->elements.size()));
-        }
-        if (auto* hm = dynamic_cast<HashMap*>(obj.get())) {
-            return make_shared<Integer>(static_cast<long long>(hm->pairs.size()));
-        }
+    if (member == "길이" && !dynamic_cast<Instance*>(obj.get())) {
+        return callBuiltin(*builtins.at("길이"), {obj});
     }
 
     if (auto* instance = dynamic_cast<Instance*>(obj.get())) {

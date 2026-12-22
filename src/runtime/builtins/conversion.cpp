@@ -8,6 +8,19 @@ using namespace std;
 
 // ===== 타입 변환 내장함수 =====
 
+namespace {
+    // 앞뒤 공백 말고 다른 글자가 남으면 변환하지 않는다 ("12abc"가 12가 되지 않게).
+    template <typename Parse>
+    auto parseWhole(const string& text, Parse parse) {
+        size_t end        = 0;
+        const auto number = parse(text, end);
+        if (text.find_first_not_of(" \t\r\n", end) != string::npos) {
+            throw invalid_argument("숫자 뒤에 다른 글자가 있습니다.");
+        }
+        return number;
+    }
+} // namespace
+
 std::shared_ptr<Object> TypeOf::function(const std::vector<std::shared_ptr<Object>>& parameters) {
     if (parameters.size() != 1) {
         throw runtime_error("타입 함수는 인자를 1개만 받습니다.");
@@ -48,7 +61,8 @@ std::shared_ptr<Object> ToInteger::function(const std::vector<std::shared_ptr<Ob
     }
     if (auto str = dynamic_cast<String*>(parameters[0].get())) {
         try {
-            return make_shared<Integer>(stoll(str->value));
+            return make_shared<Integer>(
+                parseWhole(str->value, [](const string& text, size_t& end) { return stoll(text, &end); }));
         } catch (...) {
             throw runtime_error(
                 "문자열 " + withJosa("'" + str->value + "'", "을", "를") + " 정수로 변환할 수 없습니다.");
@@ -74,7 +88,8 @@ std::shared_ptr<Object> ToFloat::function(const std::vector<std::shared_ptr<Obje
     }
     if (auto str = dynamic_cast<String*>(parameters[0].get())) {
         try {
-            return make_shared<Float>(stod(str->value));
+            return make_shared<Float>(
+                parseWhole(str->value, [](const string& text, size_t& end) { return stod(text, &end); }));
         } catch (...) {
             throw runtime_error(
                 "문자열 " + withJosa("'" + str->value + "'", "을", "를") + " 실수로 변환할 수 없습니다.");

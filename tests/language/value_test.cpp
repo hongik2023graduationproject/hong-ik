@@ -69,3 +69,20 @@ TEST(ValueTest, OnlyATrailingExpressionIsPrintedAtTheEnd) {
     expectSameOutputOnBoth("출력(1)\n정수 x = 5\n", "1\n");
     expectSameOutputOnBoth("정수 i = 0\n반복 i < 3 동안:\n    i += 1\n", "");
 }
+
+TEST(ValueTest, DictionaryKeepsInsertionOrder) {
+    expectSameOutputOnBoth(R"(사전 학생 = {"이름": "민수", "나이": 20, "가입": true}
+학생["새것"] = 1
+학생["이름"] = "지연"
+출력(학생)
+삭제(학생, "나이")
+학생["나이"] = 21
+출력(키목록(학생))
+출력(값목록(학생))
+출력(JSON_직렬화(JSON_파싱("\{\"z\": 1, \"a\": 2\}")))
+각각 문자 키 학생 에서:
+    출력(학생[키])
+)",
+        "{\"이름\": 지연, \"나이\": 20, \"가입\": true, \"새것\": 1}\n[이름, 가입, 새것, 나이]\n[지연, true, 1, 21]\n"
+        "{\"z\":1,\"a\":2}\n지연\ntrue\n1\n21\n");
+}

@@ -299,7 +299,9 @@ shared_ptr<Expression> Parser::parseIntegerLiteral() {
     try {
         integerLiteral->value = stoll(current_token->text);
     } catch (const std::exception&) {
-        throw runtime_error("정수 리터럴 파싱 실패: " + current_token->text);
+        throw ParseError("[줄 " + to_string(current_token->line) + "] 정수 " + withJosa(current_token->text, "은", "는")
+                             + " 너무 큽니다. 9223372036854775807까지 쓸 수 있습니다.",
+            current_token->line, current_token->column, current_token->endColumn);
     }
     return integerLiteral;
 }

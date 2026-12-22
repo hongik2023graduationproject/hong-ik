@@ -23,28 +23,24 @@ std::shared_ptr<Object> Push::function(const std::vector<std::shared_ptr<Object>
     throw runtime_error("추가 함수의 첫 번째 인자는 배열이어야 합니다.");
 }
 
-namespace {
-    // 숫자끼리는 정수·실수를 섞어 크기로, 나머지는 글자로 비교한다.
-    bool comesBefore(const Object& a, const Object& b) {
-        if (a.type == ObjectType::INTEGER && b.type == ObjectType::INTEGER) {
-            return static_cast<const Integer&>(a).value < static_cast<const Integer&>(b).value;
-        }
-        const auto isNumber = [](const Object& o) {
-            return o.type == ObjectType::INTEGER || o.type == ObjectType::FLOAT;
-        };
-        const auto number = [](const Object& o) {
-            return o.type == ObjectType::INTEGER ? static_cast<double>(static_cast<const Integer&>(o).value)
-                                                 : static_cast<const Float&>(o).value;
-        };
-        if (isNumber(a) && isNumber(b)) {
-            return number(a) < number(b);
-        }
-        if (isNumber(a) != isNumber(b)) {
-            return isNumber(a); // 숫자를 앞에 모은다. 섞어 비교하면 순서가 앞뒤로 맞지 않을 수 있다
-        }
-        return const_cast<Object&>(a).ToString() < const_cast<Object&>(b).ToString();
+// 숫자끼리는 정수·실수를 섞어 크기로, 나머지는 글자로 비교한다.
+bool comesBefore(const Object& a, const Object& b) {
+    if (a.type == ObjectType::INTEGER && b.type == ObjectType::INTEGER) {
+        return static_cast<const Integer&>(a).value < static_cast<const Integer&>(b).value;
     }
-} // namespace
+    const auto isNumber = [](const Object& o) { return o.type == ObjectType::INTEGER || o.type == ObjectType::FLOAT; };
+    const auto number   = [](const Object& o) {
+        return o.type == ObjectType::INTEGER ? static_cast<double>(static_cast<const Integer&>(o).value)
+                                             : static_cast<const Float&>(o).value;
+    };
+    if (isNumber(a) && isNumber(b)) {
+        return number(a) < number(b);
+    }
+    if (isNumber(a) != isNumber(b)) {
+        return isNumber(a); // 숫자를 앞에 모은다. 섞어 비교하면 순서가 앞뒤로 맞지 않을 수 있다
+    }
+    return const_cast<Object&>(a).ToString() < const_cast<Object&>(b).ToString();
+}
 
 std::shared_ptr<Object> sortedByKeys(
     const std::vector<std::shared_ptr<Object>>& elements, const std::vector<std::shared_ptr<Object>>& keys) {

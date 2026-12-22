@@ -189,13 +189,20 @@ shared_ptr<Object> Evaluator::runFunctionBody(Function* fn, Environment* environ
         // 반환 타입을 쓰지 않은 함수는 '리턴'한 값만 돌려준다. 마지막 문장의 값은 반환값이 아니다.
         return dynamic_cast<ReturnValue*>(evaluated.get()) ? unwrapReturnValue(evaluated) : make_shared<Null>();
     }
-    if (fn->returnTypeOptional && evaluated != nullptr && dynamic_cast<Null*>(unwrapReturnValue(evaluated).get())) {
-        return unwrapReturnValue(evaluated);
+    // '리턴'으로 돌려준 값만 반환값이다. 끝까지 내려오면 '없음'을 돌려준 것과 같다.
+    auto* returned = dynamic_cast<ReturnValue*>(evaluated.get());
+    auto value     = returned ? returned->value : make_shared<Null>();
+    const bool matches =
+        value->type == ObjectType::NULL_OBJ ? fn->returnTypeOptional : typeCheck(fn->returnType.get(), value);
+    if (!matches) {
+        const auto& body = fn->body->statements;
+        RuntimeException error("함수 반환 타입과 실제 반환의 타입이 일치하지 않습니다. (" + fn->returnType->text
+                                   + " 필요, " + typeToKorean(value->type) + " 반환)",
+            returned ? returned->line : (body.empty() ? current_line : body.back()->line));
+        error.setSource(fn->source);
+        throw error;
     }
-    if (typeCheck(fn->returnType.get(), evaluated)) {
-        return unwrapReturnValue(evaluated);
-    }
-    throw RuntimeException("함수 반환 타입과 실제 반환의 타입이 일치하지 않습니다.", current_line);
+    return value;
 }
 
 shared_ptr<Environment> Evaluator::extendFunctionEnvironment(Function* function, std::vector<shared_ptr<Object>> arguments) {
@@ -308,7 +315,7 @@ shared_ptr<Object> Evaluator::instantiateClass(shared_ptr<Object> classDefObj, v
     if (classDef->constructorBody) {
         runConstructor(*classDef, instance, std::move(arguments));
     } else if (!arguments.empty()) {
-        throw RuntimeException("생성자가 없는 클래스에는 인자를 넘길 수 없습니다.", current_line);
+        throw RuntimeException(kNoConstructorMessage, current_line);
     }
     return instance;
 }

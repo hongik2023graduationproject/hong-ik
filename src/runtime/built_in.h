@@ -211,6 +211,9 @@ class Values : public Builtin {
     std::shared_ptr<Object> function(const std::vector<std::shared_ptr<Object>>& parameters) override;
 };
 
+// 정렬·최대·최소가 쓰는 순서. 숫자끼리는 크기로, 나머지는 글자로 비교한다.
+bool comesBefore(const Object& a, const Object& b);
+
 // 정렬(배열, 기준함수)의 뒷부분. keys[i]는 elements[i]에 기준함수를 적용한 값이고, 같은 값끼리는 순서를 지킨다.
 std::shared_ptr<Object> sortedByKeys(
     const std::vector<std::shared_ptr<Object>>& elements, const std::vector<std::shared_ptr<Object>>& keys);

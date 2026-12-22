@@ -198,12 +198,12 @@ std::shared_ptr<Type> TypeChecker::inferInfixExpression(InfixExpression& infix) 
     case TokenType::MINUS:
     case TokenType::ASTERISK:
     case TokenType::SLASH:
+    case TokenType::PERCENT:
     case TokenType::POWER:
         if (intPair) return makePrim(ObjectType::INTEGER);
         if (numPair) return makePrim(ObjectType::FLOAT);
         if (bothPrim) warnBinaryIncompatible(opText, *left, *right);
         return makeAny();
-    case TokenType::PERCENT:
     case TokenType::BITWISE_AND:
     case TokenType::BITWISE_OR:
         if (intPair) return makePrim(ObjectType::INTEGER);
