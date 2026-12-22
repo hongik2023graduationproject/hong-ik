@@ -64,7 +64,7 @@ shared_ptr<Object> Evaluator::evalStatement(Statement* statement, Environment* e
     }
     if (auto* yield = dynamic_cast<YieldStatement*>(statement)) {
         if (!activeGenerator) {
-            throw RuntimeException("'생산'은 제너레이터 함수 내에서만 사용할 수 있습니다.", current_line);
+            throw RuntimeException(kYieldOutsideMessage, current_line);
         }
         activeGenerator->elements.push_back(eval(yield->expression.get(), environment));
         return nullptr;
@@ -259,11 +259,11 @@ shared_ptr<Object> Evaluator::evalForEachStatement(ForEachStatement* foreach_sta
         for (size_t i = 0; i < elements.size(); i++) {
             auto element = elements[i]; // 본문이 배열을 바꿔도 안전하도록 색인으로 돈다
             if (limiter) limiter->incrementLoopCounter();
-            if (!typeCheck(foreach_statement->elementType.get(), element)) {
-                throw RuntimeException("각각 반복문에서 원소의 타입이 일치하지 않습니다.", current_line);
-            }
+            checkDeclaredType(*element, foreach_statement->elementType->text, foreach_statement->elementOptional,
+                assignment_error::kDeclaration);
             auto loopEnv = make_shared<Environment>(environment->shared_from_this());
-            loopEnv->Declare(foreach_statement->elementName, element, foreach_statement->elementType->text, true);
+            loopEnv->Declare(foreach_statement->elementName, element, foreach_statement->elementType->text,
+                foreach_statement->elementOptional);
             result = eval(foreach_statement->body.get(), loopEnv.get());
             if (dynamic_cast<ContinueSignal*>(result.get())) continue;
             if (dynamic_cast<BreakSignal*>(result.get())) return nullptr;
@@ -274,11 +274,11 @@ shared_ptr<Object> Evaluator::evalForEachStatement(ForEachStatement* foreach_sta
         for (size_t i = 0; i < codePoints.size(); i++) {
             if (limiter) limiter->incrementLoopCounter();
             auto ch = make_shared<String>(codePoints[i]);
-            if (!typeCheck(foreach_statement->elementType.get(), ch)) {
-                throw RuntimeException("각각 반복문에서 원소의 타입이 일치하지 않습니다.", current_line);
-            }
+            checkDeclaredType(*ch, foreach_statement->elementType->text, foreach_statement->elementOptional,
+                assignment_error::kDeclaration);
             auto loopEnv = make_shared<Environment>(environment->shared_from_this());
-            loopEnv->Declare(foreach_statement->elementName, ch, foreach_statement->elementType->text, true);
+            loopEnv->Declare(foreach_statement->elementName, ch, foreach_statement->elementType->text,
+                foreach_statement->elementOptional);
             result = eval(foreach_statement->body.get(), loopEnv.get());
             if (dynamic_cast<ContinueSignal*>(result.get())) continue;
             if (dynamic_cast<BreakSignal*>(result.get())) return nullptr;
@@ -425,10 +425,11 @@ shared_ptr<Object> Evaluator::evalMatchStatement(MatchStatement* match_statement
         if (matched && i < match_statement->caseGuards.size() && match_statement->caseGuards[i]) {
             auto caseEnv = make_shared<Environment>(environment->shared_from_this());
             auto guardResult = eval(match_statement->caseGuards[i].get(), caseEnv.get());
-            if (guardResult->type != ObjectType::BOOLEAN ||
-                !dynamic_cast<Boolean*>(guardResult.get())->value) {
-                matched = false;
+            auto* passed     = dynamic_cast<Boolean*>(guardResult.get());
+            if (!passed) {
+                throw RuntimeException(kConditionMessage, current_line);
             }
+            matched = passed->value;
         }
 
         if (matched) {

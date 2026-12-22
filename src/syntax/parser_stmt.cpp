@@ -342,6 +342,7 @@ shared_ptr<ForEachStatement> Parser::parseForEachStatement() {
     // 타입 원소명
     statement->elementType = current_token;
     setNextToken();
+    statement->elementOptional = skipOptionalMark();
 
     checkToken(TokenType::IDENTIFIER);
     statement->elementName = current_token->text;

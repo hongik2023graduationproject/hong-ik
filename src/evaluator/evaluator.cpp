@@ -119,7 +119,8 @@ shared_ptr<Object> Evaluator::evalBlockStatement(const std::vector<std::shared_p
 
 shared_ptr<Object> Evaluator::applyFunction(shared_ptr<Object> function, std::vector<shared_ptr<Object>> arguments) {
     if (auto* fn = dynamic_cast<Function*>(function.get())) {
-        checkArguments("함수", fn->parameterTypes, fn->parameterOptionals, fn->defaultValues, fn->env.get(), arguments);
+        checkArguments("함수", fn->parameterTypes, fn->parameters, fn->parameterOptionals, fn->defaultValues,
+            fn->env.get(), arguments);
 
         auto extended_env = extendFunctionEnvironment(fn, arguments);
 
@@ -245,7 +246,6 @@ shared_ptr<Object> Evaluator::evalImport(const string& filename, Environment* en
     }
 
     if (importedFiles.contains(filename)) return nullptr;
-    importedFiles.insert(filename);
 
     string fileContent;
 
@@ -269,8 +269,6 @@ shared_ptr<Object> Evaluator::evalImport(const string& filename, Environment* en
 
         // 정규화된 경로로 중복 체크
         if (canonicalPath != filename && importedFiles.contains(canonicalPath)) return nullptr;
-        importedFiles.insert(canonicalPath);
-
         ifstream file(filename);
         if (!file.is_open()) {
             throw RuntimeException("파일을 열 수 없습니다: " + filename, current_line);
@@ -279,8 +277,10 @@ shared_ptr<Object> Evaluator::evalImport(const string& filename, Environment* en
         ostringstream oss;
         oss << file.rdbuf();
         fileContent = oss.str();
+        importedFiles.insert(canonicalPath);
     }
 
+    importedFiles.insert(filename); // 읽은 뒤에 적는다. 못 읽은 파일은 다시 시도할 수 있어야 한다
     auto parsed = parseSource(fileContent);
     if (!parsed.errors.empty()) {
         throw RuntimeException(
@@ -323,8 +323,8 @@ shared_ptr<Object> Evaluator::instantiateClass(shared_ptr<Object> classDefObj, v
 // 새 인스턴스를 만들 때와 '부모.생성(…)'이 함께 쓴다. classDef는 생성자를 찾을 클래스, self는 채울 객체다.
 void Evaluator::runConstructor(
     const ClassDef& classDef, const shared_ptr<Instance>& self, vector<shared_ptr<Object>> arguments) {
-    checkArguments("생성자", classDef.constructorParamTypes, classDef.constructorParamOptionals,
-        classDef.constructorDefaults, classDef.env.get(), arguments);
+    checkArguments("생성자", classDef.constructorParamTypes, classDef.constructorParams,
+        classDef.constructorParamOptionals, classDef.constructorDefaults, classDef.env.get(), arguments);
 
     auto constructorEnv = make_shared<Environment>(classDef.env);
     constructorEnv->Set("자기", self);
@@ -353,10 +353,19 @@ void Evaluator::runConstructor(
 
 // 빠진 인자를 기본값으로 채운 뒤 개수와 타입을 확인한다.
 void Evaluator::checkArguments(const string& callee, const vector<shared_ptr<Token>>& types,
-    const vector<bool>& optionals, const vector<shared_ptr<Expression>>& defaults, Environment* definitionEnv,
-    vector<shared_ptr<Object>>& arguments) {
-    while (arguments.size() < types.size() && arguments.size() < defaults.size() && defaults[arguments.size()]) {
-        arguments.push_back(eval(defaults[arguments.size()].get(), definitionEnv));
+    const vector<shared_ptr<IdentifierExpression>>& names, const vector<bool>& optionals,
+    const vector<shared_ptr<Expression>>& defaults, Environment* definitionEnv, vector<shared_ptr<Object>>& arguments) {
+    if (arguments.size() < types.size()) {
+        // 기본값은 바깥 변수와 앞에 적은 매개변수를 쓸 수 있다.
+        auto scope = make_shared<Environment>(definitionEnv->shared_from_this());
+        for (size_t i = 0; i < arguments.size(); i++) {
+            scope->Set(names[i]->name, arguments[i]);
+        }
+        while (arguments.size() < defaults.size() && defaults[arguments.size()]) {
+            const size_t index = arguments.size();
+            arguments.push_back(eval(defaults[index].get(), scope.get()));
+            scope->Set(names[index]->name, arguments[index]);
+        }
     }
     if (types.size() != arguments.size()) {
         throw RuntimeException(callee + "가 필요한 인자 개수와 입력된 인자 개수가 다릅니다. (필요: "

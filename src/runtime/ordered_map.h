@@ -41,6 +41,13 @@ public:
         }
     }
 
+    template <typename Visit>
+    void forEachValue(Visit visit) {
+        for (auto& [key, value] : entries_) {
+            visit(value);
+        }
+    }
+
     bool contains(const std::string& key) const {
         return positions_.contains(key);
     }

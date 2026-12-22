@@ -72,7 +72,9 @@ void Compiler::compileExpressionNode(Expression* expr) {
         for (auto& elem : e->elements) {
             compileExpression(elem.get());
         }
-        chunk().emitOpAndUint16(OpCode::OP_BUILD_ARRAY, static_cast<uint16_t>(e->elements.size()), line);
+        chunk().emitOpAndUint16(OpCode::OP_BUILD_ARRAY,
+            CompiledFunction::checkedOperand(e->elements.size(), "배열 하나에 적을 수 있는 원소는 65535개까지입니다."),
+            line);
         return;
     }
     if (auto* e = dynamic_cast<HashMapLiteral*>(expr)) {
@@ -80,14 +82,17 @@ void Compiler::compileExpressionNode(Expression* expr) {
             compileExpression(e->keys[i].get());
             compileExpression(e->values[i].get());
         }
-        chunk().emitOpAndUint16(OpCode::OP_BUILD_HASHMAP, static_cast<uint16_t>(e->keys.size()), 0);
+        chunk().emitOpAndUint16(OpCode::OP_BUILD_HASHMAP,
+            CompiledFunction::checkedOperand(e->keys.size(), "사전 하나에 적을 수 있는 항목은 65535개까지입니다."), 0);
         return;
     }
     if (auto* e = dynamic_cast<TupleLiteral*>(expr)) {
         for (auto& elem : e->elements) {
             compileExpression(elem.get());
         }
-        chunk().emitOpAndUint16(OpCode::OP_BUILD_TUPLE, static_cast<uint16_t>(e->elements.size()), 0);
+        chunk().emitOpAndUint16(OpCode::OP_BUILD_TUPLE,
+            CompiledFunction::checkedOperand(e->elements.size(), "튜플 하나에 적을 수 있는 원소는 65535개까지입니다."),
+            0);
         return;
     }
     if (auto* e = dynamic_cast<InfixExpression*>(expr)) {
@@ -482,6 +487,9 @@ void Compiler::compileMethodCall(MethodCallExpression* expr) {
     }
     auto* target          = dynamic_cast<IdentifierExpression*>(expr->object.get());
     const bool callParent = currentClass && target && target->name == "부모";
+    if (expr->arguments.size() > 255) {
+        throw RuntimeException("함수 호출의 인자 개수가 255개를 초과했습니다.", expr->line);
+    }
     uint16_t nameIdx      = identifierConstant(expr->method);
     chunk().emitOpAndUint16(callParent ? OpCode::OP_INVOKE_PARENT : OpCode::OP_INVOKE, nameIdx, 0);
     chunk().emitByte(static_cast<uint8_t>(expr->arguments.size()), 0);

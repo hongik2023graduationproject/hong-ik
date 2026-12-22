@@ -149,7 +149,7 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
 
     if (auto* forEach = dynamic_cast<ForEachStatement*>(stmt.get())) {
         pushScope();
-        declare(forEach->elementName, typeFromToken(forEach->elementType, false));
+        declare(forEach->elementName, typeFromToken(forEach->elementType, forEach->elementOptional));
         // TC302: 순회 불가 타입 (런타임 통일 D5로 양 백엔드 거부 — D7에서 부활)
         auto iterableType = inferExpression(forEach->iterable);
         if (dynamic_cast<PrimType*>(iterableType.get()) && !isPrimKind(*iterableType, ObjectType::ARRAY)

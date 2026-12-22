@@ -61,15 +61,21 @@ namespace {
             return o.type == ObjectType::INTEGER || o.type == ObjectType::FLOAT;
         };
         shared_ptr<Object> best = values[0];
+        bool hasFloat           = false;
         for (const auto& value : values) {
             const bool comparable = (isNumber(*value) && isNumber(*best))
                                  || (value->type == ObjectType::STRING && best->type == ObjectType::STRING);
             if (!comparable) {
                 throw runtime_error(name + " 함수는 숫자끼리나 문자열끼리만 비교합니다.");
             }
+            hasFloat = hasFloat || value->type == ObjectType::FLOAT;
             if (isBetter(*value, *best)) {
                 best = value;
             }
+        }
+        // 정수와 실수를 섞으면 결과는 늘 실수다. 고른 값에 따라 타입이 달라지면 `실수 x = 최대(…)`가 때때로 실패한다.
+        if (hasFloat && best->type == ObjectType::INTEGER) {
+            return make_shared<Float>(static_cast<double>(static_cast<Integer&>(*best).value));
         }
         return best;
     }

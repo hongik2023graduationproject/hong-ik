@@ -47,6 +47,7 @@ enum class OpCode : uint8_t {
     // 제어 흐름
     OP_JUMP, // [uint16 offset]
     OP_JUMP_IF_FALSE, // [uint16 offset]
+    OP_JUMP_IF_PASSED, // [uint16 slot] [uint16 offset] 매개변수를 넘겨받았으면 기본값 계산을 건너뛴다
     OP_LOOP, // [uint16 offset] (뒤로 점프)
 
     // 함수 및 호출

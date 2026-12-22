@@ -540,6 +540,9 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
                 push(peek(1));
                 push(peek(1));
                 break;
+            case OpCode::OP_JUMP_IF_PASSED:
+                opJumpIfPassed();
+                break;
             case OpCode::OP_RANGE_CONTINUES:
                 opRangeContinues();
                 break;
@@ -642,12 +645,8 @@ void VM::fillDefaults(CompiledFunction* fn, int argCount) {
         throw RuntimeException("함수가 필요한 인자 개수와 입력된 인자 개수가 다릅니다.", currentLine());
     }
     for (int i = argCount; i < fn->arity; i++) {
-        if (i < static_cast<int>(fn->defaultValues.size()) && fn->defaultValues[i]) {
-            const auto& value = fn->defaultValues[i];
-            push(value->type == ObjectType::FUNCTION ? callValue(value, {}) : VMValue::fromObject(value));
-        } else {
-            push(VMValue::Null());
-        }
+        const auto& value = fn->defaultValues[i];
+        push(value ? VMValue::fromObject(value) : VMValue::Missing());
     }
 }
 

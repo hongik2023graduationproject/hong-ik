@@ -22,6 +22,12 @@ public:
 
     Environment() = default;
     explicit Environment(std::shared_ptr<Environment> outer) : outer(std::move(outer)) {}
+    ~Environment() {
+        for (auto& [name, value] : store) {
+            ReleaseQueue::add(value);
+        }
+        ReleaseQueue::drain();
+    }
 
     std::shared_ptr<Object> Get(const std::string& name);
 

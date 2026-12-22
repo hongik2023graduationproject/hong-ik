@@ -7,6 +7,7 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 
 using namespace std;
 
@@ -356,11 +357,11 @@ void Compiler::compileForEach(ForEachStatement* stmt) {
     chunk().emitOp(OpCode::OP_ITER_VALUE, 0);
     // 원소 타입 검사 (런타임 일관성 D5 — evaluator의 per-element typeCheck와 합치)
     if (stmt->elementType) {
-        chunk().emitOpAndUint16(OpCode::OP_DECL_CHECK, identifierConstant(stmt->elementType->text),
-                                stmt->elementType->line);
+        chunk().emitOpAndUint16(OpCode::OP_DECL_CHECK,
+            identifierConstant(declaredTypeName(stmt->elementType, stmt->elementOptional)), stmt->elementType->line);
     }
     beginScope();
-    declareLocal(stmt->elementName, declaredTypeName(stmt->elementType, false));
+    declareLocal(stmt->elementName, declaredTypeName(stmt->elementType, stmt->elementOptional));
 
     current->isUnreachable = false;
     compileStatements(stmt->body->statements);
@@ -389,7 +390,8 @@ void Compiler::compileForRange(ForRangeStatement* stmt) {
     // 범위 경계는 정수만 (런타임 일관성 — evaluator "반복 범위의 시작과 끝은 정수이어야 합니다"와 합치)
     chunk().emitOpAndUint16(OpCode::OP_DECL_CHECK, identifierConstant("정수"),
                             stmt->varType ? stmt->varType->line : 0);
-    uint16_t varSlot = declareLocal(stmt->varName, "정수");
+    // 끝과 간격을 계산하는 동안은 이름을 비워 둔다. 같은 이름의 바깥 변수를 쓸 수 있게 한다.
+    uint16_t varSlot = declareLocal("", "정수");
 
     // 종료값을 로컬로 저장
     compileExpression(stmt->endExpr.get());
@@ -401,6 +403,8 @@ void Compiler::compileForRange(ForRangeStatement* stmt) {
         chunk().emitOpAndUint16(OpCode::OP_DECL_CHECK, identifierConstant("정수"), 0);
         declareLocal("__step__");
     }
+
+    current->locals[varSlot].name = stmt->varName;
 
     size_t loopStart = chunk().code.size();
     // continueTarget = 1 is a sentinel meaning "use continueJumps for forward patching"
@@ -500,21 +504,48 @@ void Compiler::declareParameters(const vector<shared_ptr<IdentifierExpression>>&
 }
 
 
+// 리터럴 기본값은 값으로 굳혀 VM이 바로 채운다. 그 밖의 식은 함수 앞머리에서 계산하므로 호출할 때마다 새로 만들고,
+// 바깥 변수와 앞에 적은 매개변수를 쓸 수 있다.
 void Compiler::compileDefaultValues(const vector<shared_ptr<Expression>>& defaults) {
     auto& fn = chunk();
     fn.defaultValues.resize(fn.arity);
+    const size_t firstSlot = current->locals.size() - static_cast<size_t>(fn.arity);
     for (size_t i = 0; i < defaults.size(); i++) {
-        if (defaults[i]) {
-            fn.defaultCount++;
-            fn.defaultValues[i] = compileDefaultValue(defaults[i].get());
+        if (!defaults[i]) {
+            continue;
         }
+        fn.defaultCount++;
+        fn.defaultValues[i] = literalValue(defaults[i].get());
+        if (fn.defaultValues[i]) {
+            continue;
+        }
+
+        const auto slot = static_cast<uint16_t>(firstSlot + i);
+        chunk().emitOpAndUint16(OpCode::OP_JUMP_IF_PASSED, slot, defaults[i]->line);
+        chunk().emitByte(0xff, 0);
+        chunk().emitByte(0xff, 0);
+        const size_t skip = chunk().code.size() - 2;
+
+        // 자기 자신과 뒤의 매개변수는 아직 값이 없으므로, 같은 이름을 바깥에서 찾도록 잠시 가린다.
+        vector<string> hidden;
+        for (size_t k = slot; k < current->locals.size(); k++) {
+            hidden.push_back(std::exchange(current->locals[k].name, ""));
+        }
+        compileExpression(defaults[i].get());
+        for (size_t k = slot; k < current->locals.size(); k++) {
+            current->locals[k].name = hidden[k - slot];
+        }
+        if (const string& typeName = current->locals[slot].typeName; !typeName.empty()) {
+            chunk().emitOpAndUint16(OpCode::OP_ASSIGN_CHECK, identifierConstant(typeName), defaults[i]->line);
+        }
+        chunk().emitOpAndUint16(OpCode::OP_SET_LOCAL, slot, 0);
+        chunk().emitOp(OpCode::OP_POP, 0);
+        chunk().patchJump(skip);
     }
 }
 
 
-// 리터럴은 값으로 굳히고, 그 밖의 식은 호출할 때마다 실행할 인자 없는 함수로 만든다 (배열 기본값이 호출끼리 섞이지
-// 않는다).
-shared_ptr<Object> Compiler::compileDefaultValue(Expression* expr) {
+shared_ptr<Object> Compiler::literalValue(Expression* expr) {
     if (auto* integer = dynamic_cast<IntegerLiteral*>(expr)) {
         return make_shared<Integer>(integer->value);
     }
@@ -530,20 +561,16 @@ shared_ptr<Object> Compiler::compileDefaultValue(Expression* expr) {
     if (dynamic_cast<NullLiteral*>(expr)) {
         return make_shared<Null>();
     }
-
-    CompilerState state     = beginFunction("<기본값>", nullptr);
-    CompilerState* previous = current;
-    current                 = &state;
-    compileExpression(expr);
-    chunk().emitOp(OpCode::OP_RETURN, 0);
-    current = previous;
-    return state.function;
+    return nullptr;
 }
 
 
 void Compiler::setReturnType(const shared_ptr<Token>& type, bool optional) {
     if (type) {
         chunk().returnTypeCheck = tokenTypeToObjectType(type->type);
+        if (chunk().returnTypeCheck == ObjectType::NULL_OBJ) {
+            chunk().returnTypeName = type->text;
+        }
     }
     chunk().returnTypeOptional = optional;
 }
@@ -566,6 +593,9 @@ void Compiler::emitFunctionValue(const CompilerState& state) {
     if (state.upvalues.empty()) {
         chunk().emitOpAndUint16(OpCode::OP_CONSTANT, constIdx, 0);
         return;
+    }
+    if (state.upvalues.size() > 255) {
+        throw RuntimeException("안쪽 함수 하나가 쓸 수 있는 바깥 변수는 255개까지입니다.", chunk().currentLine);
     }
     chunk().emitOpAndUint16(OpCode::OP_CLOSURE, constIdx, 0);
     chunk().emitByte(static_cast<uint8_t>(state.upvalues.size()), 0);
@@ -779,6 +809,9 @@ void Compiler::compileImport(ImportStatement* stmt) {
 
 
 void Compiler::compileYield(YieldStatement* stmt) {
+    if (!chunk().hasYield) {
+        throw RuntimeException(kYieldOutsideMessage, stmt->line);
+    }
     compileExpression(stmt->expression.get());
     chunk().emitOp(OpCode::OP_YIELD, 0);
 }

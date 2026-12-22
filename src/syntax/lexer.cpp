@@ -352,6 +352,26 @@ std::string Lexer::readLetter() {
     return identifier;
 }
 
+// [begin, end)가 공백을 뺀 앞뒤 모두 +인지
+bool Lexer::isConcatenation(long long begin, long long end) const {
+    const long long closing = end;
+    while (begin < end && characters[begin] == " ") {
+        begin++;
+    }
+    while (end > begin && characters[end - 1] == " ") {
+        end--;
+    }
+    if (begin >= end || characters[begin] != "+" || characters[end - 1] != "+") {
+        return false;
+    }
+    // `+` 하나뿐이면 진짜 인자 {f(" + ")}일 수도 있다. 닫는 따옴표에 글자가 바로 이어질 때만 다음 문자열의 시작으로
+    // 본다.
+    static const string kEndsArgument = " )]},.:+-*/%<>=!&|?\"\n";
+    return end - begin >= 2
+        || (closing + 1 < static_cast<long long>(characters.size())
+            && kEndsArgument.find(characters[closing + 1]) == string::npos);
+}
+
 // characters[open]의 '{'가 여는 보간 식의 끝('}') 위치. 식 안에 이스케이프하지 않은 따옴표가 없으면 -1이고,
 // 그때는 문자열을 평소처럼 읽는다. "{" + 값 + "}"처럼 나눠 쓴 코드와 헷갈리지 않도록, 따옴표는 식 안의 괄호가
 // 열린 자리에서만 문자열의 시작으로 본다: {학생["이름"]}, {치환(글, "가", "나")}.
@@ -367,7 +387,8 @@ long long Lexer::rawInterpolationEnd(long long open) const {
             if (brackets == 0) {
                 return -1;
             }
-            hasRawQuotes = true;
+            hasRawQuotes            = true;
+            const long long opening = i;
             for (i++; i < size && characters[i] != "\""; i++) {
                 if (characters[i] == "\n") {
                     return -1;
@@ -375,6 +396,11 @@ long long Lexer::rawInterpolationEnd(long long open) const {
                 if (characters[i] == "\\") {
                     i++;
                 }
+            }
+            // 괄호 바로 뒤에서 닫히고 열린 따옴표 사이가 ` + 값 + ` 꼴이면 문자열을 이어 붙인 것이다: "{[" + 값 + "]}"
+            const string& before = characters[opening - 1];
+            if ((before == "[" || before == "(" || before == "{") && i < size && isConcatenation(opening + 1, i)) {
+                return -1;
             }
         } else if (c == "(" || c == "[" || c == "{") {
             brackets++;

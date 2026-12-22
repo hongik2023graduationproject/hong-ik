@@ -50,6 +50,7 @@ void Repl::Run() {
     int indent = 0;
     // 입력이 바뀌어도 전역 변수와 클로저가 이어지도록 VM 하나를 계속 쓴다.
     VM vm;
+    Compiler compiler;
 
     bool reachedEof = false;
     while (!reachedEof) {
@@ -105,7 +106,6 @@ void Repl::Run() {
             }
 
             if (useVM) {
-                Compiler compiler;
                 auto bytecode = compiler.Compile(program);
                 auto object = vm.Execute(bytecode);
                 if (object != nullptr && !dynamic_cast<Null*>(object.get())) {
@@ -122,6 +122,7 @@ void Repl::Run() {
         } catch (const exception& e) {
             cout << "Error: " << e.what() << endl;
             tokens.clear();
+            lexer  = make_unique<Lexer>(); // 블록 안에서 끊긴 들여쓰기 상태를 버린다
             indent = 0;
         }
     }

@@ -28,6 +28,7 @@ private:
     void trackBracket(const std::string& character);
     void requireBracketsClosed() const;
     long long rawInterpolationEnd(long long open) const;
+    bool isConcatenation(long long begin, long long end) const;
 
     long long current_read_position = 0;
     long long next_read_position = 0;

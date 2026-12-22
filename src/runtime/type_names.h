@@ -45,6 +45,7 @@ inline std::string typeToKorean(ObjectType ot) {
 
 inline constexpr const char* kNotIterableMessage =
     "각각 반복문은 배열, 튜플, 사전, 문자열 또는 제너레이터만 지원합니다.";
+inline constexpr const char* kYieldOutsideMessage  = "'생산'은 제너레이터 함수 내에서만 사용할 수 있습니다.";
 inline constexpr const char* kConditionMessage     = "조건식의 결과는 논리(참/거짓) 값이어야 합니다.";
 inline constexpr const char* kNoConstructorMessage = "생성자가 없는 클래스에는 인자를 넘길 수 없습니다.";
 inline constexpr const char* kZeroStepMessage = "반복 간격은 0일 수 없습니다.";

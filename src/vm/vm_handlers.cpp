@@ -1,4 +1,5 @@
 // VM — opcode 핸들러 구현 (Phase 2-2 분할: 실행 루프·스택·binaryOp는 vm.cpp 참조)
+#include "common/josa.h"
 #include "common/utf8.h"
 #include "runtime/checked_int.h"
 #include "runtime/environment.h"
@@ -73,7 +74,22 @@ void VM::opSetGlobal() {
     if (it == globals.end()) {
         throw RuntimeException(assignment_error::kUndeclared + name->value, currentLine());
     }
+    if (!importedTypes_.empty()) {
+        if (auto type = importedTypes_.find(name->value); type != importedTypes_.end()) {
+            checkDeclaredType(type->second, assignment_error::kAssignment);
+        }
+    }
     it->second = peek(0);
+}
+
+void VM::requireParentClass(const string& name) {
+    const auto parent = globals.find(name);
+    if (parent == globals.end()) {
+        throw RuntimeException(unknownParentMessage(name), currentLine());
+    }
+    if (!parent->second.isObject() || !dynamic_cast<CompiledClassDef*>(parent->second.asObject().get())) {
+        throw RuntimeException(withJosa("'" + name + "'", "은", "는") + " 클래스가 아닙니다.", currentLine());
+    }
 }
 
 void VM::opDefineGlobal() {
@@ -84,6 +100,9 @@ void VM::opDefineGlobal() {
     // 상속 해결: CompiledClassDef의 부모 참조 설정
     if (val.isObject()) {
         if (auto* ccd = dynamic_cast<CompiledClassDef*>(val.asObject().get())) {
+            if (!ccd->parentName.empty()) {
+                requireParentClass(ccd->parentName);
+            }
             if (!ccd->parentName.empty() && !ccd->parent) {
                 auto parentIt = globals.find(ccd->parentName);
                 if (parentIt != globals.end() && parentIt->second.isObject()) {
@@ -322,6 +341,9 @@ void VM::checkArgumentTypes(CompiledFunction* fn) {
             continue;
         }
         const auto& arg          = stack[stack.size() - fn->arity + i];
+        if (arg.isMissing()) {
+            continue; // 기본값을 계산한 뒤 함수 앞머리에서 검사한다
+        }
         const ObjectType argType = vmValueToObjectType(arg);
         if (argType == ObjectType::NULL_OBJ) {
             if (fn->paramOptionals[i]) {
@@ -378,19 +400,25 @@ void VM::instantiateClass(CompiledClassDef* classDef, const std::shared_ptr<Obje
 std::optional<std::shared_ptr<Object>> VM::opReturn() {
     auto result = pop();
     // 반환 타입 체크 (제너레이터 함수는 제외)
-    auto& retFrame = currentFrame();
-    if (retFrame.function->returnTypeCheck != ObjectType::NULL_OBJ && !retFrame.isGenerator) {
-        ObjectType resultType = vmValueToObjectType(result);
-        if (resultType == ObjectType::NULL_OBJ) {
-            if (!retFrame.function->returnTypeOptional) {
-                throw RuntimeException("함수 반환 타입과 실제 반환의 타입이 일치하지 않습니다. ("
-                                           + typeToKorean(retFrame.function->returnTypeCheck) + " 필요, 없음 반환)",
-                    currentLine());
+    const auto& fn     = *currentFrame().function;
+    const bool hasType = fn.returnTypeCheck != ObjectType::NULL_OBJ || !fn.returnTypeName.empty();
+    if (hasType && !currentFrame().isGenerator) {
+        const ObjectType resultType = vmValueToObjectType(result);
+        const bool matches          = resultType == ObjectType::NULL_OBJ ? fn.returnTypeOptional
+                                    : fn.returnTypeName.empty() ? resultType == fn.returnTypeCheck
+                                                                      || (fn.returnTypeCheck == ObjectType::FUNCTION
+                                                                          && resultType == ObjectType::BUILTIN_FUNCTION)
+                                                                : valueMatchesTypeName(result, fn.returnTypeName);
+        if (!matches) {
+            // 잘못 돌려준 것은 부른 쪽의 오류다. 이 함수 안의 '실패'가 가로채지 않게 한다.
+            while (
+                !exceptionHandlers.empty() && exceptionHandlers.back().frameDepth >= static_cast<int>(frames.size())) {
+                exceptionHandlers.pop_back();
             }
-        } else if (resultType != retFrame.function->returnTypeCheck) {
-            throw RuntimeException("함수 반환 타입과 실제 반환의 타입이 일치하지 않습니다. ("
-                                       + typeToKorean(retFrame.function->returnTypeCheck) + " 필요, "
-                                       + typeToKorean(resultType) + " 반환)",
+            throw RuntimeException(
+                "함수 반환 타입과 실제 반환의 타입이 일치하지 않습니다. ("
+                    + (fn.returnTypeName.empty() ? typeToKorean(fn.returnTypeCheck) : fn.returnTypeName) + " 필요, "
+                    + typeToKorean(resultType) + " 반환)",
                 currentLine());
         }
     }
@@ -918,6 +946,14 @@ void VM::opSetUpvalue() {
     (upvalue->isOpen ? stack.at(upvalue->stackIndex) : upvalue->closed) = peek(0);
 }
 
+void VM::opJumpIfPassed() {
+    const size_t slot     = currentFrame().slotOffset + readUint16();
+    const uint16_t offset = readUint16();
+    if (!stack.at(slot).isMissing()) {
+        currentFrame().ip += offset;
+    }
+}
+
 void VM::opRangeContinues() {
     const size_t slot = currentFrame().slotOffset + readUint16();
     const auto value  = stack.at(slot).asInt();
@@ -980,6 +1016,7 @@ void VM::opTypeCheck() {
         subjectType = ObjectType::BOOLEAN;
         break;
     case ValueTag::NULL_V:
+    case ValueTag::MISSING:
         subjectType = ObjectType::NULL_OBJ;
         break;
     case ValueTag::OBJECT:
@@ -1012,8 +1049,12 @@ void VM::opAssertBool() {
 // 스택 맨 위의 값이 명령에 적힌 타입 이름에 맞는지 본다. 값은 그대로 둔다 (다음 명령이 변수에 넣는다).
 void VM::checkDeclaredType(const char* mismatchMessage) {
     const uint16_t typeIdx = readUint16();
-    const auto& declared =
-        static_cast<String*>(checkedConstant(currentFrame().function->constants, typeIdx, currentLine()).get())->value;
+    checkDeclaredType(
+        static_cast<String*>(checkedConstant(currentFrame().function->constants, typeIdx, currentLine()).get())->value,
+        mismatchMessage);
+}
+
+void VM::checkDeclaredType(const string& declared, const char* mismatchMessage) {
     const bool optional  = declared.ends_with('?');
     const VMValue& value = peek(0);
     if (value.isNull()) {
@@ -1049,13 +1090,15 @@ void VM::opImport() {
         try {
             source = ioCtx->fileRead(path);
         } catch (const std::exception&) {
+            importedFiles.erase(path); // 못 읽은 파일은 다시 시도할 수 있어야 한다
             throw RuntimeException("파일을 열 수 없습니다: " + path, currentLine());
         }
     } else {
         // 같은 파일을 다른 경로로 두 번 가져오지 않도록 정규화한 경로로 기억한다.
         std::error_code ignored;
         const auto canonicalPath = std::filesystem::weakly_canonical(path, ignored);
-        if (!importedFiles.insert(canonicalPath.empty() ? path : canonicalPath.string()).second) {
+        const string key         = canonicalPath.empty() ? path : canonicalPath.string();
+        if (importedFiles.contains(key)) {
             push(VMValue::Null());
             return;
         }
@@ -1063,6 +1106,7 @@ void VM::opImport() {
         if (!importFile.is_open()) {
             throw RuntimeException("파일을 열 수 없습니다: " + path, currentLine());
         }
+        importedFiles.insert(key);
         stringstream importBuffer;
         importBuffer << importFile.rdbuf();
         source = importBuffer.str();
@@ -1076,6 +1120,9 @@ void VM::opImport() {
 
     Compiler importCompiler(path);
     auto importedFn = importCompiler.Compile(parsed.program);
+    for (const auto& [name, typeName] : importCompiler.declaredGlobalTypes()) {
+        importedTypes_[name] = typeName;
+    }
 
     // Store ownership
     importedModules.push_back(importedFn);

@@ -72,7 +72,7 @@ TEST(RobustnessTest, MaxAndMinTakeArraysAndManyValues) {
 출력(최소("나", "가"))
 출력(최대(2, 3.5))
 )",
-        "9\n1\n7\n가\n3.5\n");
+        "9\n1.0\n7\n가\n3.5\n");
     expectErrorOnBoth("최대([])\n", "[1행] 에러: 최대 함수에 빈 배열을 넘길 수 없습니다.");
 }
 

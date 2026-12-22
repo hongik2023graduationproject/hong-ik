@@ -50,6 +50,9 @@ public:
     // source: 가져온 파일의 이름. 오류 문장에 적는다
     explicit Compiler(std::string source = "") : source(std::move(source)) {}
     std::shared_ptr<CompiledFunction> Compile(std::shared_ptr<Program> program);
+    const std::unordered_map<std::string, std::string>& declaredGlobalTypes() const {
+        return globalTypes;
+    }
 
 private:
     std::string source;
@@ -90,7 +93,7 @@ private:
     void declareParameters(const std::vector<std::shared_ptr<IdentifierExpression>>& parameters,
         const std::vector<std::shared_ptr<Token>>& types, const std::vector<bool>& optionals);
     void compileDefaultValues(const std::vector<std::shared_ptr<Expression>>& defaults);
-    std::shared_ptr<Object> compileDefaultValue(Expression* expr);
+    static std::shared_ptr<Object> literalValue(Expression* expr);
     void setReturnType(const std::shared_ptr<Token>& type, bool optional);
     void compileFunctionBody(FunctionStatement* stmt);
     void emitFunctionValue(const CompilerState& state);

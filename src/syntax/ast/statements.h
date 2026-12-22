@@ -131,6 +131,7 @@ public:
 class ForEachStatement : public Statement {
 public:
     std::shared_ptr<Token> elementType;
+    bool elementOptional = false;
     std::string elementName;
     std::shared_ptr<Token> nameToken;  // 이름 토큰 (LSP 위치용, 없으면 nullptr)
     std::shared_ptr<Expression> iterable;

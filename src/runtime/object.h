@@ -133,6 +133,39 @@ public:
     }
 };
 
+// 긴 연결 리스트처럼 깊게 이어진 값이 사라질 때 소멸자가 서로를 부르며 스택을 다 쓰지 않도록, 안쪽 값을 줄 세워
+// 하나씩 놓는다. 컬렉션과 환경의 소멸자가 자기 안의 값을 넘긴다.
+class ReleaseQueue {
+public:
+    static void add(std::shared_ptr<Object>& value) {
+        if (value && value.use_count() == 1 && mayNest(value->type)) {
+            pending().push_back(std::move(value));
+        }
+    }
+    static void drain() {
+        thread_local bool draining = false;
+        if (draining) {
+            return; // 바깥에서 비우는 중이다. 거기서 이어서 놓는다
+        }
+        draining = true;
+        while (!pending().empty()) {
+            const auto value = std::move(pending().back());
+            pending().pop_back();
+        }
+        draining = false;
+    }
+
+private:
+    static bool mayNest(ObjectType type) {
+        return type == ObjectType::ARRAY || type == ObjectType::TUPLE || type == ObjectType::HASH_MAP
+            || type == ObjectType::INSTANCE || type == ObjectType::FUNCTION;
+    }
+    static std::vector<std::shared_ptr<Object>>& pending() {
+        thread_local std::vector<std::shared_ptr<Object>> values;
+        return values;
+    }
+};
+
 // 값을 글자로 바꾸는 동안 지금 바꾸고 있는 컬렉션들을 기억한다. 자기 자신을 담은 배열도 끝없이 파고들지 않는다.
 class PrintScope {
 public:
@@ -167,6 +200,12 @@ public:
     Array() {
         type = ObjectType::ARRAY;
     }
+    ~Array() override {
+        for (auto& element : elements) {
+            ReleaseQueue::add(element);
+        }
+        ReleaseQueue::drain();
+    }
 
     std::string ToString() override {
         const PrintScope scope(this);
@@ -189,6 +228,10 @@ public:
 
     HashMap() {
         type = ObjectType::HASH_MAP;
+    }
+    ~HashMap() override {
+        pairs.forEachValue([](auto& value) { ReleaseQueue::add(value); });
+        ReleaseQueue::drain();
     }
 
     std::string ToString() override {
@@ -262,6 +305,12 @@ public:
 
     Tuple() {
         type = ObjectType::TUPLE;
+    }
+    ~Tuple() override {
+        for (auto& element : elements) {
+            ReleaseQueue::add(element);
+        }
+        ReleaseQueue::drain();
     }
 
     std::string ToString() override {

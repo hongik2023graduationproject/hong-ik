@@ -87,6 +87,7 @@ private:
     bool tryLengthOf(const VMValue& arg, long long& out);
     std::vector<ExceptionHandler> exceptionHandlers;
     std::set<std::string> importedFiles;
+    std::unordered_map<std::string, std::string> importedTypes_; // 가져온 파일이 선언한 전역 변수의 타입
     std::vector<std::shared_ptr<CompiledFunction>> importedModules; // keep compiled imports alive
     IOContext* ioCtx          = nullptr;
     ExecutionLimiter* limiter = nullptr;
@@ -168,8 +169,11 @@ private:
     void unwindTo(const ExceptionHandler& handler, const std::string& message);
     void opRangeCheck();
     void opRangeContinues();
+    void opJumpIfPassed();
     void opTypeCheck();
     void checkDeclaredType(const char* mismatchMessage);
+    void checkDeclaredType(const std::string& declared, const char* mismatchMessage);
+    void requireParentClass(const std::string& name);
     void opAssertBool();
     void opImport();
     void opYield();

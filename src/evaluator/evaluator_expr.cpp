@@ -223,15 +223,12 @@ shared_ptr<Object> Evaluator::evalPostfixExpression(PostfixExpression* postfix_e
     if (!before) {
         throw RuntimeException("선언되지 않은 변수명입니다: " + ident->name, current_line);
     }
-    auto* intVal = dynamic_cast<Integer*>(before.get());
-    if (!intVal) {
-        throw RuntimeException("증감 연산자는 정수 변수에만 사용할 수 있습니다.", current_line);
-    }
-    long long delta = (postfix_expression->token->type == TokenType::INCREMENT) ? 1 : -1;
-    auto newVal = make_shared<Integer>(checkedIntegerArithmetic(TokenType::PLUS, intVal->value, delta, current_line));
-    environment->Update(ident->name, newVal);
+    const bool increasing = postfix_expression->token->type == TokenType::INCREMENT;
+    Token arithmetic      = *postfix_expression->token;
+    arithmetic.type       = increasing ? TokenType::PLUS : TokenType::MINUS;
+    arithmetic.text       = increasing ? "+" : "-";
+    environment->Update(ident->name, evalInfixExpression(&arithmetic, before, make_shared<Integer>(1)));
     return before; // 후위 연산: 변경 전 값 반환
-
 }
 
 shared_ptr<Object> Evaluator::evalIndexExpression(IndexExpression* index_expression, Environment* environment) {
@@ -608,8 +605,8 @@ shared_ptr<Object> Evaluator::evalMethodCall(shared_ptr<Object> obj, const strin
             if (instance->classDef->methodNames[i] == method) {
                 auto* fn = instance->classDef->methods[i].get();
 
-                checkArguments("메서드 '" + method + "'", fn->parameterTypes, fn->parameterOptionals, fn->defaultValues,
-                    fn->env.get(), arguments);
+                checkArguments("메서드 '" + method + "'", fn->parameterTypes, fn->parameters, fn->parameterOptionals,
+                    fn->defaultValues, fn->env.get(), arguments);
 
                 auto methodEnv = make_shared<Environment>(fn->env);
                 methodEnv->Set("자기", self);

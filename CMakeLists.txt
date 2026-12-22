@@ -245,6 +245,7 @@ else()
             tests/language/assignment_test.cpp
             tests/language/value_test.cpp
             tests/language/syntax_test.cpp
+            tests/language/review_regression_test.cpp
             tests/language/robustness_test.cpp
             tests/language/closure_test.cpp
             tests/language/equality_test.cpp
