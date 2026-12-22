@@ -1,11 +1,12 @@
 #include "benchmarks/runner.h"
-#include "runtime/runtime_exception.h"
-#include "runtime/io_interface.h"
-#include "syntax/lexer.h"
-#include "runtime/built_in.h"
-#include "syntax/parser.h"
-#include "runtime/execution_limiter.h"
 #include "common/utf8.h"
+#include "runtime/built_in.h"
+#include "runtime/execution_limiter.h"
+#include "runtime/io_interface.h"
+#include "runtime/runtime_exception.h"
+#include "syntax/lexer.h"
+#include "syntax/parser.h"
+#include "syntax/source.h"
 #include "vm/compiler.h"
 #include "vm/vm.h"
 #include <fstream>
@@ -940,32 +941,8 @@ TEST_F(VMTest, ErrorMessageIncludesUncallableType) {
 // 헬퍼: limiter를 받는 VM 실행 경로. runVM과 동일하게 lex→parse→compile→execute한다.
 namespace {
     std::shared_ptr<Object> runVMWithLimiter(const std::string& source, ExecutionLimiter* limiter) {
-        Lexer lexer;
-        std::vector<std::shared_ptr<Token>> allTokens;
-        std::istringstream stream(source);
-        std::string line;
-        int indent = 0;
-        while (std::getline(stream, line)) {
-            line += "\n";
-            auto utf8   = utf8::toCodePoints(line);
-            auto tokens = lexer.Tokenize(utf8);
-            allTokens.insert(allTokens.end(), tokens.begin(), tokens.end());
-            for (auto& t : tokens) {
-                if (t->type == TokenType::START_BLOCK) {
-                    indent++;
-                }
-                if (t->type == TokenType::END_BLOCK) {
-                    indent--;
-                }
-            }
-        }
-        for (int i = 0; i < indent; i++) {
-            allTokens.push_back(std::make_shared<Token>(Token{TokenType::END_BLOCK, "", 0}));
-        }
-        Parser parser;
-        auto program = parser.Parsing(allTokens);
         Compiler compiler;
-        auto bytecode = compiler.Compile(program);
+        auto bytecode = compiler.Compile(parseSource(source).program);
         VM vm(/*ioCtx=*/nullptr, limiter);
         return vm.Execute(bytecode);
     }
@@ -1055,6 +1032,21 @@ TEST_F(VMTest, TimeoutZeroFiresImmediatelyInLoop) {
                 &limiter);
         },
         RuntimeException);
+}
+
+TEST_F(VMTest, RunawayLoopReportsTheLineOfItsCondition) {
+    const auto lineOf = [](const std::string& source) -> std::string {
+        ExecutionLimiter limiter(60000, /*maxLoopIterations=*/100);
+        try {
+            runVMWithLimiter(source, &limiter);
+        } catch (const RuntimeException& e) {
+            const std::string message = e.what();
+            return message.substr(0, message.find(']') + 1);
+        }
+        return "";
+    };
+    EXPECT_EQ(lineOf("정수 x = 0\n정수 y = 0\n\n반복 x == 0 동안:\n    y += 1\n"), "[줄 4]");
+    EXPECT_EQ(lineOf("함수 f():\n    반복 true 동안:\n        정수 y = 0\nf()\n"), "[줄 2]");
 }
 
 TEST_F(VMTest, TimeoutStopsRecursionWithoutLoops) {

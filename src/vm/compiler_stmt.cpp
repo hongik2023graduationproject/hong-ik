@@ -327,7 +327,7 @@ void Compiler::compileWhile(WhileStatement* stmt) {
     endScope(0);
     current->isUnreachable = false;
 
-    chunk().emitLoop(loopStart, 0);
+    chunk().emitLoop(loopStart, stmt->condition->line);
     chunk().patchJump(exitJump);
 
     // break 점프 패치

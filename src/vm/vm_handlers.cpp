@@ -165,12 +165,13 @@ void VM::opJumpIfFalse() {
 
 void VM::opLoop() {
     uint16_t offset = readUint16();
-    currentFrame().ip -= offset;
     // OP_LOOP는 while/repeat류의 역방향 점프. 매 cycle마다 카운터/타임아웃 검사.
+    // 점프한 뒤에는 앞 문장의 줄을 가리키므로 점프하기 전에 검사한다.
     if (limiter) {
         limiter->incrementLoopCounter();
         checkLimits();
     }
+    currentFrame().ip -= offset;
 }
 
 void VM::opCall() {

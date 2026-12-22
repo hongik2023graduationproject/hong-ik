@@ -15,7 +15,7 @@ public:
     std::string ReadFile(const std::string& path) const {
         auto it = files.find(path);
         if (it == files.end()) {
-            throw std::runtime_error("파일을 찾을 수 없습니다: " + path);
+            throw std::runtime_error("파일을 열 수 없습니다: " + path);
         }
         return it->second;
     }

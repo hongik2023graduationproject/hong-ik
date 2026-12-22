@@ -53,6 +53,7 @@ private:
     std::string readString();
 
     bool isBlankLine(long long pos) const;
+    long long blankLineEnd(long long pos) const;
     bool hasCodeAfterBlankLines(long long pos) const;
 
     void skipLineComment();

@@ -225,3 +225,21 @@ TEST(SyntaxTest, TrailingCommas) {
 )",
         "3\n[1, 2]\n{\"가\": 1}\n(1, 2)\n");
 }
+
+TEST(CommentTest, BlockCommentDoesNotAffectBlocks) {
+    expectSameOutputOnBoth(R"(만약 true 라면:
+/* 본문 앞
+여러 줄 */
+    출력(1)
+/* 한 줄 */
+    출력(2)
+        /* 깊게 들인
+주석 */   // 덧붙인 주석
+    /* 앞 주석 */ 출력(3)
+출력(4)
+/* 끝 */
+)",
+        "1\n2\n3\n4\n");
+    auto run = test_helper::runSourceFile("/* 가\n나 */\n출력(1 / 0)\n", true, TypeCheckMode::Off);
+    EXPECT_EQ(run.output.substr(0, run.output.find(']') + 1), "[3행]");
+}

@@ -1,7 +1,8 @@
 #include "syntax/lexer.h"
-#include "syntax/keywords.h"
 
+#include "syntax/keywords.h"
 #include "syntax/parse_error.h"
+#include <algorithm>
 #include <stdexcept>
 #include <unordered_map>
 
@@ -133,14 +134,14 @@ int Lexer::skipIndentSpaces() {
 }
 
 void Lexer::skipBlankLine() {
-    while (characters[current_read_position] != "\n") {
-        current_read_position++;
-        next_read_position++;
+    const long long end = blankLineEnd(current_read_position);
+    for (; current_read_position <= end; current_read_position++) {
+        if (characters[current_read_position] == "\n") {
+            line++;
+            line_start_pos = current_read_position + 1;
+        }
     }
-    current_read_position++;
-    next_read_position++;
-    line++;
-    line_start_pos = current_read_position;
+    next_read_position = current_read_position + 1;
 }
 
 void Lexer::changeIndent(int current_indent) {
@@ -274,28 +275,45 @@ void Lexer::readToken() {
 
 // pos부터 줄 끝까지가 비어 있는지(공백·탭·\r·한 줄 주석뿐인지) 확인한다.
 bool Lexer::isBlankLine(long long pos) const {
+    return blankLineEnd(pos) >= 0;
+}
+
+// pos부터 줄 끝까지 공백과 주석뿐이면 그 줄바꿈의 위치(입력 끝이면 크기), 코드가 있으면 -1.
+// 여러 줄 주석은 주석이 끝나는 줄까지 한 줄로 본다.
+long long Lexer::blankLineEnd(long long pos) const {
     const auto size = static_cast<long long>(characters.size());
-    while (pos < size && (characters[pos] == " " || characters[pos] == "\t" || characters[pos] == "\r")) {
-        pos++;
+    const auto startsWith = [&](const char* first, const char* second) {
+        return pos + 1 < size && characters[pos] == first && characters[pos + 1] == second;
+    };
+    while (pos < size && characters[pos] != "\n") {
+        if (characters[pos] == " " || characters[pos] == "\t" || characters[pos] == "\r") {
+            pos++;
+        } else if (startsWith("/", "/")) {
+            while (pos < size && characters[pos] != "\n") {
+                pos++;
+            }
+        } else if (startsWith("/", "*")) {
+            pos += 2;
+            while (pos < size && !startsWith("*", "/")) {
+                pos++;
+            }
+            pos = std::min(pos + 2, size);
+        } else {
+            return -1;
+        }
     }
-    return pos >= size || characters[pos] == "\n"
-        || (characters[pos] == "/" && pos + 1 < size && characters[pos + 1] == "/");
+    return pos;
 }
 
 // pos가 속한 빈 줄 뒤로 빈 줄이 아닌 줄이 남아 있는지 확인한다.
 bool Lexer::hasCodeAfterBlankLines(long long pos) const {
     const auto size = static_cast<long long>(characters.size());
     while (pos < size) {
-        while (pos < size && characters[pos] != "\n") {
-            pos++;
-        }
-        if (pos >= size) {
-            return false;
-        }
-        pos++; // '\n' 다음 줄의 시작
-        if (!isBlankLine(pos)) {
+        const long long end = blankLineEnd(pos);
+        if (end < 0) {
             return true;
         }
+        pos = end + 1;
     }
     return false;
 }
