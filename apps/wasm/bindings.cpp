@@ -9,14 +9,15 @@ EMSCRIPTEN_BINDINGS(hongik_module) {
     class_<WasmInterface>("HongIkInterpreter")
         .constructor<>()
         // execute: 기본 타임아웃 사용하는 래퍼
-        .function("execute", optional_override([](WasmInterface& self, const std::string& code) {
-            return self.Execute(code);
-        }))
+        .function("execute",
+            optional_override([](WasmInterface& self, const std::string& code) { return self.Execute(code); }))
         // executeWithTimeout: 커스텀 타임아웃 설정
-        .function("executeWithTimeout", optional_override([](WasmInterface& self, const std::string& code, int timeoutMs) {
-            return self.Execute(code, static_cast<long long>(timeoutMs));
-        }))
+        .function(
+            "executeWithTimeout", optional_override([](WasmInterface& self, const std::string& code, int timeoutMs) {
+                return self.Execute(code, static_cast<long long>(timeoutMs));
+            }))
         .function("getTokens", &WasmInterface::GetTokens)
+        .function("setInput", &WasmInterface::SetInput)
         .function("reset", &WasmInterface::Reset)
         .function("setBackend", &WasmInterface::SetBackend)
         .function("getBackend", &WasmInterface::GetBackend)

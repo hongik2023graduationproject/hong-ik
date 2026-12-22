@@ -17,9 +17,16 @@ void WasmInterface::setupIOContext() {
         outputBuffer += text;
     };
 
-    // 웹에서 input은 빈 문자열 반환 (JS에서 오버라이드 가능)
-    ioCtx.input = [](const std::string& prompt) -> std::string {
-        return "";
+    // 미리 받아 둔 글에서 한 줄을 꺼낸다. 터미널에서 친 것처럼 보이도록 안내 글과 입력한 줄을 출력에 남긴다.
+    // 줄이 떨어지면 빈 문자열이다 (CLI에서 입력이 끝났을 때와 같다).
+    ioCtx.input = [this](const std::string& prompt) -> std::string {
+        std::string line;
+        std::getline(inputLines, line);
+        if (line.ends_with('\r')) {
+            line.pop_back();
+        }
+        outputBuffer += prompt + line + "\n";
+        return line;
     };
 
     // 인메모리 파일시스템 연동
@@ -71,6 +78,7 @@ namespace {
 
 std::string WasmInterface::Execute(const std::string& code, long long timeoutMs) {
     outputBuffer.clear();
+    inputLines = std::istringstream(inputText);
 
     std::ostringstream json;
     std::string warnings;
@@ -141,8 +149,13 @@ std::string WasmInterface::GetTokens(const std::string& code) {
     return os.str();
 }
 
+void WasmInterface::SetInput(const std::string& text) {
+    inputText = text;
+}
+
 void WasmInterface::Reset() {
     outputBuffer.clear();
+    inputText.clear();
     setupIOContext();
     evaluator = std::make_unique<Evaluator>(&ioCtx, nullptr);
     memFs.Clear();

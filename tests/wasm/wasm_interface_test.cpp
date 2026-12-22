@@ -162,3 +162,18 @@ TEST(WasmInterfaceTest, ErrorsInImportedCodeNameTheFile) {
         EXPECT_NE(w.Execute(import + "출력(1 / 0)\n").find("\"[줄 2] 0으로"), std::string::npos) << backend;
     }
 }
+
+TEST(WasmInterfaceTest, InputReadsThePreparedLines) {
+    const std::string code = "문자 이름 = 입력(\"이름: \")\n출력(이름 + \"님\")\n출력(입력() == \"\")\n";
+    for (const char* backend : {"vm", "evaluator"}) {
+        WasmInterface w;
+        w.SetBackend(backend);
+        w.SetInput("세종\r\n");
+        const std::string expected = R"("output":"이름: 세종\n세종님\n\ntrue\n")";
+        EXPECT_NE(w.Execute(code).find(expected), std::string::npos) << backend;
+        EXPECT_NE(w.Execute(code).find(expected), std::string::npos)
+            << "다시 실행하면 처음부터 읽어야 한다: " << backend;
+        w.Reset();
+        EXPECT_NE(w.Execute("출력(입력())\n").find(R"("output":"\n\n")"), std::string::npos) << backend;
+    }
+}
