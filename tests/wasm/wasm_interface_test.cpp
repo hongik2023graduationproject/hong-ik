@@ -117,3 +117,10 @@ TEST_F(WasmInterfaceBackendTest, ErrorJsonKeepsShapeReadByWeb) {
     EXPECT_EQ(w.Execute("정수 = 5\n"),
         R"({"success":false,"output":"","error":{"type":"RuntimeError","typeCode":1,"message":"[줄 1] 값이나 식이 와야 할 자리에 '정수'가 있습니다.","location":{"line":0,"column":0,"endLine":0,"endColumn":0}}})");
 }
+
+TEST(WasmInterfaceTest, ReportsTypeWarningsWithTheResult) {
+    WasmInterface w;
+    EXPECT_EQ(w.Execute("출력(1)\n정수 x = \"가\"\n"),
+        R"({"success":false,"output":"1\n","error":{"type":"RuntimeError","typeCode":1,"message":"[줄 2] 선언에서 자료형과 값의 타입이 일치하지 않습니다.","location":{"line":0,"column":0,"endLine":0,"endColumn":0}},"warnings":[{"line":2,"code":"TC001","message":"'정수' 타입 변수 'x'에 '문자' 값을 대입할 수 없습니다."}]})");
+    EXPECT_EQ(w.Execute("출력(1)\n").find("warnings"), std::string::npos);
+}
