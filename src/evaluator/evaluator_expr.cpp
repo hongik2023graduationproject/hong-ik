@@ -199,6 +199,7 @@ shared_ptr<Object> Evaluator::evalMethodCallExpression(MethodCallExpression* met
 
 shared_ptr<Object> Evaluator::evalLambdaExpression(LambdaExpression* lambda_expression, Environment* environment) {
     auto function = make_shared<Function>();
+    function->source         = current_source;
     function->parameterTypes = lambda_expression->parameterTypes;
     function->parameters = lambda_expression->parameters;
     function->env = captureEnvironment(environment);
@@ -663,8 +664,9 @@ shared_ptr<Object> Evaluator::evalHigherOrderCall(const string& name, vector<sha
         if (arguments.size() != 2) throw RuntimeException("매핑 함수는 인자를 2개 받습니다 (배열, 함수).", current_line);
         auto* arr = dynamic_cast<Array*>(arguments[0].get());
         if (!arr) throw RuntimeException("매핑 함수의 첫 번째 인자는 배열이어야 합니다.", current_line);
+        const auto elements = arr->elements; // 콜백이 원본 배열을 바꿔도 안전하도록 복사해 돈다
         auto result = make_shared<Array>();
-        for (auto& elem : arr->elements) {
+        for (const auto& elem : elements) {
             result->elements.push_back(applyFunction(arguments[1], {elem}));
         }
         return result;
@@ -685,8 +687,9 @@ shared_ptr<Object> Evaluator::evalHigherOrderCall(const string& name, vector<sha
         if (arguments.size() != 2) throw RuntimeException("걸러내기 함수는 인자를 2개 받습니다 (배열, 함수).", current_line);
         auto* arr = dynamic_cast<Array*>(arguments[0].get());
         if (!arr) throw RuntimeException("걸러내기 함수의 첫 번째 인자는 배열이어야 합니다.", current_line);
+        const auto elements = arr->elements; // 콜백이 원본 배열을 바꿔도 안전하도록 복사해 돈다
         auto result = make_shared<Array>();
-        for (auto& elem : arr->elements) {
+        for (const auto& elem : elements) {
             auto cond = applyFunction(arguments[1], {elem});
             auto* boolVal = dynamic_cast<Boolean*>(cond.get());
             if (!boolVal) {
@@ -702,8 +705,9 @@ shared_ptr<Object> Evaluator::evalHigherOrderCall(const string& name, vector<sha
         if (arguments.size() != 3) throw RuntimeException("줄이기 함수는 인자를 3개 받습니다 (배열, 함수, 초기값).", current_line);
         auto* arr = dynamic_cast<Array*>(arguments[0].get());
         if (!arr) throw RuntimeException("줄이기 함수의 첫 번째 인자는 배열이어야 합니다.", current_line);
+        const auto elements = arr->elements; // 콜백이 원본 배열을 바꿔도 안전하도록 복사해 돈다
         auto accumulator = arguments[2];
-        for (auto& elem : arr->elements) {
+        for (const auto& elem : elements) {
             accumulator = applyFunction(arguments[1], {accumulator, elem});
         }
         return accumulator;

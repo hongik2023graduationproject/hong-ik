@@ -468,6 +468,7 @@ CompilerState Compiler::beginFunction(const string& name, CompilerState* enclosi
     CompilerState state;
     state.function             = make_shared<CompiledFunction>();
     state.function->name       = name;
+    state.function->source     = source;
     state.function->ownerClass = currentClass;
     state.scopeDepth           = 1;
     state.enclosing            = enclosing;
@@ -773,6 +774,7 @@ void Compiler::compileTryCatch(TryCatchStatement* stmt) {
 void Compiler::compileImport(ImportStatement* stmt) {
     uint16_t nameIdx = chunk().addConstant(make_shared<String>(stmt->filename));
     chunk().emitOpAndUint16(OpCode::OP_IMPORT, nameIdx, 0);
+    chunk().emitOp(OpCode::OP_POP, 0); // 가져온 파일의 마지막 값
 }
 
 

@@ -367,9 +367,8 @@ void TypeChecker::collectNarrowings(const std::shared_ptr<Expression>& cond, boo
 }
 
 void TypeChecker::warnUnresolvedOptional(const OptionalType& opt) {
-    warn(currentLine_, "TC501",
-         "Optional 타입 '" + opt.toKorean()
-             + "' 값에 대해 직접 연산할 수 없습니다. null 검사 후 사용하세요.");
+    warn(
+        currentLine_, "TC501", "'" + opt.toKorean() + "' 값은 '없음'일 수 있습니다. '!= 없음'으로 확인한 뒤에 쓰세요.");
 }
 
 void TypeChecker::warnBinaryIncompatible(const std::string& opText, const Type& left,

@@ -137,3 +137,28 @@ TEST(WasmInterfaceTest, ImportsFromTheMemoryFileSystemOnBothBackends) {
             << backend;
     }
 }
+
+TEST(WasmInterfaceTest, LoopsAfterAnImportSeeTheirOwnVariables) {
+    for (const char* backend : {"vm", "evaluator"}) {
+        WasmInterface w;
+        w.SetBackend(backend);
+        w.WriteFile("수.hik", "정수 하나 = 1\n");
+        const auto result = w.Execute("가져오기 \"수.hik\"\n가져오기 \"수.hik\"\n각각 정수 d [7] 에서:\n    출력(d + "
+                                      "하나)\n반복 정수 i = 5 부터 7 까지:\n    정수 k = i\n    출력(k)\n");
+        EXPECT_NE(result.find(R"("output":"8\n5\n6\n")"), std::string::npos) << backend << result;
+    }
+}
+
+TEST(WasmInterfaceTest, ErrorsInImportedCodeNameTheFile) {
+    for (const char* backend : {"vm", "evaluator"}) {
+        WasmInterface w;
+        w.SetBackend(backend);
+        w.WriteFile(
+            "수.hik", "함수 역수(정수 x) -> 정수:\n    리턴 10 / x\n함수 적용(함수 f) -> 정수:\n    리턴 f(0)\n");
+        const std::string import = "가져오기 \"수.hik\"\n";
+        EXPECT_NE(w.Execute(import + "출력(역수(0))\n").find("[수.hik 줄 2] 0으로"), std::string::npos) << backend;
+        EXPECT_NE(w.Execute(import + "출력(적용(함수(정수 x) 1 / x))\n").find("\"[줄 2] 0으로"), std::string::npos)
+            << backend;
+        EXPECT_NE(w.Execute(import + "출력(1 / 0)\n").find("\"[줄 2] 0으로"), std::string::npos) << backend;
+    }
+}

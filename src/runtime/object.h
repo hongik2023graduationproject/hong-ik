@@ -111,6 +111,7 @@ public:
 class Function final : public Object {
 public:
     std::string name; // 람다면 빈 문자열
+    std::string source; // 가져온 파일의 이름. 실행한 파일이면 빈 문자열
     std::vector<std::shared_ptr<Token>> parameterTypes;
     std::vector<std::shared_ptr<IdentifierExpression>> parameters;
     std::vector<std::shared_ptr<Expression>> defaultValues;
@@ -239,6 +240,7 @@ public:
 class ClassDef : public Object {
 public:
     std::string name;
+    std::string source; // 생성자를 적은 파일 (Function::source와 같다)
     std::vector<std::shared_ptr<Token>> fieldTypes;
     std::vector<std::string> fieldNames;
     std::vector<std::shared_ptr<Token>> constructorParamTypes;

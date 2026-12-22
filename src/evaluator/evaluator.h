@@ -1,18 +1,18 @@
 #ifndef EVALUATOR_H
 #define EVALUATOR_H
 
+#include "runtime/built_in.h"
+#include "runtime/environment.h"
+#include "runtime/execution_limiter.h"
+#include "runtime/io_interface.h"
+#include "runtime/object.h"
 #include "syntax/ast/literals.h"
 #include "syntax/ast/program.h"
-#include "runtime/environment.h"
-#include "runtime/built_in.h"
-#include "runtime/object.h"
-#include "runtime/io_interface.h"
-#include "runtime/execution_limiter.h"
+#include <functional>
 #include <memory>
 #include <set>
 #include <string>
 #include <unordered_map>
-#include <vector>
 #include <vector>
 
 class Evaluator {
@@ -120,6 +120,8 @@ private:
 
     // 현재 실행 중인 줄 번호 (에러 메시지용)
     long long current_line = 0;
+    std::string current_source; // 실행 중인 코드를 가져온 파일. 실행한 파일이면 빈 문자열
+    std::shared_ptr<Object> runInSource(const std::string& source, const std::function<std::shared_ptr<Object>()>& run);
 
     // 재귀 깊이 제한 (무한 재귀 방지)
     int recursionDepth = 0;

@@ -13,6 +13,7 @@
 #include <fstream>
 #include <memory>
 #include <sstream>
+#include <utility>
 
 using namespace std;
 
@@ -138,6 +139,23 @@ shared_ptr<Object> Evaluator::applyFunction(shared_ptr<Object> function, std::ve
     throw RuntimeException("함수가 존재하지 않습니다.", current_line);
 }
 
+// 다른 파일에서 온 코드를 실행하는 동안 오류에 그 파일의 이름이 붙게 한다.
+shared_ptr<Object> Evaluator::runInSource(const string& source, const function<shared_ptr<Object>()>& run) {
+    struct SourceScope {
+        string& current;
+        string outer;
+        ~SourceScope() {
+            current = outer;
+        }
+    } scope{current_source, std::exchange(current_source, source)};
+    try {
+        return run();
+    } catch (RuntimeException& e) {
+        e.setSource(source);
+        throw;
+    }
+}
+
 // 내장 함수의 오류에는 줄 번호가 없으므로 부른 줄을 붙인다.
 shared_ptr<Object> Evaluator::callBuiltin(Builtin& builtin, const vector<shared_ptr<Object>>& arguments) {
     try {
@@ -163,7 +181,7 @@ shared_ptr<Object> Evaluator::runFunctionBody(Function* fn, Environment* environ
         }
     } yieldScope(activeGenerator, generator.get());
 
-    auto evaluated = eval(fn->body.get(), environment);
+    auto evaluated = runInSource(fn->source, [&] { return eval(fn->body.get(), environment); });
     if (generator) {
         return generator;
     }
@@ -263,12 +281,7 @@ shared_ptr<Object> Evaluator::evalImport(const string& filename, Environment* en
     }
     auto program = parsed.program;
 
-    shared_ptr<Object> result = nullptr;
-    for (const auto& statement : program->statements) {
-        result = eval(statement.get(), environment);
-        if (dynamic_cast<ReturnValue*>(result.get())) return unwrapReturnValue(result);
-    }
-    return result;
+    return runInSource(filename, [&] { return evalProgram(program, environment); });
 }
 
 // ===== 클래스 관련 =====
@@ -328,7 +341,7 @@ void Evaluator::runConstructor(
             active = outer;
         }
     } yieldPause(activeGenerator);
-    eval(classDef.constructorBody.get(), constructorEnv.get());
+    runInSource(classDef.source, [&] { return eval(classDef.constructorBody.get(), constructorEnv.get()); });
 }
 
 // 빠진 인자를 기본값으로 채운 뒤 개수와 타입을 확인한다.

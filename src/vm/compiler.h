@@ -47,9 +47,12 @@ struct CompilerState {
 
 class Compiler {
 public:
+    // source: 가져온 파일의 이름. 오류 문장에 적는다
+    explicit Compiler(std::string source = "") : source(std::move(source)) {}
     std::shared_ptr<CompiledFunction> Compile(std::shared_ptr<Program> program);
 
 private:
+    std::string source;
     CompilerState* current = nullptr;
     std::shared_ptr<CompiledClassDef> currentClass;
     std::unordered_map<std::string, std::string>

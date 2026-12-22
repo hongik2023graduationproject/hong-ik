@@ -352,6 +352,7 @@ shared_ptr<Object> Evaluator::evalReturnStatement(ReturnStatement* return_statem
 shared_ptr<Object> Evaluator::evalFunctionStatement(FunctionStatement* function_statement, Environment* environment) {
     auto function = make_shared<Function>();
     function->name               = function_statement->name;
+    function->source             = current_source;
     function->body = function_statement->body;
     function->parameterTypes = function_statement->parameterTypes;
     function->parameters     = function_statement->parameters;
@@ -446,11 +447,13 @@ static void inheritConstructor(ClassDef& child, const ClassDef& parent) {
     child.constructorParamOptionals = parent.constructorParamOptionals;
     child.constructorDefaults       = parent.constructorDefaults;
     child.constructorBody           = parent.constructorBody;
+    child.source                    = parent.source;
 }
 
 shared_ptr<Object> Evaluator::evalClassStatement(ClassStatement* class_statement, Environment* environment) {
     auto classDef = make_shared<ClassDef>();
     classDef->name = class_statement->name;
+    classDef->source = current_source;
     classDef->env = captureEnvironment(environment);
 
     // 상속 처리
@@ -506,12 +509,14 @@ shared_ptr<Object> Evaluator::evalClassStatement(ClassStatement* class_statement
         classDef->constructorParamOptionals = class_statement->constructorParamOptionals;
         classDef->constructorDefaults       = class_statement->constructorDefaults;
         classDef->constructorBody = class_statement->constructorBody;
+        classDef->source                    = current_source;
     }
 
     // 자식 메서드 추가/오버라이드
     for (auto& methodStmt : class_statement->methods) {
         auto fn = make_shared<Function>();
         fn->name               = methodStmt->name;
+        fn->source             = current_source;
         fn->parameterTypes = methodStmt->parameterTypes;
         fn->parameters = methodStmt->parameters;
         fn->defaultValues = methodStmt->defaultValues;

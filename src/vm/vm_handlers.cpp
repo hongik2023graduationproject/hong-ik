@@ -1039,6 +1039,7 @@ void VM::opImport() {
     if (ioCtx && ioCtx->fileRead) {
         // 웹처럼 파일을 따로 관리하는 환경에서는 그 환경의 파일을 읽는다.
         if (!importedFiles.insert(path).second) {
+            push(VMValue::Null());
             return;
         }
         try {
@@ -1051,6 +1052,7 @@ void VM::opImport() {
         std::error_code ignored;
         const auto canonicalPath = std::filesystem::weakly_canonical(path, ignored);
         if (!importedFiles.insert(canonicalPath.empty() ? path : canonicalPath.string()).second) {
+            push(VMValue::Null());
             return;
         }
         ifstream importFile(path);
@@ -1068,7 +1070,7 @@ void VM::opImport() {
             "가져온 파일 " + path + "에 문법 오류가 있습니다: " + parsed.errors.front(), currentLine());
     }
 
-    Compiler importCompiler;
+    Compiler importCompiler(path);
     auto importedFn = importCompiler.Compile(parsed.program);
 
     // Store ownership

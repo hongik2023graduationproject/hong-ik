@@ -600,7 +600,8 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
                 throw RuntimeException(
                     "알 수 없는 바이트코드 명령입니다: " + to_string(static_cast<int>(instruction)), currentLine());
             }
-        } catch (const RuntimeException& e) {
+        } catch (RuntimeException& e) {
+            e.setSource(currentFrame().function->source);
             // 이 run()이 시작되기 전에 열린 시도 블록은 바깥 run()이 처리한다.
             if (!exceptionHandlers.empty() && exceptionHandlers.back().frameDepth > static_cast<int>(stopDepth)) {
                 const auto handler = exceptionHandlers.back();
@@ -610,16 +611,17 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
             }
             throw;
         } catch (const std::exception& e) {
-            const long long line = currentLine(); // 프레임을 걷어내기 전의 줄
-            const string message = RuntimeException(e.what(), line).what();
+            // 내장 함수의 오류에 줄과 파일을 붙인다. 프레임을 걷어내기 전에 만들어야 한다.
+            RuntimeException located(e.what(), currentLine());
+            located.setSource(currentFrame().function->source);
             // 이 run()이 시작되기 전에 열린 시도 블록은 바깥 run()이 처리한다.
             if (!exceptionHandlers.empty() && exceptionHandlers.back().frameDepth > static_cast<int>(stopDepth)) {
                 const auto handler = exceptionHandlers.back();
                 exceptionHandlers.pop_back();
-                unwindTo(handler, message);
+                unwindTo(handler, located.what());
                 continue;
             }
-            throw RuntimeException(e.what(), line);
+            throw located;
         }
     }
 

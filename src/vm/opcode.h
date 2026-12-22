@@ -97,7 +97,7 @@ enum class OpCode : uint8_t {
     OP_ASSIGN_CHECK, // [uint16 typeIdx] OP_DECL_CHECK와 같은 검사를 재대입에 쓴다 (오류 문구가 다르다)
     OP_ASSERT_BOOL, // peek 값이 논리가 아니면 예외 — &&/|| 피연산자 검사 (런타임 일관성 D4)
 
-    OP_IMPORT, // [uint16 nameIdx] import and execute file
+    OP_IMPORT, // [uint16 nameIdx] 파일을 가져와 실행하고 그 결과(이미 가져왔으면 없음)를 push
 
     OP_YIELD, // pop value, add to frame's yield buffer
 

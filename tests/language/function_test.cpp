@@ -146,3 +146,16 @@ TEST(FunctionTest, GeneratorMethodResultWorksLikeAnArray) {
 )",
         "1\n2\n[2, 3]\n");
 }
+
+TEST(FunctionTest, CallbackMayChangeTheArrayBeingWalked) {
+    expectSameOutputOnBoth(R"(배열 목록 = [1, 2, 3]
+함수 바꾸기(정수 x) -> 정수:
+    추가(목록, x)
+    목록[0] = 100
+    리턴 x
+출력(매핑(목록, 바꾸기))
+출력(줄이기(목록, 함수(정수 a, 정수 b) a + 바꾸기(b), 0))
+출력(길이(목록))
+)",
+        "[1, 2, 3]\n111\n12\n");
+}

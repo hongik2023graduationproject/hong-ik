@@ -19,6 +19,7 @@ struct CompiledFunction : public Object {
     long long currentLine = 0; // 컴파일 중인 문장·식의 줄. 줄을 0으로 넘긴 명령에 붙인다
 
     std::string name;
+    std::string source; // 가져온 파일의 이름. 실행한 파일이면 빈 문자열
     int arity = 0;
     int localCount = 0;
     int defaultCount = 0;

@@ -111,6 +111,7 @@ shared_ptr<CompiledFunction> Compiler::Compile(shared_ptr<Program> program) {
     CompilerState state;
     state.function       = make_shared<CompiledFunction>();
     state.function->name = "";
+    state.function->source = source;
     current              = &state;
 
     for (const auto& stmt : program->statements) {
