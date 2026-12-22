@@ -2,6 +2,7 @@
 #include "common/utf8.h"
 #include "runtime/checked_int.h"
 #include "runtime/environment.h"
+#include "runtime/name_error.h"
 #include "runtime/path_utils.h"
 #include "runtime/runtime_exception.h"
 #include "runtime/slice_utils.h"
@@ -61,7 +62,7 @@ void VM::opGetGlobal() {
         push(VMValue::Obj(bit->second));
         return;
     }
-    throw RuntimeException("'" + name->value + "' 존재하지 않는 식별자입니다.", currentLine());
+    throw RuntimeException(unknownNameMessage(name->value), currentLine());
 }
 
 void VM::opSetGlobal() {
@@ -210,6 +211,9 @@ shared_ptr<Object> VM::runBuiltin(Builtin* builtin) {
     if (auto* higherOrder = dynamic_cast<HigherOrderBuiltin*>(builtin)) {
         return runHigherOrder(higherOrder->kind, builtinArgs_);
     }
+    if (builtin == sortBuiltin_.get() && builtinArgs_.size() == 2) {
+        return runHigherOrder(HigherOrderBuiltin::Kind::SortBy, builtinArgs_);
+    }
     return builtin->function(builtinArgs_);
 }
 
@@ -219,7 +223,10 @@ shared_ptr<Object> HigherOrderBuiltin::function(const vector<shared_ptr<Object>>
 
 shared_ptr<Object> VM::runHigherOrder(HigherOrderBuiltin::Kind kind, vector<shared_ptr<Object>> args) {
     using Kind         = HigherOrderBuiltin::Kind;
-    const string name  = kind == Kind::Map ? "매핑" : kind == Kind::Filter ? "걸러내기" : "줄이기";
+    const string name  = kind == Kind::Map    ? "매핑"
+                       : kind == Kind::Filter ? "걸러내기"
+                       : kind == Kind::Reduce ? "줄이기"
+                                              : "정렬";
     const size_t arity = kind == Kind::Reduce ? 3 : 2;
     if (args.size() != arity) {
         throw RuntimeException(name + " 함수는 인자를 " + to_string(arity) + "개 받습니다 (배열, 함수"
@@ -244,7 +251,7 @@ shared_ptr<Object> VM::runHigherOrder(HigherOrderBuiltin::Kind kind, vector<shar
     auto result = make_shared<Array>();
     for (const auto& element : elements) {
         VMValue value = callValue(args[1], {element});
-        if (kind == Kind::Map) {
+        if (kind == Kind::Map || kind == Kind::SortBy) {
             result->elements.push_back(value.toObject());
             continue;
         }
@@ -255,7 +262,7 @@ shared_ptr<Object> VM::runHigherOrder(HigherOrderBuiltin::Kind kind, vector<shar
             result->elements.push_back(element);
         }
     }
-    return result;
+    return kind == Kind::SortBy ? sortedByKeys(elements, result->elements) : result;
 }
 
 VMValue VM::callValue(const shared_ptr<Object>& callee, const vector<shared_ptr<Object>>& args) {
@@ -537,7 +544,7 @@ void VM::opIndexGet() {
         }
         auto it = hm->pairs.find(key->value);
         if (it == hm->pairs.end()) {
-            throw RuntimeException("사전에 키 '" + key->value + "'이(가) 존재하지 않습니다.", currentLine());
+            throw RuntimeException(missingKeyMessage(key->value), currentLine());
         }
         push(VMValue::fromObject(it->second));
     } else if (auto* tup = colObj ? dynamic_cast<Tuple*>(colObj) : nullptr) {

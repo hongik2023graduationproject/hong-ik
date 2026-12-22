@@ -573,11 +573,10 @@ TEST_F(EvaluatorTest, EndsWithTypeError) {
     EXPECT_THROW(evaluator_->Evaluate(program), std::exception);
 }
 
-// 반복 테스트
+// 되풀이 테스트
 TEST_F(EvaluatorTest, RepeatTest) {
     auto program = make_shared<Program>(vector<shared_ptr<Statement>>{
-        make_shared<ExpressionStatement>(makeBuiltinCall("반복",
-            {makeStringLit("가"), makeIntLit(3)})),
+        make_shared<ExpressionStatement>(makeBuiltinCall("되풀이", {makeStringLit("가"), makeIntLit(3)})),
     });
     auto actual = evaluator_->Evaluate(program);
     auto* s = dynamic_cast<String*>(actual.get());
@@ -587,8 +586,7 @@ TEST_F(EvaluatorTest, RepeatTest) {
 
 TEST_F(EvaluatorTest, RepeatZero) {
     auto program = make_shared<Program>(vector<shared_ptr<Statement>>{
-        make_shared<ExpressionStatement>(makeBuiltinCall("반복",
-            {makeStringLit("abc"), makeIntLit(0)})),
+        make_shared<ExpressionStatement>(makeBuiltinCall("되풀이", {makeStringLit("abc"), makeIntLit(0)})),
     });
     auto actual = evaluator_->Evaluate(program);
     auto* s = dynamic_cast<String*>(actual.get());
@@ -598,8 +596,7 @@ TEST_F(EvaluatorTest, RepeatZero) {
 
 TEST_F(EvaluatorTest, RepeatNegativeThrows) {
     auto program = make_shared<Program>(vector<shared_ptr<Statement>>{
-        make_shared<ExpressionStatement>(makeBuiltinCall("반복",
-            {makeStringLit("a"), makeIntLit(-1)})),
+        make_shared<ExpressionStatement>(makeBuiltinCall("되풀이", {makeStringLit("a"), makeIntLit(-1)})),
     });
     EXPECT_THROW(evaluator_->Evaluate(program), std::exception);
 }

@@ -51,7 +51,7 @@ struct IteratorState : public Object {
 
 // 매핑·걸러내기·줄이기. 인자로 받은 함수를 VM이 다시 불러야 하므로 다른 내장 함수와 달리 VM이 직접 실행한다.
 struct HigherOrderBuiltin final : public Builtin {
-    enum class Kind { Map, Filter, Reduce };
+    enum class Kind { Map, Filter, Reduce, SortBy };
     Kind kind;
 
     explicit HigherOrderBuiltin(Kind kind) : kind(kind) {}
@@ -92,6 +92,7 @@ private:
     std::unordered_map<std::string, VMValue> globals;
     std::unordered_map<std::string, std::shared_ptr<Builtin>> builtins;
     // 빌트인 경계 최적화 (spec D2·D3)
+    std::shared_ptr<Builtin> sortBuiltin_; // 기준 함수를 받은 '정렬'은 고차 함수로 실행한다
     std::shared_ptr<Builtin> lengthBuiltin_; // '길이' fast path 식별용 (identity 비교)
     std::vector<std::shared_ptr<Object>>
         builtinArgs_; // 빌트인 인자 버퍼 재사용. VM에 다시 들어오는 고차 함수는 복사해서 쓴다

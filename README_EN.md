@@ -342,9 +342,9 @@ true || false    // true
 
 > `~` is not bitwise NOT -- it is only used for range patterns in `비교` (`경우 1~5:`). `...` is recognized by the lexer, but variadic parameters are not implemented yet.
 
-## Built-in Functions (45 + 3 higher-order)
+## Built-in Functions (49 + 3 higher-order)
 
-There are 45 regular built-ins (registered in `src/runtime/builtin_registry.cpp`) plus 3 higher-order functions (`매핑`, `걸러내기`, `줄이기`) executed directly by each backend. The registry also contains `반복` (string repeat), but it cannot be called because `반복` is the loop keyword, so it is not counted.
+There are 49 regular built-ins (registered in `src/runtime/builtin_registry.cpp`) plus 3 higher-order functions (`매핑`, `걸러내기`, `줄이기`) executed directly by each backend.
 
 ### I/O (4)
 

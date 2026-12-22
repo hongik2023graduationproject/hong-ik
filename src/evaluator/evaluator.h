@@ -145,7 +145,7 @@ private:
     // 고차 함수
     std::shared_ptr<Object> evalHigherOrderCall(
         const std::string& name, std::vector<std::shared_ptr<Object>> arguments);
-    static bool isHigherOrderName(const std::string& name);
+    static bool isHigherOrderCall(const std::string& name, size_t argumentCount);
     static void bindParent(
         Environment* environment, const std::shared_ptr<Instance>& self, const ClassDef* definingClass);
     void runConstructor(const ClassDef& classDef, const std::shared_ptr<Instance>& self,

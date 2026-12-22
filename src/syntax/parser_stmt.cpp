@@ -1,4 +1,5 @@
 #include "syntax/ast/literals.h"
+#include "syntax/keywords.h"
 #include "syntax/parse_error.h"
 #include "syntax/parser.h"
 #include <stdexcept>
@@ -7,6 +8,11 @@ using namespace std;
 
 // statement 파싱의 마지막에는 setNextToken()이 실행된다.
 shared_ptr<Statement> Parser::parseStatement() {
+    // 키워드를 이름으로 쓴 선언: 정수 계속 = 1
+    if (isTypeKeyword(current_token->type) && next_next_token != nullptr && next_next_token->type == TokenType::ASSIGN
+        && keywords().contains(next_token->text)) {
+        throw KeywordAsNameException(*next_token);
+    }
     // Optional 변수 선언: 정수? x = 없음
     if (isTypeKeyword(current_token->type) && next_token != nullptr
         && next_token->type == TokenType::QUESTION) {

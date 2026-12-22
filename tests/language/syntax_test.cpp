@@ -208,7 +208,7 @@ TEST(SyntaxTest, ForEachWalksDictionaryKeys) {
 
 TEST(SyntaxTest, LineNumbersAfterAMultiLineString) {
     expectErrorOnBoth("문자 s = \"가\n나\"\n출력(없는이름)\n",
-        "[3행] 에러: '없는이름' 존재하지 않는 식별자입니다.\n  출력(없는이름)");
+        "[3행] 에러: '없는이름'을 찾을 수 없습니다. 먼저 선언했는지, 이름이 맞는지 확인하세요.\n  출력(없는이름)");
 }
 
 TEST(SyntaxTest, DigitSeparators) {

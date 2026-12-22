@@ -1,3 +1,4 @@
+#include "common/josa.h"
 #include "common/utf8.h"
 #include "evaluator/evaluator.h"
 #include "runtime/checked_int.h"
@@ -469,11 +470,14 @@ shared_ptr<Object> Evaluator::evalClassStatement(ClassStatement* class_statement
     if (!class_statement->parentName.empty()) {
         auto parentObj = environment->Get(class_statement->parentName);
         if (!parentObj) {
-            throw RuntimeException("부모 클래스 '" + class_statement->parentName + "'을(를) 찾을 수 없습니다.", current_line);
+            throw RuntimeException(
+                "부모 클래스 " + withJosa("'" + class_statement->parentName + "'", "을", "를") + " 찾을 수 없습니다.",
+                current_line);
         }
         auto parentDef = dynamic_pointer_cast<ClassDef>(parentObj);
         if (!parentDef) {
-            throw RuntimeException("'" + class_statement->parentName + "'은(는) 클래스가 아닙니다.", current_line);
+            throw RuntimeException(
+                withJosa("'" + class_statement->parentName + "'", "은", "는") + " 클래스가 아닙니다.", current_line);
         }
         classDef->parent = parentDef;
 

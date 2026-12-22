@@ -15,10 +15,10 @@ namespace {
 TEST(ErrorMessageTest, RuntimeErrorsShowTheLineAndSource) {
     expectSameErrorOnBoth("배열 a = [1]\n\n정수 b = a[5]\n",
         "[3행] 에러: 배열의 범위 밖 인덱스입니다: 인덱스 5, 배열 크기 1\n  정수 b = a[5]\n");
+    expectSameErrorOnBoth("출력(1)\n출력(없는이름)\n",
+        "1\n[2행] 에러: '없는이름'을 찾을 수 없습니다. 먼저 선언했는지, 이름이 맞는지 확인하세요.\n  출력(없는이름)\n");
     expectSameErrorOnBoth(
-        "출력(1)\n출력(없는이름)\n", "1\n[2행] 에러: '없는이름' 존재하지 않는 식별자입니다.\n  출력(없는이름)\n");
-    expectSameErrorOnBoth("사전 s = {\"가\": 1}\n출력(s[\"나\"])\n",
-        "[2행] 에러: 사전에 키 '나'이(가) 존재하지 않습니다.\n  출력(s[\"나\"])\n");
+        "사전 s = {\"가\": 1}\n출력(s[\"나\"])\n", "[2행] 에러: 사전에 키 '나'가 없습니다.\n  출력(s[\"나\"])\n");
     expectSameErrorOnBoth("문자 s = \"가나\"\n출력(s[9])\n",
         "[2행] 에러: 문자열의 범위 밖 인덱스입니다: 인덱스 9, 문자열 길이 2\n  출력(s[9])\n");
 }
@@ -34,7 +34,7 @@ TEST(ErrorMessageTest, ErrorInsideFunctionPointsAtTheFailingStatement) {
 
 TEST(ErrorMessageTest, BuiltinErrorsShowTheLine) {
     expectSameErrorOnBoth("출력(1)\n정수 n = 정수변환(\"가\")\n",
-        "1\n[2행] 에러: 문자열 '가'을(를) 정수로 변환할 수 없습니다.\n  정수 n = 정수변환(\"가\")\n");
+        "1\n[2행] 에러: 문자열 '가'를 정수로 변환할 수 없습니다.\n  정수 n = 정수변환(\"가\")\n");
 }
 
 TEST(ErrorMessageTest, CaughtErrorTextIsTheSame) {
@@ -48,7 +48,7 @@ TEST(ErrorMessageTest, CaughtErrorTextIsTheSame) {
 실패 오류:
     출력(오류)
 )",
-        "[줄 2] 문자열 '가'을(를) 정수로 변환할 수 없습니다.\n[줄 7] 배열의 범위 밖 인덱스입니다: 인덱스 1, 배열 크기 "
+        "[줄 2] 문자열 '가'를 정수로 변환할 수 없습니다.\n[줄 7] 배열의 범위 밖 인덱스입니다: 인덱스 1, 배열 크기 "
         "0\n");
 }
 

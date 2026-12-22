@@ -68,7 +68,7 @@ namespace {
 
 shared_ptr<Expression> Parser::parseExpression(Precedence precedence) {
     if (!prefixParseFunctions.contains(current_token->type)) {
-        throw UnknownPrefixParseFunctionException(current_token->type, *current_token);
+        throw UnknownPrefixParseFunctionException(*current_token);
     }
 
     if (++expressionNesting_ > kMaxExpressionDepth) {
@@ -93,7 +93,7 @@ shared_ptr<Expression> Parser::parseExpression(Precedence precedence) {
         Precedence nextPrec = (precIt != getPrecedence.end()) ? precIt->second : Precedence::LOWEST;
         if (precedence >= nextPrec) break;
         if (!infixParseFunctions.contains(next_token->type)) {
-            throw UnknownInfixParseFunctionException(next_token->type, *next_token);
+            throw UnknownInfixParseFunctionException(*next_token);
         }
         InfixParseFunction infixParseFunction = infixParseFunctions[next_token->type];
         setNextToken();
@@ -429,7 +429,7 @@ shared_ptr<Expression> Parser::parseInterpolationExpression(
     }
     if (sub.current_token != nullptr && sub.current_token->type != TokenType::NEW_LINE
         && sub.current_token->type != TokenType::END_OF_FILE) {
-        throw fail("식 뒤에 예상하지 못한 토큰 '" + sub.current_token->text + "'이(가) 있습니다.");
+        throw fail("식 뒤에 " + withJosa(describeToken(*sub.current_token), "이", "가") + " 더 있습니다.");
     }
     innerDepth = std::max(innerDepth, sub.nestedExpressionDepth_);
     return expression;

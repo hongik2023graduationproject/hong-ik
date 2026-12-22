@@ -1,6 +1,6 @@
+#include "common/josa.h"
 #include "runtime/built_in.h"
 #include "runtime/checked_int.h"
-
 #include <stdexcept>
 #include <string>
 
@@ -50,7 +50,8 @@ std::shared_ptr<Object> ToInteger::function(const std::vector<std::shared_ptr<Ob
         try {
             return make_shared<Integer>(stoll(str->value));
         } catch (...) {
-            throw runtime_error("문자열 '" + str->value + "'을(를) 정수로 변환할 수 없습니다.");
+            throw runtime_error(
+                "문자열 " + withJosa("'" + str->value + "'", "을", "를") + " 정수로 변환할 수 없습니다.");
         }
     }
     if (auto boolean = dynamic_cast<Boolean*>(parameters[0].get())) {
@@ -75,7 +76,8 @@ std::shared_ptr<Object> ToFloat::function(const std::vector<std::shared_ptr<Obje
         try {
             return make_shared<Float>(stod(str->value));
         } catch (...) {
-            throw runtime_error("문자열 '" + str->value + "'을(를) 실수로 변환할 수 없습니다.");
+            throw runtime_error(
+                "문자열 " + withJosa("'" + str->value + "'", "을", "를") + " 실수로 변환할 수 없습니다.");
         }
     }
 

@@ -167,7 +167,7 @@ TEST(InterpolationParserTest, MalformedExpressionIsKoreanParseErrorWithLine) {
 TEST(InterpolationParserTest, TrailingTokensAreRejected) {
     auto err = firstParseError("출력(\"{a b}\")\n");
     EXPECT_NE(
-        err.find("문자열 보간 {a b} 안의 식을 해석할 수 없습니다: 식 뒤에 예상하지 못한 토큰 'b'"), std::string::npos)
+        err.find("문자열 보간 {a b} 안의 식을 해석할 수 없습니다: 식 뒤에 'b'이(가) 더 있습니다."), std::string::npos)
         << err;
 }
 
@@ -322,7 +322,8 @@ TEST(InterpolationRunTest, ConstantFoldedConcatOfBraceFragments) {
 TEST(InterpolationRunTest, UnknownIdentifierIsRuntimeErrorOnBoth) {
     for (bool vm : {true, false}) {
         auto r = runSourceFile("정수 a = 1\n출력(\"값: {없는것}\")\n", vm, TypeCheckMode::Off);
-        EXPECT_NE(r.output.find("'없는것' 존재하지 않는 식별자입니다."), std::string::npos)
+        EXPECT_NE(
+            r.output.find("'없는것'을 찾을 수 없습니다. 먼저 선언했는지, 이름이 맞는지 확인하세요."), std::string::npos)
             << (vm ? "VM: " : "트리워킹: ") << r.output;
     }
 }

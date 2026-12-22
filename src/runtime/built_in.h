@@ -199,6 +199,22 @@ class Find : public Builtin {
     std::shared_ptr<Object> function(const std::vector<std::shared_ptr<Object>>& parameters) override;
 };
 
+class Join : public Builtin {
+    std::shared_ptr<Object> function(const std::vector<std::shared_ptr<Object>>& parameters) override;
+};
+
+class Range : public Builtin {
+    std::shared_ptr<Object> function(const std::vector<std::shared_ptr<Object>>& parameters) override;
+};
+
+class Values : public Builtin {
+    std::shared_ptr<Object> function(const std::vector<std::shared_ptr<Object>>& parameters) override;
+};
+
+// 정렬(배열, 기준함수)의 뒷부분. keys[i]는 elements[i]에 기준함수를 적용한 값이고, 같은 값끼리는 순서를 지킨다.
+std::shared_ptr<Object> sortedByKeys(
+    const std::vector<std::shared_ptr<Object>>& elements, const std::vector<std::shared_ptr<Object>>& keys);
+
 class Slice : public Builtin {
     std::shared_ptr<Object> function(const std::vector<std::shared_ptr<Object>>& parameters) override;
 };

@@ -88,8 +88,7 @@ TEST(TypeTest, InstanceSubtyping) {
 }
 
 // plan Task 3 게이트: 시그니처 테이블 ↔ BuiltinRegistry 1:1 매칭.
-// `반복`은 lexer 키워드 충돌로 호출 불가능한 dead builtin — 레지스트리에는
-// 있지만 시그니처 테이블에서는 의도적으로 제외 (spec D2.1).
+// 시그니처 표와 레지스트리는 같은 이름을 담는다.
 TEST(BuiltinSignaturesTest, MatchesRegistry) {
     const auto& registryNames = BuiltinRegistry::names();
 
@@ -102,11 +101,10 @@ TEST(BuiltinSignaturesTest, MatchesRegistry) {
     }
 
     for (const auto& name : registryNames) {
-        if (name == "반복") continue;  // dead builtin (spec D2.1)
         EXPECT_TRUE(tableNames.count(name)) << "시그니처 누락: " << name;
     }
 
-    EXPECT_EQ(tableNames.size(), registryNames.size() - 1);  // 반복 1건 제외
+    EXPECT_EQ(tableNames.size(), registryNames.size());
 }
 
 // plan Task 4 게이트

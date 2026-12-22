@@ -1,8 +1,9 @@
 #ifndef PARSE_ERROR_H
 #define PARSE_ERROR_H
+#include "common/josa.h"
+#include "syntax/token.h"
 #include <exception>
 #include <string>
-#include "syntax/token.h"
 
 
 // 위치 정보를 보유한 진단용 예외 베이스 (렉서/파서 → LSP·CLI 공용).
@@ -37,31 +38,41 @@ public:
                      line, 0, 0) {}
 };
 
-// parser exception — Token 참조로 전환 (위치 전파)
+// "콜론(:)이 와야 할 자리에 '3'이(가) 있습니다." 줄이 거기서 끝났으면 끝났다고 적는다.
+inline std::string misplacedTokenMessage(const std::string& expected, const Token& got) {
+    const std::string head =
+        "[줄 " + std::to_string(got.line) + "] " + withJosa(expected, "이", "가") + " 와야 할 자리에";
+    return got.type == TokenType::NEW_LINE ? head + "서 줄이 끝났습니다."
+                                           : head + " " + withJosa(describeToken(got), "이", "가") + " 있습니다.";
+}
+
+// 식을 시작할 수 없는 토큰
 class UnknownPrefixParseFunctionException : public ParseError {
 public:
-    UnknownPrefixParseFunctionException(const TokenType type, const Token& tok)
-        : ParseError("[줄 " + std::to_string(tok.line) + "] 해당 토큰 타입 '" + TokenTypeToString(type)
-                         + "' 에 대한 prefix 파서 함수가 정의되어 있지 않습니다.",
-                     tok.line, tok.column, tok.endColumn) {}
+    explicit UnknownPrefixParseFunctionException(const Token& tok)
+        : ParseError(misplacedTokenMessage("값이나 식", tok), tok.line, tok.column, tok.endColumn) {}
 };
 
 class UnexpectedTokenException : public ParseError {
 public:
-    UnexpectedTokenException(TokenType got, TokenType expected, const Token& tok)
-        : ParseError("[줄 " + std::to_string(tok.line)
-                         + "] 예상하지 못한 토큰입니다. "
-                           "현재 토큰: '"
-                         + TokenTypeToString(got) + "', 예상 토큰: '" + TokenTypeToString(expected) + "'",
-                     tok.line, tok.column, tok.endColumn) {}
+    UnexpectedTokenException(TokenType expected, const Token& tok)
+        : ParseError(misplacedTokenMessage(describeTokenType(expected), tok), tok.line, tok.column, tok.endColumn) {}
 };
 
 class UnknownInfixParseFunctionException : public ParseError {
 public:
-    UnknownInfixParseFunctionException(const TokenType type, const Token& tok)
-        : ParseError("[줄 " + std::to_string(tok.line) + "] 해당 토큰 타입 '" + TokenTypeToString(type)
-                         + "' 에 대한 infix 파서 함수가 정의되어 있지 않습니다.",
-                     tok.line, tok.column, tok.endColumn) {}
+    explicit UnknownInfixParseFunctionException(const Token& tok)
+        : ParseError("[줄 " + std::to_string(tok.line) + "] " + withJosa(describeToken(tok), "은", "는")
+                         + " 두 값 사이에 쓸 수 없습니다.",
+              tok.line, tok.column, tok.endColumn) {}
+};
+
+class KeywordAsNameException : public ParseError {
+public:
+    explicit KeywordAsNameException(const Token& tok)
+        : ParseError("[줄 " + std::to_string(tok.line) + "] " + withJosa("'" + tok.text + "'", "은", "는")
+                         + " 문법에 쓰는 낱말이라 이름으로 쓸 수 없습니다. 다른 이름을 쓰세요.",
+              tok.line, tok.column, tok.endColumn) {}
 };
 
 class ExpressionTooDeepException : public ParseError {
@@ -75,9 +86,9 @@ public:
 class NoTokenException : public ParseError {
 public:
     NoTokenException(const Token& lastTok, TokenType expected)
-        : ParseError("[줄 " + std::to_string(lastTok.line) + "] 토큰 타입: " + TokenTypeToString(expected)
-                         + "이 예상되었으나 토큰이 존재하지 않습니다.",
-                     lastTok.line, lastTok.column, lastTok.endColumn) {}
+        : ParseError("[줄 " + std::to_string(lastTok.line) + "] " + withJosa(describeTokenType(expected), "이", "가")
+                         + " 와야 할 자리에서 코드가 끝났습니다.",
+              lastTok.line, lastTok.column, lastTok.endColumn) {}
 };
 
 #endif // PARSE_ERROR_H

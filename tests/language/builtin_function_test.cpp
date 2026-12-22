@@ -1,0 +1,50 @@
+#include "run_source_helper.h"
+
+using test_helper::expectSameOutputOnBoth;
+
+TEST(BuiltinFunctionTest, JoinIsTheInverseOfSplit) {
+    expectSameOutputOnBoth(R"(출력(합치기(["가", "나", "다"], "-"))
+출력(합치기([1, 2.5, true], ", "))
+출력(합치기([], ","))
+출력(분리("a,b", ",").합치기("+"))
+)",
+        "가-나-다\n1, 2.5, true\n\na+b\n");
+}
+
+TEST(BuiltinFunctionTest, RoundToDigits) {
+    expectSameOutputOnBoth(R"(출력(반올림(3.14159, 2))
+출력(반올림(2.675, 1))
+출력(반올림(1234.5, -2))
+출력(반올림(7, 2))
+출력(반올림(3.6))
+)",
+        "3.14\n2.7\n1200.0\n7.0\n4\n");
+}
+
+TEST(BuiltinFunctionTest, RangeAndValues) {
+    expectSameOutputOnBoth(R"(출력(범위(0, 5))
+출력(범위(5, 0, -2))
+출력(범위(1, 4).매핑(함수(정수 x) x * x))
+출력(값목록({"가": 1, "나": 2}))
+)",
+        "[0, 1, 2, 3, 4]\n[5, 3, 1]\n[1, 4, 9]\n[1, 2]\n");
+}
+
+TEST(BuiltinFunctionTest, RepeatText) {
+    expectSameOutputOnBoth("출력(되풀이(\"가나\", 3))\n출력(\"-\".되풀이(5))\n", "가나가나가나\n-----\n");
+}
+
+TEST(BuiltinFunctionTest, FindInText) {
+    expectSameOutputOnBoth("출력(찾기(\"안녕 세상\", \"세상\"))\n출력(찾기(\"안녕\", \"x\"))\n", "3\n-1\n");
+}
+
+TEST(BuiltinFunctionTest, SortMixesNumbersAndTakesAKey) {
+    expectSameOutputOnBoth(R"(출력(정렬([10, 2.5, 9]))
+출력(정렬(["다", "가", "나"]))
+배열 학생들 = [{"이름": "가", "점수": 70}, {"이름": "나", "점수": 95}, {"이름": "다", "점수": 70}]
+각각 사전 학생 정렬(학생들, 함수(사전 s) -s["점수"]) 에서:
+    출력(학생["이름"])
+출력(["ccc", "a", "bb"].정렬(길이))
+)",
+        "[2.5, 9, 10]\n[가, 나, 다]\n나\n가\n다\n[a, bb, ccc]\n");
+}

@@ -237,8 +237,26 @@ namespace {
 } // namespace
 
 std::shared_ptr<Object> Round::function(const std::vector<std::shared_ptr<Object>>& parameters) {
-    if (parameters.size() != 1) {
-        throw runtime_error("반올림 함수는 인자를 1개만 받습니다.");
+    if (parameters.size() != 1 && parameters.size() != 2) {
+        throw runtime_error("반올림 함수는 인자를 1개나 2개 받습니다 (숫자, 소수점 아래 자릿수).");
+    }
+    if (parameters.size() == 2) {
+        auto* digits = dynamic_cast<Integer*>(parameters[1].get());
+        if (!digits || digits->value < -15 || digits->value > 15) {
+            throw runtime_error("반올림 함수의 자릿수는 -15부터 15까지의 정수여야 합니다.");
+        }
+        double number = 0;
+        if (auto* integer = dynamic_cast<Integer*>(parameters[0].get())) {
+            number = static_cast<double>(integer->value);
+        } else if (auto* real = dynamic_cast<Float*>(parameters[0].get())) {
+            number = real->value;
+        } else {
+            throw runtime_error("반올림 함수는 정수 또는 실수만 지원합니다.");
+        }
+        // 음수 자릿수는 나눗셈으로 계산한다. 0.01 같은 배율을 곱하면 오차가 결과에 남는다.
+        const double scale = std::pow(10.0, static_cast<double>(std::llabs(digits->value)));
+        return make_shared<Float>(
+            digits->value >= 0 ? std::round(number * scale) / scale : std::round(number / scale) * scale);
     }
     if (auto* i = dynamic_cast<Integer*>(parameters[0].get())) {
         return parameters[0];

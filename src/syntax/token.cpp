@@ -126,3 +126,55 @@ std::string TokenTypeToString(TokenType type) {
     }
     return keywordText(type);
 }
+
+std::string describeTokenType(TokenType type) {
+    switch (type) {
+    case TokenType::NEW_LINE:
+        return "줄 끝";
+    case TokenType::START_BLOCK:
+        return "들여 쓴 블록";
+    case TokenType::END_BLOCK:
+        return "블록의 끝";
+    case TokenType::IDENTIFIER:
+        return "이름";
+    case TokenType::STRING:
+        return "문자열";
+    case TokenType::COLON:
+        return "콜론(:)";
+    case TokenType::COMMA:
+        return "쉼표(,)";
+    case TokenType::ASSIGN:
+        return "등호(=)";
+    case TokenType::LPAREN:
+        return "여는 괄호 '('";
+    case TokenType::RPAREN:
+        return "닫는 괄호 ')'";
+    case TokenType::LBRACKET:
+        return "여는 대괄호 '['";
+    case TokenType::RBRACKET:
+        return "닫는 대괄호 ']'";
+    case TokenType::LBRACE:
+        return "여는 중괄호 '{'";
+    case TokenType::RBRACE:
+        return "닫는 중괄호 '}'";
+    default:
+        return "'" + TokenTypeToString(type) + "'";
+    }
+}
+
+std::string describeToken(const Token& token) {
+    switch (token.type) {
+    case TokenType::START_BLOCK:
+        return "들여쓰기";
+    case TokenType::STRING:
+        return "문자열";
+    case TokenType::INTEGER:
+    case TokenType::FLOAT:
+    case TokenType::IDENTIFIER:
+        return "'" + token.text + "'";
+    default:
+        break;
+    }
+    const std::string name = describeTokenType(token.type);
+    return name.starts_with("'") ? "'" + token.text + "'" : name;
+}

@@ -29,6 +29,7 @@ VM::VM(IOContext* ioCtxPtr, ExecutionLimiter* limiterPtr) : ioCtx(ioCtxPtr), lim
     if (lenIt != builtins.end()) {
         lengthBuiltin_ = lenIt->second;
     }
+    sortBuiltin_         = builtins.at("정렬");
     builtins["매핑"]     = make_shared<HigherOrderBuiltin>(HigherOrderBuiltin::Kind::Map);
     builtins["걸러내기"] = make_shared<HigherOrderBuiltin>(HigherOrderBuiltin::Kind::Filter);
     builtins["줄이기"]   = make_shared<HigherOrderBuiltin>(HigherOrderBuiltin::Kind::Reduce);

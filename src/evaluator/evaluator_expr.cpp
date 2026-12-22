@@ -3,6 +3,7 @@
 #include "runtime/builtin_registry.h"
 #include "runtime/checked_int.h"
 #include "runtime/environment.h"
+#include "runtime/name_error.h"
 #include "runtime/runtime_exception.h"
 #include "runtime/slice_utils.h"
 #include "runtime/type_names.h"
@@ -148,14 +149,14 @@ shared_ptr<Object> Evaluator::evalIdentifierExpression(IdentifierExpression* ide
         return builtins[identifier_expression->name];
     }
 
-    throw RuntimeException("'" + identifier_expression->name + "' 존재하지 않는 식별자입니다.", current_line);
-
+    throw RuntimeException(unknownNameMessage(identifier_expression->name), current_line);
 }
 
 shared_ptr<Object> Evaluator::evalCallExpression(CallExpression* call_expression, Environment* environment) {
     // 고차 함수 체크 (매핑, 걸러내기, 줄이기)
     if (auto* ident = dynamic_cast<IdentifierExpression*>(call_expression->function.get())) {
-        if (isHigherOrderName(ident->name) && environment->Get(ident->name) == nullptr) {
+        if (isHigherOrderCall(ident->name, call_expression->arguments.size())
+            && environment->Get(ident->name) == nullptr) {
             vector<shared_ptr<Object>> arguments;
             for (auto& argument : call_expression->arguments) {
                 arguments.push_back(eval(argument.get(), environment));
@@ -481,7 +482,7 @@ shared_ptr<Object> Evaluator::evalHashMapIndexExpression(shared_ptr<Object> hash
     auto* k = dynamic_cast<String*>(key.get());
     auto it = m->pairs.find(k->value);
     if (it == m->pairs.end()) {
-        throw RuntimeException("사전에 키 '" + k->value + "'이(가) 존재하지 않습니다.", current_line);
+        throw RuntimeException(missingKeyMessage(k->value), current_line);
     }
     return it->second;
 }
@@ -572,7 +573,7 @@ shared_ptr<Object> Evaluator::evalMemberAccess(shared_ptr<Object> obj, const str
 shared_ptr<Object> Evaluator::evalMethodCall(shared_ptr<Object> obj, const string& method,
                                               vector<shared_ptr<Object>> arguments, Environment* environment) {
     // 내장 타입에 대한 메서드 호출 지원
-    if (dynamic_cast<Array*>(obj.get()) && isHigherOrderName(method)) {
+    if (dynamic_cast<Array*>(obj.get()) && isHigherOrderCall(method, arguments.size() + 1)) {
         arguments.insert(arguments.begin(), obj);
         return evalHigherOrderCall(method, arguments);
     }
@@ -641,8 +642,9 @@ void Evaluator::bindParent(Environment* environment, const shared_ptr<Instance>&
     environment->Set("부모", parentInstance);
 }
 
-bool Evaluator::isHigherOrderName(const string& name) {
-    return BuiltinRegistry::specialOperatorNames().contains(name);
+// 기준 함수를 받은 '정렬'도 사용자 함수를 부르므로 고차 함수로 다룬다.
+bool Evaluator::isHigherOrderCall(const string& name, size_t argumentCount) {
+    return (name == "정렬" && argumentCount == 2) || BuiltinRegistry::specialOperatorNames().contains(name);
 }
 
 // 고차 함수 구현
@@ -656,6 +658,18 @@ shared_ptr<Object> Evaluator::evalHigherOrderCall(const string& name, vector<sha
             result->elements.push_back(applyFunction(arguments[1], {elem}));
         }
         return result;
+    }
+    if (name == "정렬") {
+        auto* arr = dynamic_cast<Array*>(arguments[0].get());
+        if (!arr) {
+            throw RuntimeException("정렬 함수의 첫 번째 인자는 배열이어야 합니다.", current_line);
+        }
+        const auto elements = arr->elements;
+        vector<shared_ptr<Object>> keys;
+        for (const auto& element : elements) {
+            keys.push_back(applyFunction(arguments[1], {element}));
+        }
+        return sortedByKeys(elements, keys);
     }
     if (name == "걸러내기") {
         if (arguments.size() != 2) throw RuntimeException("걸러내기 함수는 인자를 2개 받습니다 (배열, 함수).", current_line);
