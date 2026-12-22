@@ -29,6 +29,9 @@ VM::VM(IOContext* ioCtxPtr, ExecutionLimiter* limiterPtr) : ioCtx(ioCtxPtr), lim
     if (lenIt != builtins.end()) {
         lengthBuiltin_ = lenIt->second;
     }
+    builtins["매핑"]     = make_shared<HigherOrderBuiltin>(HigherOrderBuiltin::Kind::Map);
+    builtins["걸러내기"] = make_shared<HigherOrderBuiltin>(HigherOrderBuiltin::Kind::Filter);
+    builtins["줄이기"]   = make_shared<HigherOrderBuiltin>(HigherOrderBuiltin::Kind::Reduce);
 }
 
 // '길이' fast path (spec D3). 지원 타입이 아니면 false — 호출측이 제네릭 경로로 폴스루해
@@ -315,7 +318,7 @@ VMValue VM::binaryOp(OpCode op, const VMValue& left, const VMValue& right, long 
         line);
 }
 
-shared_ptr<Object> VM::run() {
+shared_ptr<Object> VM::run(size_t stopDepth) {
     while (true) {
         auto& frame = currentFrame();
         if (frame.ip >= frame.function->code.size()) {
@@ -420,6 +423,9 @@ shared_ptr<Object> VM::run() {
                     if (auto result = opReturn()) {
                         return *result;
                     }
+                    if (stopDepth > 0 && frames.size() == stopDepth) {
+                        return nullptr;
+                    }
                     break;
                 }
 
@@ -451,6 +457,9 @@ shared_ptr<Object> VM::run() {
                 break;
             case OpCode::OP_INVOKE:
                 opInvoke();
+                break;
+            case OpCode::OP_INVOKE_PARENT:
+                opInvokeParent();
                 break;
 
             case OpCode::OP_TRY_BEGIN:
@@ -539,7 +548,8 @@ shared_ptr<Object> VM::run() {
                     "알 수 없는 바이트코드 명령입니다: " + to_string(static_cast<int>(instruction)), currentLine());
             }
         } catch (const RuntimeException& e) {
-            if (!exceptionHandlers.empty()) {
+            // 이 run()이 시작되기 전에 열린 시도 블록은 바깥 run()이 처리한다.
+            if (!exceptionHandlers.empty() && exceptionHandlers.back().frameDepth > static_cast<int>(stopDepth)) {
                 auto handler = exceptionHandlers.back();
                 exceptionHandlers.pop_back();
                 while (stack.size() > handler.stackDepth) {
@@ -554,7 +564,8 @@ shared_ptr<Object> VM::run() {
             }
             throw;
         } catch (const std::exception& e) {
-            if (!exceptionHandlers.empty()) {
+            // 이 run()이 시작되기 전에 열린 시도 블록은 바깥 run()이 처리한다.
+            if (!exceptionHandlers.empty() && exceptionHandlers.back().frameDepth > static_cast<int>(stopDepth)) {
                 auto handler = exceptionHandlers.back();
                 exceptionHandlers.pop_back();
                 while (stack.size() > handler.stackDepth) {
@@ -584,7 +595,8 @@ void VM::fillDefaults(CompiledFunction* fn, int argCount) {
     }
     for (int i = argCount; i < fn->arity; i++) {
         if (i < static_cast<int>(fn->defaultValues.size()) && fn->defaultValues[i]) {
-            push(VMValue::fromObject(fn->defaultValues[i]));
+            const auto& value = fn->defaultValues[i];
+            push(value->type == ObjectType::FUNCTION ? callValue(value, {}) : VMValue::fromObject(value));
         } else {
             push(VMValue::Null());
         }

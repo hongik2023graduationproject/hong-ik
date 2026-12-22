@@ -39,6 +39,7 @@ namespace {
         case OpCode::OP_SLICE:
             return 1;
         case OpCode::OP_INVOKE:
+        case OpCode::OP_INVOKE_PARENT:
             return 3; // uint16 nameIdx + uint8 argCount
         case OpCode::OP_CLOSURE:
             return -1; // uint16 constIdx + uint8 count + count * (uint8 + uint16)

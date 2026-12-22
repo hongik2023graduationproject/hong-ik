@@ -150,8 +150,12 @@ void VM::opLoop() {
 
 void VM::opCall() {
     checkLimits();
-    uint8_t argCount = readByte();
-    auto& callee     = peek(argCount);
+    call(readByte());
+}
+
+// 스택의 [부를 값, 인자…]로 호출을 시작한다.
+void VM::call(uint8_t argCount) {
+    auto& callee = peek(argCount);
     if (callee.isObject()) {
         auto calleeObject = callee.asObject();
         if (auto* builtin = dynamic_cast<Builtin*>(calleeObject.get())) {
@@ -191,49 +195,144 @@ void VM::callBuiltin(Builtin* builtin, uint8_t argCount) {
         builtinArgs_.push_back(peek(argCount - 1 - i).toObject());
     }
     stack.resize(stack.size() - argCount - 1); // 인자들 + callee 제거
-    auto result = builtin->function(builtinArgs_);
+    auto result = runBuiltin(builtin);
     // builtin은 void 의미를 Null 객체로 반환한다 (nullptr 반환 안 함). fromObject가 NULL_OBJ를
     // VMValue::Null()로 정규화.
     push(VMValue::fromObject(result));
 }
 
-void VM::callFunction(CompiledFunction* fn, uint8_t argCount, Closure* closure) {
-    fillDefaults(fn, argCount);
-    checkArgumentTypes(fn);
+shared_ptr<Object> VM::runBuiltin(Builtin* builtin) {
+    if (auto* higherOrder = dynamic_cast<HigherOrderBuiltin*>(builtin)) {
+        return runHigherOrder(higherOrder->kind, builtinArgs_);
+    }
+    return builtin->function(builtinArgs_);
+}
+
+shared_ptr<Object> HigherOrderBuiltin::function(const vector<shared_ptr<Object>>&) {
+    throw RuntimeException("고차 함수는 VM이 직접 실행합니다.", 0);
+}
+
+shared_ptr<Object> VM::runHigherOrder(HigherOrderBuiltin::Kind kind, vector<shared_ptr<Object>> args) {
+    using Kind         = HigherOrderBuiltin::Kind;
+    const string name  = kind == Kind::Map ? "매핑" : kind == Kind::Filter ? "걸러내기" : "줄이기";
+    const size_t arity = kind == Kind::Reduce ? 3 : 2;
+    if (args.size() != arity) {
+        throw RuntimeException(name + " 함수는 인자를 " + to_string(arity) + "개 받습니다 (배열, 함수"
+                                   + (kind == Kind::Reduce ? ", 초기값)." : ")."),
+            currentLine());
+    }
+    auto* array = dynamic_cast<Array*>(args[0].get());
+    if (!array) {
+        throw RuntimeException(name + " 함수의 첫 번째 인자는 배열이어야 합니다.", currentLine());
+    }
+
+    // 콜백이 원본 배열을 바꿔도 안전하도록 원소를 복사해 돈다.
+    const auto elements = array->elements;
+    if (kind == Kind::Reduce) {
+        auto accumulator = args[2];
+        for (const auto& element : elements) {
+            accumulator = callValue(args[1], {accumulator, element}).toObject();
+        }
+        return accumulator;
+    }
+
+    auto result = make_shared<Array>();
+    for (const auto& element : elements) {
+        VMValue value = callValue(args[1], {element});
+        if (kind == Kind::Map) {
+            result->elements.push_back(value.toObject());
+            continue;
+        }
+        if (!value.isBool()) {
+            throw RuntimeException("걸러내기 함수의 조건은 논리 값을 돌려줘야 합니다.", currentLine());
+        }
+        if (value.asBool()) {
+            result->elements.push_back(element);
+        }
+    }
+    return result;
+}
+
+VMValue VM::callValue(const shared_ptr<Object>& callee, const vector<shared_ptr<Object>>& args) {
+    checkLimits();
+    if (nestedRuns_ >= NESTED_RUNS_MAX) {
+        throw RuntimeException("함수를 넘겨받는 호출이 너무 깊게 중첩되었습니다.", currentLine());
+    }
+    struct NestedRunGuard {
+        int& count;
+        explicit NestedRunGuard(int& count) : count(++count) {}
+        ~NestedRunGuard() {
+            count--;
+        }
+    } guard(nestedRuns_);
+
+    const size_t depth = frames.size();
+    push(VMValue::fromObject(callee));
+    for (const auto& arg : args) {
+        push(VMValue::fromObject(arg));
+    }
+    call(static_cast<uint8_t>(args.size()));
+    if (frames.size() > depth) {
+        run(depth);
+    }
+    return pop();
+}
+
+void VM::pushFrame(CallFrame frame) {
     if (frames.size() >= FRAMES_MAX) {
         throw RuntimeException("최대 호출 프레임 수(" + to_string(FRAMES_MAX) + ")를 초과했습니다.", currentLine());
     }
+    frames.push_back(std::move(frame));
+}
+
+void VM::callFunction(CompiledFunction* fn, uint8_t argCount, Closure* closure) {
+    fillDefaults(fn, argCount);
+    checkArgumentTypes(fn);
     CallFrame newFrame;
     newFrame.function    = fn;
     newFrame.ip          = 0;
     newFrame.slotOffset  = stack.size() - fn->arity;
     newFrame.closure     = closure;
     newFrame.isGenerator = fn->hasYield;
-    frames.push_back(newFrame);
+    pushFrame(std::move(newFrame));
+}
+
+// 값이 선언된 타입 이름에 맞는지. 클래스는 자손 인스턴스도 받는다.
+static bool valueMatchesTypeName(const VMValue& value, const string& typeName) {
+    if (value.isObject()) {
+        if (auto* instance = dynamic_cast<Instance*>(value.asObject().get())) {
+            return instance->isA(typeName);
+        }
+    }
+    return declTypeMatches(typeName, vmValueToObjectType(value));
 }
 
 void VM::checkArgumentTypes(CompiledFunction* fn) {
-    if (!fn->paramTypeChecks.empty()) {
-        for (size_t i = 0; i < fn->paramTypeChecks.size() && i < static_cast<size_t>(fn->arity); i++) {
-            if (fn->paramTypeChecks[i] == ObjectType::NULL_OBJ) {
+    for (size_t i = 0; i < fn->paramTypeChecks.size(); i++) {
+        const ObjectType expected = fn->paramTypeChecks[i];
+        const string& typeName    = fn->paramTypeNames[i];
+        if (expected == ObjectType::NULL_OBJ && typeName.empty()) {
+            continue;
+        }
+        const auto& arg          = stack[stack.size() - fn->arity + i];
+        const ObjectType argType = vmValueToObjectType(arg);
+        if (argType == ObjectType::NULL_OBJ) {
+            if (fn->paramOptionals[i]) {
                 continue;
             }
-            auto& arg          = stack[stack.size() - fn->arity + i];
-            ObjectType argType = vmValueToObjectType(arg);
-            if (argType == ObjectType::NULL_OBJ) {
-                if (i < fn->paramOptionals.size() && fn->paramOptionals[i]) {
-                    continue;
-                }
-                throw RuntimeException("함수 인자 타입 오류: " + to_string(i + 1)
-                                           + "번째 인자 (선택적 타입이 아닌 매개변수에 '없음' 전달)",
-                    currentLine());
-            }
-            if (argType != fn->paramTypeChecks[i]) {
-                throw RuntimeException("함수 인자 타입 오류: " + to_string(i + 1) + "번째 인자 ("
-                                           + typeToKorean(fn->paramTypeChecks[i]) + " 필요, "
-                                           + typeToKorean(argType) + " 전달)",
-                    currentLine());
-            }
+            throw RuntimeException(
+                "함수 인자 타입 오류: " + to_string(i + 1) + "번째 인자 (선택적 타입이 아닌 매개변수에 '없음' 전달)",
+                currentLine());
+        }
+        const bool matches =
+            typeName.empty()
+                ? argType == expected || (expected == ObjectType::FUNCTION && argType == ObjectType::BUILTIN_FUNCTION)
+                : valueMatchesTypeName(arg, typeName);
+        if (!matches) {
+            throw RuntimeException("함수 인자 타입 오류: " + to_string(i + 1) + "번째 인자 ("
+                                       + (typeName.empty() ? typeToKorean(expected) : typeName) + " 필요, "
+                                       + typeToKorean(argType) + " 전달)",
+                currentLine());
         }
     }
 }
@@ -249,6 +348,7 @@ void VM::instantiateClass(CompiledClassDef* classDef, const std::shared_ptr<Obje
     if (classDef->compiledConstructor) {
         auto* ctorFn = classDef->compiledConstructor.get();
         fillDefaults(ctorFn, argCount);
+        checkArgumentTypes(ctorFn);
         // 스택: [classDef, arg1, arg2, ..., defaults...]
         // 생성자 로컬: [자기(slot0), param1, param2, ...]
         stack[stack.size() - ctorFn->arity - 1] = VMValue::Obj(instance);
@@ -257,7 +357,8 @@ void VM::instantiateClass(CompiledClassDef* classDef, const std::shared_ptr<Obje
         ctorFrame.function   = ctorFn;
         ctorFrame.ip         = 0;
         ctorFrame.slotOffset = stack.size() - ctorFn->arity - 1;
-        frames.push_back(ctorFrame);
+        ctorFrame.hasCallee  = false; // 클래스가 있던 자리를 인스턴스가 차지해 slot 0이 되었다
+        pushFrame(std::move(ctorFrame));
     } else {
         for (int i = 0; i < argCount; i++) {
             pop();
@@ -568,7 +669,7 @@ void VM::opInvoke() {
                 builtinArgs_.push_back(peek(argCount - 1 - i).toObject());
             }
             stack.resize(stack.size() - argCount - 1); // 인자들 + target 제거
-            auto result = bit->second->function(builtinArgs_);
+            auto result = runBuiltin(bit->second.get());
             push(VMValue::fromObject(result));
             return;
         }
@@ -578,25 +679,45 @@ void VM::opInvoke() {
         if (auto* inst = dynamic_cast<Instance*>(obj.asObject().get())) {
             auto* ccd = dynamic_cast<CompiledClassDef*>(inst->classDef.get());
             if (ccd) {
-                auto it = ccd->compiledMethods.find(methodName->value);
-                if (it != ccd->compiledMethods.end()) {
-                    auto* methodFn = it->second.get();
-                    fillDefaults(methodFn, static_cast<int>(argCount));
-                    CallFrame methodFrame;
-                    methodFrame.function   = methodFn;
-                    methodFrame.ip         = 0;
-                    methodFrame.slotOffset = stack.size() - methodFn->arity - 1;
-                    methodFrame.hasCallee  = false;
-                    frames.push_back(methodFrame);
-                    return;
-                }
-                throw RuntimeException(
-                    "인스턴스에 '" + methodName->value + "' 메서드가 존재하지 않습니다.", currentLine());
+                callMethod(ccd, methodName->value, argCount);
+                return;
             }
             throw RuntimeException("VM에서 지원하지 않는 클래스 형식입니다.", currentLine());
         }
     }
     throw RuntimeException("메서드 호출은 인스턴스에서만 사용할 수 있습니다.", currentLine());
+}
+
+void VM::callMethod(const CompiledClassDef* classDef, const string& name, uint8_t argCount) {
+    auto it = classDef->compiledMethods.find(name);
+    if (it == classDef->compiledMethods.end()) {
+        throw RuntimeException("인스턴스에 '" + name + "' 메서드가 존재하지 않습니다.", currentLine());
+    }
+    checkLimits();
+    auto* method = it->second.get();
+    fillDefaults(method, static_cast<int>(argCount));
+    checkArgumentTypes(method);
+
+    CallFrame frame;
+    frame.function    = method;
+    frame.ip          = 0;
+    frame.slotOffset  = stack.size() - method->arity - 1;
+    frame.hasCallee   = false;
+    frame.isGenerator = method->hasYield;
+    pushFrame(std::move(frame));
+}
+
+void VM::opInvokeParent() {
+    auto& frame      = currentFrame();
+    uint16_t nameIdx = readUint16();
+    uint8_t argCount = readByte();
+    auto* methodName = static_cast<String*>(checkedConstant(frame.function->constants, nameIdx, currentLine()).get());
+    auto owner       = frame.function->ownerClass.lock();
+    auto* parent     = owner ? dynamic_cast<CompiledClassDef*>(owner->parent.get()) : nullptr;
+    if (!parent) {
+        throw RuntimeException("부모 클래스가 없는 클래스에서는 '부모'를 쓸 수 없습니다.", currentLine());
+    }
+    callMethod(parent, methodName->value, argCount);
 }
 
 void VM::opTryBegin() {
@@ -833,42 +954,7 @@ void VM::opDeclCheck() {
         throw RuntimeException("선언에서 자료형과 값의 타입이 일치하지 않습니다.", currentLine());
     }
 
-    ObjectType valueType;
-    switch (value.kind()) {
-    case ValueTag::INT:
-        valueType = ObjectType::INTEGER;
-        break;
-    case ValueTag::FLOAT:
-        valueType = ObjectType::FLOAT;
-        break;
-    case ValueTag::BOOL:
-        valueType = ObjectType::BOOLEAN;
-        break;
-    case ValueTag::NULL_V:
-        valueType = ObjectType::NULL_OBJ;
-        break;
-    case ValueTag::OBJECT:
-        valueType = value.asObject()->type;
-        break;
-    }
-
-    // 클래스 타입 표기: 인스턴스 + 부모 체인 (서브타입 허용 — spec D1/#6)
-    if (valueType == ObjectType::INSTANCE) {
-        auto* inst = static_cast<Instance*>(value.asObject().get());
-        for (auto def = inst->classDef; def; def = def->parent) {
-            if (def->name == typeName) {
-                return;
-            }
-        }
-        throw RuntimeException("선언에서 자료형과 값의 타입이 일치하지 않습니다.", currentLine());
-    }
-    // 함수/클래스/튜플 등 비기본형 값은 기존 관대 동작 유지 (실측 범위 밖 — 거짓 거부 방지)
-    if (valueType == ObjectType::FUNCTION || valueType == ObjectType::CLASS_DEF
-        || valueType == ObjectType::BUILTIN_FUNCTION || valueType == ObjectType::TUPLE
-        || valueType == ObjectType::GENERATOR || valueType == ObjectType::ITERATOR) {
-        return;
-    }
-    if (!declTypeMatches(typeName, valueType)) {
+    if (!valueMatchesTypeName(value, typeName)) {
         throw RuntimeException("선언에서 자료형과 값의 타입이 일치하지 않습니다.", currentLine());
     }
 }

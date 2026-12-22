@@ -53,6 +53,11 @@ inline bool declTypeMatches(const std::string& typeName, ObjectType valueType) {
     case ObjectType::BOOLEAN: return typeName == "논리";
     case ObjectType::ARRAY: return typeName == "배열";
     case ObjectType::HASH_MAP: return typeName == "사전";
+    case ObjectType::TUPLE:
+        return typeName == "튜플";
+    case ObjectType::FUNCTION:
+    case ObjectType::BUILTIN_FUNCTION:
+        return typeName == "함수";
     default: return false;
     }
 }

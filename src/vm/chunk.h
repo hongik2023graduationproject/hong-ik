@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+struct CompiledClassDef;
+
 struct CompiledFunction : public Object {
     std::vector<uint8_t> code;
     std::vector<std::shared_ptr<Object>> constants;
@@ -18,14 +20,17 @@ struct CompiledFunction : public Object {
     int arity = 0;
     int localCount = 0;
     int defaultCount = 0;
-    std::vector<std::shared_ptr<Object>> defaultValues; // pre-evaluated constant defaults, nullptr for required params
+    std::vector<std::shared_ptr<Object>>
+        defaultValues; // 리터럴 값이거나 호출 때 실행할 인자 없는 CompiledFunction. 필수 매개변수는 nullptr
     bool hasYield = false;
 
     // 런타임 타입 체크용
     std::vector<ObjectType> paramTypeChecks;    // 매개변수 타입 (NULL_OBJ = 체크 안 함)
+    std::vector<std::string> paramTypeNames; // 키워드가 아닌 타입 이름(클래스·튜플). 나머지는 빈 문자열
     std::vector<bool> paramOptionals;           // 매개변수 옵션 여부
     ObjectType returnTypeCheck = ObjectType::NULL_OBJ;  // 반환 타입 (NULL_OBJ = 체크 안 함)
     bool returnTypeOptional = false;
+    std::weak_ptr<CompiledClassDef> ownerClass; // 이 코드가 적힌 클래스 (부모.메서드() 탐색용)
 
     CompiledFunction() { type = ObjectType::FUNCTION; }
 

@@ -95,6 +95,7 @@ private:
 
     std::shared_ptr<Object> evalSliceExpression(std::shared_ptr<Object> object, std::shared_ptr<Object> start, std::shared_ptr<Object> end);
 
+    std::shared_ptr<Object> runFunctionBody(Function* fn, Environment* environment);
     std::shared_ptr<Object> applyFunction(std::shared_ptr<Object> function, std::vector<std::shared_ptr<Object>> arguments);
 
     std::shared_ptr<Environment> extendFunctionEnvironment(Function* function, std::vector<std::shared_ptr<Object>> arguments);
@@ -133,8 +134,10 @@ private:
                                             std::vector<std::shared_ptr<Object>> arguments, Environment* environment);
 
     // 고차 함수
-    std::shared_ptr<Object> evalHigherOrderCall(const std::string& name,
-                                                 std::vector<std::shared_ptr<Object>> arguments, Environment* environment);
+    std::shared_ptr<Object> evalHigherOrderCall(
+        const std::string& name, std::vector<std::shared_ptr<Object>> arguments);
+    static bool isHigherOrderName(const std::string& name);
+    static void bindParent(Environment* environment, const Instance& instance, const ClassDef* definingClass);
 
     // 제너레이터 관련
     bool containsYield(BlockStatement* block);

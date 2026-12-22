@@ -113,6 +113,8 @@ if(EMSCRIPTEN)
         "--bind"
         "-sWASM=1"
         "-sALLOW_MEMORY_GROWTH=1"
+        # 기본 64KB로는 고차 함수 콜백과 깊은 식이 자체 한도에 닿기 전에 스택이 넘친다.
+        "-sSTACK_SIZE=4MB"
         "-sMODULARIZE=1"
         "-sEXPORT_NAME=HongIkModule"
         "-sENVIRONMENT=web,worker"
@@ -235,6 +237,9 @@ else()
             tests/language/boundary_test.cpp
             tests/language/expression_depth_test.cpp
             tests/language/else_if_test.cpp
+            tests/language/control_flow_test.cpp
+            tests/language/class_test.cpp
+            tests/language/function_test.cpp
             tests/language/string_interpolation_test.cpp
             tests/cli/repl_test.cpp
             tests/lsp/position_test.cpp

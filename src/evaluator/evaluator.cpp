@@ -1,11 +1,12 @@
 #include "evaluator/evaluator.h"
 
+#include "runtime/builtin_registry.h"
+#include "runtime/environment.h"
+#include "runtime/path_utils.h"
+#include "runtime/runtime_exception.h"
+#include "runtime/type_names.h"
 #include "syntax/ast/expressions.h"
 #include "syntax/ast/literals.h"
-#include "runtime/environment.h"
-#include "runtime/runtime_exception.h"
-#include "runtime/builtin_registry.h"
-#include "runtime/path_utils.h"
 #include "syntax/source.h"
 #include <filesystem>
 #include <fstream>
@@ -158,25 +159,7 @@ shared_ptr<Object> Evaluator::applyFunction(shared_ptr<Object> function, std::ve
 
         auto extended_env = extendFunctionEnvironment(fn, arguments);
 
-        // 제너레이터 함수 감지: body에 생산(yield) 문이 있으면 GeneratorObject 반환
-        if (containsYield(fn->body.get())) {
-            auto generator = make_shared<GeneratorObject>();
-            evalGeneratorBody(fn->body.get(), extended_env.get(), generator->values);
-            return generator;
-        }
-
-        auto evaluated = eval(fn->body.get(), extended_env.get());
-
-        if (fn->returnType == nullptr && evaluated == nullptr) {
-            return unwrapReturnValue(evaluated);
-        }
-        if (fn->returnTypeOptional && evaluated != nullptr && dynamic_cast<Null*>(unwrapReturnValue(evaluated).get())) {
-            return unwrapReturnValue(evaluated);
-        }
-        if (typeCheck(fn->returnType.get(), evaluated)) {
-            return unwrapReturnValue(evaluated);
-        }
-        throw RuntimeException("함수 반환 타입과 실제 반환의 타입이 일치하지 않습니다.", current_line);
+        return runFunctionBody(fn, extended_env.get());
     }
 
     if (auto* builtin_object = dynamic_cast<Builtin*>(function.get())) {
@@ -190,6 +173,28 @@ shared_ptr<Object> Evaluator::applyFunction(shared_ptr<Object> function, std::ve
     }
 
     throw RuntimeException("함수가 존재하지 않습니다.", current_line);
+}
+
+// 함수와 메서드의 본문을 실행하고 반환 타입을 확인한다.
+shared_ptr<Object> Evaluator::runFunctionBody(Function* fn, Environment* environment) {
+    if (containsYield(fn->body.get())) {
+        auto generator = make_shared<GeneratorObject>();
+        evalGeneratorBody(fn->body.get(), environment, generator->values);
+        return generator;
+    }
+
+    auto evaluated = eval(fn->body.get(), environment);
+    if (fn->returnType == nullptr) {
+        // 반환 타입을 쓰지 않은 함수는 '리턴'한 값만 돌려준다. 마지막 문장의 값은 반환값이 아니다.
+        return dynamic_cast<ReturnValue*>(evaluated.get()) ? unwrapReturnValue(evaluated) : make_shared<Null>();
+    }
+    if (fn->returnTypeOptional && evaluated != nullptr && dynamic_cast<Null*>(unwrapReturnValue(evaluated).get())) {
+        return unwrapReturnValue(evaluated);
+    }
+    if (typeCheck(fn->returnType.get(), evaluated)) {
+        return unwrapReturnValue(evaluated);
+    }
+    throw RuntimeException("함수 반환 타입과 실제 반환의 타입이 일치하지 않습니다.", current_line);
 }
 
 shared_ptr<Environment> Evaluator::extendFunctionEnvironment(Function* function, std::vector<shared_ptr<Object>> arguments) {
@@ -226,13 +231,12 @@ bool Evaluator::typeCheck(Token* type, const shared_ptr<Object>& value) {
     if (type->type == TokenType::사전) return dynamic_cast<HashMap*>(target) != nullptr;
     if (type->type == TokenType::함수) return dynamic_cast<Function*>(target) != nullptr || dynamic_cast<Builtin*>(target) != nullptr;
 
-    // 클래스 타입 확인: IDENTIFIER인 경우 인스턴스의 클래스 이름과 비교
+    // 키워드가 아닌 타입 이름: 클래스(자손 인스턴스 포함)나 튜플
     if (type->type == TokenType::IDENTIFIER) {
-        auto* inst = dynamic_cast<Instance*>(target);
-        if (inst && inst->classDef) {
-            return inst->classDef->name == type->text;
+        if (auto* inst = dynamic_cast<Instance*>(target)) {
+            return inst->isA(type->text);
         }
-        return false;
+        return declTypeMatches(type->text, target->type);
     }
 
     return true;
@@ -463,6 +467,11 @@ shared_ptr<Object> Evaluator::instantiateClass(shared_ptr<Object> classDefObj, v
 
         auto constructorEnv = make_shared<Environment>(environment->shared_from_this());
         constructorEnv->Set("자기", instance);
+        const ClassDef* definingClass = classDef;
+        while (definingClass->parent && definingClass->parent->constructorBody == classDef->constructorBody) {
+            definingClass = definingClass->parent.get();
+        }
+        bindParent(constructorEnv.get(), *instance, definingClass);
         size_t paramCount = min(classDef->constructorParams.size(), arguments.size());
         for (size_t i = 0; i < paramCount; i++) {
             constructorEnv->Set(classDef->constructorParams[i]->name, arguments[i]);

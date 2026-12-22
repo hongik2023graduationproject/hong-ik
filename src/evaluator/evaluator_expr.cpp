@@ -1,12 +1,13 @@
+#include "common/utf8.h"
 #include "evaluator/evaluator.h"
-
-#include "syntax/ast/expressions.h"
-#include "syntax/ast/literals.h"
+#include "runtime/builtin_registry.h"
+#include "runtime/checked_int.h"
 #include "runtime/environment.h"
 #include "runtime/runtime_exception.h"
-#include "runtime/checked_int.h"
 #include "runtime/slice_utils.h"
-#include "common/utf8.h"
+#include "syntax/ast/expressions.h"
+#include "syntax/ast/literals.h"
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <memory>
@@ -153,12 +154,12 @@ shared_ptr<Object> Evaluator::evalIdentifierExpression(IdentifierExpression* ide
 shared_ptr<Object> Evaluator::evalCallExpression(CallExpression* call_expression, Environment* environment) {
     // 고차 함수 체크 (매핑, 걸러내기, 줄이기)
     if (auto* ident = dynamic_cast<IdentifierExpression*>(call_expression->function.get())) {
-        if (ident->name == "매핑" || ident->name == "걸러내기" || ident->name == "줄이기") {
+        if (isHigherOrderName(ident->name) && environment->Get(ident->name) == nullptr) {
             vector<shared_ptr<Object>> arguments;
             for (auto& argument : call_expression->arguments) {
                 arguments.push_back(eval(argument.get(), environment));
             }
-            return evalHigherOrderCall(ident->name, arguments, environment);
+            return evalHigherOrderCall(ident->name, arguments);
         }
     }
 
@@ -561,6 +562,10 @@ shared_ptr<Object> Evaluator::evalMemberAccess(shared_ptr<Object> obj, const str
 shared_ptr<Object> Evaluator::evalMethodCall(shared_ptr<Object> obj, const string& method,
                                               vector<shared_ptr<Object>> arguments, Environment* environment) {
     // 내장 타입에 대한 메서드 호출 지원
+    if (dynamic_cast<Array*>(obj.get()) && isHigherOrderName(method)) {
+        arguments.insert(arguments.begin(), obj);
+        return evalHigherOrderCall(method, arguments);
+    }
     // String 메서드
     if (dynamic_cast<String*>(obj.get()) || dynamic_cast<Array*>(obj.get()) || dynamic_cast<HashMap*>(obj.get())) {
         // 매핑 테이블: 메서드명 -> 내장함수명
@@ -623,23 +628,19 @@ shared_ptr<Object> Evaluator::evalMethodCall(shared_ptr<Object> obj, const strin
                 auto methodEnv = make_shared<Environment>(fn->env);
                 methodEnv->Set("자기", obj);
 
-                // 부모 참조 설정 (상속 시)
-                if (instance->classDef->parent) {
-                    // 부모 인스턴스 역할: 같은 인스턴스지만 부모 클래스 정의를 사용
-                    auto parentInstance = make_shared<Instance>();
-                    parentInstance->classDef = instance->classDef->parent;
-                    parentInstance->fields = instance->fields;
-                    methodEnv->Set("부모", parentInstance);
+                const ClassDef* definingClass = instance->classDef.get();
+                while (definingClass->parent
+                       && ranges::find(definingClass->parent->methods, instance->classDef->methods[i])
+                              != definingClass->parent->methods.end()) {
+                    definingClass = definingClass->parent.get();
                 }
+                bindParent(methodEnv.get(), *instance, definingClass);
 
                 for (size_t j = 0; j < fn->parameters.size(); j++) {
                     methodEnv->Set(fn->parameters[j]->name, arguments[j]);
                 }
 
-                auto result = eval(fn->body.get(), methodEnv.get());
-                if (fn->returnType == nullptr && result == nullptr) return nullptr;
-                if (typeCheck(fn->returnType.get(), result)) return unwrapReturnValue(result);
-                throw RuntimeException("메서드 반환 타입과 실제 반환의 타입이 일치하지 않습니다.", current_line);
+                return runFunctionBody(fn, methodEnv.get());
             }
         }
         throw RuntimeException("인스턴스에 '" + method + "' 메서드가 존재하지 않습니다.", current_line);
@@ -647,9 +648,24 @@ shared_ptr<Object> Evaluator::evalMethodCall(shared_ptr<Object> obj, const strin
     throw RuntimeException("메서드 호출은 인스턴스에서만 사용할 수 있습니다.", current_line);
 }
 
+// '부모'는 같은 필드를 나눠 쓰면서 클래스만 한 단계 위인 인스턴스다. 물려받은 코드가 다시 자기 자신을 부르지
+// 않도록, 객체의 클래스가 아니라 코드를 정의한 클래스의 부모를 묶는다.
+void Evaluator::bindParent(Environment* environment, const Instance& instance, const ClassDef* definingClass) {
+    if (!definingClass->parent) {
+        return;
+    }
+    auto parentInstance      = make_shared<Instance>();
+    parentInstance->classDef = definingClass->parent;
+    parentInstance->fields   = instance.fields;
+    environment->Set("부모", parentInstance);
+}
+
+bool Evaluator::isHigherOrderName(const string& name) {
+    return BuiltinRegistry::specialOperatorNames().contains(name);
+}
+
 // 고차 함수 구현
-shared_ptr<Object> Evaluator::evalHigherOrderCall(const string& name,
-                                                   vector<shared_ptr<Object>> arguments, Environment* environment) {
+shared_ptr<Object> Evaluator::evalHigherOrderCall(const string& name, vector<shared_ptr<Object>> arguments) {
     if (name == "매핑") {
         if (arguments.size() != 2) throw RuntimeException("매핑 함수는 인자를 2개 받습니다 (배열, 함수).", current_line);
         auto* arr = dynamic_cast<Array*>(arguments[0].get());
@@ -668,7 +684,10 @@ shared_ptr<Object> Evaluator::evalHigherOrderCall(const string& name,
         for (auto& elem : arr->elements) {
             auto cond = applyFunction(arguments[1], {elem});
             auto* boolVal = dynamic_cast<Boolean*>(cond.get());
-            if (boolVal && boolVal->value) {
+            if (!boolVal) {
+                throw RuntimeException("걸러내기 함수의 조건은 논리 값을 돌려줘야 합니다.", current_line);
+            }
+            if (boolVal->value) {
                 result->elements.push_back(elem);
             }
         }

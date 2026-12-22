@@ -27,7 +27,7 @@ struct LoopContext {
     size_t continueTarget; // for continue: where to jump (may differ from loopStart for for-range)
     std::vector<size_t> breakJumps;
     std::vector<size_t> continueJumps;
-    int scopeDepth;
+    size_t localCount; // 루프를 돌 때 스택에 남아 있어야 하는 지역 변수 수
     int tryDepth; // 루프 진입 시점의 열린 시도 블록 수 — 중단/계속이 그 사이 핸들러를 정리하는 기준
 };
 
@@ -48,6 +48,7 @@ public:
 
 private:
     CompilerState* current = nullptr;
+    std::shared_ptr<CompiledClassDef> currentClass;
 
     void compileStatement(Statement* stmt);
     void compileExpression(Expression* expr);
@@ -66,11 +67,23 @@ private:
     void compileClass(ClassStatement* stmt);
     void compileMatch(MatchStatement* stmt);
     void compileTryCatch(TryCatchStatement* stmt);
-    void emitTryEndsToLoop(const LoopContext& loop);
+    void emitLeaveToLoop(const LoopContext& loop);
     void compileImport(ImportStatement* stmt);
     void compileIndexAssignment(IndexAssignmentStatement* stmt);
     void compileYield(YieldStatement* stmt);
     bool containsYield(BlockStatement* block);
+
+    // 함수·메서드·람다가 함께 쓰는 단계
+    CompilerState beginFunction(const std::string& name, CompilerState* enclosing);
+    void declareParameters(const std::vector<std::shared_ptr<IdentifierExpression>>& parameters,
+        const std::vector<std::shared_ptr<Token>>& types, const std::vector<bool>& optionals);
+    void compileDefaultValues(const std::vector<std::shared_ptr<Expression>>& defaults);
+    std::shared_ptr<Object> compileDefaultValue(Expression* expr);
+    void setReturnType(const std::shared_ptr<Token>& type, bool optional);
+    void compileFunctionBody(FunctionStatement* stmt);
+    void emitFunctionValue(const CompilerState& state);
+    std::shared_ptr<CompiledFunction> compileConstructor(ClassStatement* stmt);
+    std::shared_ptr<CompiledFunction> compileMethod(FunctionStatement* stmt, const std::string& className);
 
     // Expressions
     void compileInfix(InfixExpression* expr);

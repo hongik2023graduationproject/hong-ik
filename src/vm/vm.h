@@ -49,6 +49,15 @@ struct IteratorState : public Object {
     }
 };
 
+// 매핑·걸러내기·줄이기. 인자로 받은 함수를 VM이 다시 불러야 하므로 다른 내장 함수와 달리 VM이 직접 실행한다.
+struct HigherOrderBuiltin final : public Builtin {
+    enum class Kind { Map, Filter, Reduce };
+    Kind kind;
+
+    explicit HigherOrderBuiltin(Kind kind) : kind(kind) {}
+    std::shared_ptr<Object> function(const std::vector<std::shared_ptr<Object>>&) override;
+};
+
 class VM {
 public:
     // ioCtx와 limiter 둘 다 옵션이며 nullptr이면 각각 기본 stdio / 제한 없음.
@@ -74,7 +83,8 @@ public:
 
 private:
     static constexpr size_t STACK_MAX  = 65536;
-    static constexpr size_t FRAMES_MAX = 256;
+    static constexpr size_t FRAMES_MAX   = 1000;
+    static constexpr int NESTED_RUNS_MAX = 200; // 고차 함수의 콜백은 C++ 스택을 쓴다
 
     std::shared_ptr<CompiledFunction> topLevelFn; // 소유권 유지
     std::vector<VMValue> stack;
@@ -83,7 +93,8 @@ private:
     std::unordered_map<std::string, std::shared_ptr<Builtin>> builtins;
     // 빌트인 경계 최적화 (spec D2·D3)
     std::shared_ptr<Builtin> lengthBuiltin_; // '길이' fast path 식별용 (identity 비교)
-    std::vector<std::shared_ptr<Object>> builtinArgs_; // 빌트인 인자 버퍼 재사용 — 빌트인은 VM 재진입 없는 leaf 함수
+    std::vector<std::shared_ptr<Object>>
+        builtinArgs_; // 빌트인 인자 버퍼 재사용. VM에 다시 들어오는 고차 함수는 복사해서 쓴다
     bool tryLengthOf(const VMValue& arg, long long& out);
     std::vector<ExceptionHandler> exceptionHandlers;
     std::set<std::string> importedFiles;
@@ -91,8 +102,12 @@ private:
     IOContext* ioCtx          = nullptr;
     ExecutionLimiter* limiter = nullptr;
 
-    // 실행 루프
-    std::shared_ptr<Object> run();
+    int nestedRuns_ = 0;
+
+    // 실행 루프. 프레임 수가 stopDepth로 돌아오면 반환값을 스택에 둔 채 멈춘다 (0이면 프로그램 끝까지).
+    std::shared_ptr<Object> run(size_t stopDepth = 0);
+    // 내장 함수나 기본값 계산이 사용자 함수를 부르는 길
+    VMValue callValue(const std::shared_ptr<Object>& callee, const std::vector<std::shared_ptr<Object>>& args);
 
     // 실행 제한 검사 (limiter가 null이면 no-op)
     void checkLimits();
@@ -126,7 +141,12 @@ private:
     void opJumpIfFalse();
     void opLoop();
     void opCall();
+    void call(uint8_t argCount);
     void callBuiltin(Builtin* builtin, uint8_t argCount);
+    std::shared_ptr<Object> runBuiltin(Builtin* builtin);
+    std::shared_ptr<Object> runHigherOrder(HigherOrderBuiltin::Kind kind, std::vector<std::shared_ptr<Object>> args);
+    void callMethod(const CompiledClassDef* classDef, const std::string& name, uint8_t argCount);
+    void pushFrame(CallFrame frame);
     void callFunction(CompiledFunction* fn, uint8_t argCount, Closure* closure);
     void checkArgumentTypes(CompiledFunction* fn);
     void instantiateClass(CompiledClassDef* classDef, const std::shared_ptr<Object>& classObject, uint8_t argCount);
@@ -140,6 +160,7 @@ private:
     void opGetMember();
     void opSetMember();
     void opInvoke();
+    void opInvokeParent();
     void opTryBegin();
     void opTryEnd();
     void opIterInit();

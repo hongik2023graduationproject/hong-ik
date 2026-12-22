@@ -267,6 +267,16 @@ public:
         type = ObjectType::INSTANCE;
     }
 
+    // 자기 클래스이거나 조상 클래스의 이름인지
+    bool isA(const std::string& className) const {
+        for (const ClassDef* def = classDef.get(); def; def = def->parent.get()) {
+            if (def->name == className) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     std::string ToString() override {
         return classDef->name + " 인스턴스";
     }

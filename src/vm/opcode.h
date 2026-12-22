@@ -68,6 +68,7 @@ enum class OpCode : uint8_t {
     OP_GET_MEMBER, // [uint16 nameIdx]
     OP_SET_MEMBER, // [uint16 nameIdx]
     OP_INVOKE, // [uint16 nameIdx] [uint8 argCount]
+    OP_INVOKE_PARENT, // [uint16 nameIdx] [uint8 argCount] 메서드를 정의한 클래스의 부모에서 찾는다
 
     // 예외 처리
     OP_TRY_BEGIN, // [uint16 catchOffset]

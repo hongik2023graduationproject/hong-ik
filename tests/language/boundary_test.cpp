@@ -211,8 +211,15 @@ TEST(BoundaryTest, EvalReportsRecursionLimitInsteadOfCrashing) {
     }
 }
 
+TEST(BoundaryTest, VmRunsRecursionNearTheFrameLimit) {
+    auto sp     = bench::prepare(countDown(900));
+    auto result = bench::runVm(sp);
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->ToString(), "900");
+}
+
 TEST(BoundaryTest, VmReportsFrameLimitInsteadOfCrashing) {
-    auto sp = bench::prepare(countDown(300));
+    auto sp = bench::prepare(countDown(1100));
     try {
         bench::runVm(sp);
         FAIL() << "프레임 한도 초과가 오류로 보고되지 않음";

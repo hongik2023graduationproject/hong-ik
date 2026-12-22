@@ -52,7 +52,7 @@ void Compiler::compileStatement(Statement* stmt) {
     if (dynamic_cast<BreakStatement*>(stmt)) {
         if (!current->loops.empty()) {
             auto& loop = current->loops.back();
-            emitTryEndsToLoop(loop);
+            emitLeaveToLoop(loop);
             size_t jumpOffset = chunk().emitJump(OpCode::OP_JUMP, 0);
             loop.breakJumps.push_back(jumpOffset);
             current->isUnreachable = true;
@@ -62,7 +62,7 @@ void Compiler::compileStatement(Statement* stmt) {
     if (dynamic_cast<ContinueStatement*>(stmt)) {
         if (!current->loops.empty()) {
             auto& loop = current->loops.back();
-            emitTryEndsToLoop(loop);
+            emitLeaveToLoop(loop);
             if (loop.continueTarget != 0) {
                 // For for-range loops, we need a forward jump to the increment section
                 size_t jumpOffset = chunk().emitJump(OpCode::OP_JUMP, 0);
@@ -241,7 +241,7 @@ void Compiler::compileIf(IfStatement* stmt) {
 
 void Compiler::compileWhile(WhileStatement* stmt) {
     size_t loopStart = chunk().code.size();
-    current->loops.push_back({loopStart, 0, {}, {}, current->scopeDepth, current->tryDepth});
+    current->loops.push_back({loopStart, 0, {}, {}, current->locals.size(), current->tryDepth});
 
     compileExpression(stmt->condition.get());
     size_t exitJump = chunk().emitJump(OpCode::OP_JUMP_IF_FALSE, 0);
@@ -277,7 +277,7 @@ void Compiler::compileForEach(ForEachStatement* stmt) {
     (void)iterSlot;
 
     size_t loopStart = chunk().code.size();
-    current->loops.push_back({loopStart, 0, {}, {}, current->scopeDepth, current->tryDepth});
+    current->loops.push_back({loopStart, 0, {}, {}, current->locals.size(), current->tryDepth});
 
     size_t exitJump = chunk().emitJump(OpCode::OP_ITER_NEXT, 0);
 
@@ -287,18 +287,15 @@ void Compiler::compileForEach(ForEachStatement* stmt) {
         chunk().emitOpAndUint16(OpCode::OP_DECL_CHECK, identifierConstant(stmt->elementType->text),
                                 stmt->elementType->line);
     }
-    uint16_t elemSlot = declareLocal(stmt->elementName);
-    (void)elemSlot;
+    beginScope();
+    declareLocal(stmt->elementName);
 
     current->isUnreachable = false;
     for (auto& s : stmt->body->statements) {
         compileStatement(s.get());
     }
+    endScope(0);
     current->isUnreachable = false;
-
-    // 원소 로컬 제거
-    chunk().emitOp(OpCode::OP_POP, 0);
-    current->locals.pop_back();
 
     chunk().emitLoop(loopStart, 0);
     chunk().patchJump(exitJump);
@@ -333,7 +330,7 @@ void Compiler::compileForRange(ForRangeStatement* stmt) {
 
     size_t loopStart = chunk().code.size();
     // continueTarget = 1 is a sentinel meaning "use continueJumps for forward patching"
-    current->loops.push_back({loopStart, 1, {}, {}, current->scopeDepth, current->tryDepth});
+    current->loops.push_back({loopStart, 1, {}, {}, current->locals.size(), current->tryDepth});
 
     // 조건: i < end
     chunk().emitOpAndUint16(OpCode::OP_GET_LOCAL, varSlot, 0);
@@ -383,207 +380,185 @@ void Compiler::compileReturn(ReturnStatement* stmt) {
 }
 
 
-void Compiler::compileFunction(FunctionStatement* stmt) {
-    CompilerState funcState;
-    funcState.function = make_shared<CompiledFunction>();
-    funcState.function->name = stmt->name;
-    funcState.function->arity = static_cast<int>(stmt->parameters.size());
-    funcState.scopeDepth = 1;
-    funcState.enclosing = current;
+CompilerState Compiler::beginFunction(const string& name, CompilerState* enclosing) {
+    CompilerState state;
+    state.function             = make_shared<CompiledFunction>();
+    state.function->name       = name;
+    state.function->ownerClass = currentClass;
+    state.scopeDepth           = 1;
+    state.enclosing            = enclosing;
+    return state;
+}
 
-    CompilerState* enclosing = current;
-    current = &funcState;
 
-    for (auto& param : stmt->parameters) {
-        declareLocal(param->name);
-    }
-
-    // 기본 매개변수 값 사전 평가
-    funcState.function->defaultValues.resize(stmt->parameters.size());
-    int defaultCount = 0;
-    for (size_t i = 0; i < stmt->defaultValues.size(); i++) {
-        if (stmt->defaultValues[i]) {
-            defaultCount++;
-            if (auto* intLit = dynamic_cast<IntegerLiteral*>(stmt->defaultValues[i].get())) {
-                funcState.function->defaultValues[i] = make_shared<Integer>(intLit->value);
-            } else if (auto* floatLit = dynamic_cast<FloatLiteral*>(stmt->defaultValues[i].get())) {
-                funcState.function->defaultValues[i] = make_shared<Float>(floatLit->value);
-            } else if (auto* strLit = dynamic_cast<StringLiteral*>(stmt->defaultValues[i].get())) {
-                funcState.function->defaultValues[i] = make_shared<String>(strLit->value);
-            } else if (auto* boolLit = dynamic_cast<BooleanLiteral*>(stmt->defaultValues[i].get())) {
-                funcState.function->defaultValues[i] = make_shared<Boolean>(boolLit->value);
-            } else if (dynamic_cast<NullLiteral*>(stmt->defaultValues[i].get())) {
-                funcState.function->defaultValues[i] = make_shared<Null>();
-            } else {
-                throw RuntimeException("VM에서는 상수 기본값만 지원합니다.", 0);
-            }
+void Compiler::declareParameters(const vector<shared_ptr<IdentifierExpression>>& parameters,
+    const vector<shared_ptr<Token>>& types, const vector<bool>& optionals) {
+    auto& fn = chunk();
+    fn.arity = static_cast<int>(parameters.size());
+    fn.paramTypeChecks.assign(parameters.size(), ObjectType::NULL_OBJ);
+    fn.paramTypeNames.assign(parameters.size(), "");
+    fn.paramOptionals.assign(parameters.size(), false);
+    for (size_t i = 0; i < parameters.size(); i++) {
+        declareLocal(parameters[i]->name);
+        if (i < optionals.size()) {
+            fn.paramOptionals[i] = optionals[i];
+        }
+        if (i >= types.size() || !types[i]) {
+            continue;
+        }
+        fn.paramTypeChecks[i] = tokenTypeToObjectType(types[i]->type);
+        if (fn.paramTypeChecks[i] == ObjectType::NULL_OBJ) {
+            fn.paramTypeNames[i] = types[i]->text;
         }
     }
-    funcState.function->defaultCount = defaultCount;
+}
 
-    funcState.function->hasYield = containsYield(stmt->body.get());
 
-    // 매개변수 타입 정보 복사
-    funcState.function->paramTypeChecks.resize(stmt->parameters.size(), ObjectType::NULL_OBJ);
-    funcState.function->paramOptionals.resize(stmt->parameters.size(), false);
-    for (size_t i = 0; i < stmt->parameterTypes.size(); i++) {
-        if (stmt->parameterTypes[i]) {
-            funcState.function->paramTypeChecks[i] = tokenTypeToObjectType(stmt->parameterTypes[i]->type);
-        }
-        if (i < stmt->parameterOptionals.size()) {
-            funcState.function->paramOptionals[i] = stmt->parameterOptionals[i];
+void Compiler::compileDefaultValues(const vector<shared_ptr<Expression>>& defaults) {
+    auto& fn = chunk();
+    fn.defaultValues.resize(fn.arity);
+    for (size_t i = 0; i < defaults.size(); i++) {
+        if (defaults[i]) {
+            fn.defaultCount++;
+            fn.defaultValues[i] = compileDefaultValue(defaults[i].get());
         }
     }
-    // 반환 타입 정보 복사
-    if (stmt->returnType) {
-        funcState.function->returnTypeCheck = tokenTypeToObjectType(stmt->returnType->type);
-    }
-    funcState.function->returnTypeOptional = stmt->returnTypeOptional;
+}
 
+
+// 리터럴은 값으로 굳히고, 그 밖의 식은 호출할 때마다 실행할 인자 없는 함수로 만든다 (배열 기본값이 호출끼리 섞이지
+// 않는다).
+shared_ptr<Object> Compiler::compileDefaultValue(Expression* expr) {
+    if (auto* integer = dynamic_cast<IntegerLiteral*>(expr)) {
+        return make_shared<Integer>(integer->value);
+    }
+    if (auto* real = dynamic_cast<FloatLiteral*>(expr)) {
+        return make_shared<Float>(real->value);
+    }
+    if (auto* text = dynamic_cast<StringLiteral*>(expr)) {
+        return make_shared<String>(text->value);
+    }
+    if (auto* boolean = dynamic_cast<BooleanLiteral*>(expr)) {
+        return make_shared<Boolean>(boolean->value);
+    }
+    if (dynamic_cast<NullLiteral*>(expr)) {
+        return make_shared<Null>();
+    }
+
+    CompilerState state     = beginFunction("<기본값>", nullptr);
+    CompilerState* previous = current;
+    current                 = &state;
+    compileExpression(expr);
+    chunk().emitOp(OpCode::OP_RETURN, 0);
+    current = previous;
+    return state.function;
+}
+
+
+void Compiler::setReturnType(const shared_ptr<Token>& type, bool optional) {
+    if (type) {
+        chunk().returnTypeCheck = tokenTypeToObjectType(type->type);
+    }
+    chunk().returnTypeOptional = optional;
+}
+
+
+void Compiler::compileFunctionBody(FunctionStatement* stmt) {
+    compileDefaultValues(stmt->defaultValues);
+    setReturnType(stmt->returnType, stmt->returnTypeOptional);
+    chunk().hasYield = containsYield(stmt->body.get());
     for (auto& s : stmt->body->statements) {
         compileStatement(s.get());
     }
-
     chunk().emitOp(OpCode::OP_NULL, 0);
     chunk().emitOp(OpCode::OP_RETURN, 0);
+    chunk().localCount = static_cast<int>(current->locals.size());
+}
 
-    current->function->localCount = static_cast<int>(current->locals.size());
-    auto upvalues = current->upvalues;
+
+// 바깥 변수를 잡은 함수는 실행 때 OP_CLOSURE로 묶고, 아니면 상수로 둔다.
+void Compiler::emitFunctionValue(const CompilerState& state) {
+    uint16_t constIdx = chunk().addConstant(state.function);
+    if (state.upvalues.empty()) {
+        chunk().emitOpAndUint16(OpCode::OP_CONSTANT, constIdx, 0);
+        return;
+    }
+    chunk().emitOpAndUint16(OpCode::OP_CLOSURE, constIdx, 0);
+    chunk().emitByte(static_cast<uint8_t>(state.upvalues.size()), 0);
+    for (auto& upvalue : state.upvalues) {
+        chunk().emitByte(upvalue.isLocal ? 1 : 0, 0);
+        chunk().emitByte(static_cast<uint8_t>((upvalue.index >> 8) & 0xff), 0);
+        chunk().emitByte(static_cast<uint8_t>(upvalue.index & 0xff), 0);
+    }
+}
+
+
+void Compiler::compileFunction(FunctionStatement* stmt) {
+    CompilerState* enclosing = current;
+    CompilerState state      = beginFunction(stmt->name, enclosing);
+
+    current = &state;
+    declareParameters(stmt->parameters, stmt->parameterTypes, stmt->parameterOptionals);
+    compileFunctionBody(stmt);
     current = enclosing;
 
-    // 업밸류가 있으면 OP_CLOSURE, 없으면 OP_CONSTANT
-    uint16_t constIdx = chunk().addConstant(funcState.function);
-    if (!upvalues.empty()) {
-        chunk().emitOpAndUint16(OpCode::OP_CLOSURE, constIdx, 0);
-        // 업밸류 디스크립터
-        chunk().emitByte(static_cast<uint8_t>(upvalues.size()), 0);
-        for (auto& uv : upvalues) {
-            chunk().emitByte(uv.isLocal ? 1 : 0, 0);
-            chunk().emitByte(static_cast<uint8_t>((uv.index >> 8) & 0xff), 0);
-            chunk().emitByte(static_cast<uint8_t>(uv.index & 0xff), 0);
-        }
-    } else {
-        chunk().emitOpAndUint16(OpCode::OP_CONSTANT, constIdx, 0);
-    }
+    emitFunctionValue(state);
+    chunk().emitOpAndUint16(OpCode::OP_DEFINE_GLOBAL, identifierConstant(stmt->name), 0);
+}
 
-    uint16_t nameIdx = identifierConstant(stmt->name);
-    chunk().emitOpAndUint16(OpCode::OP_DEFINE_GLOBAL, nameIdx, 0);
+
+shared_ptr<CompiledFunction> Compiler::compileConstructor(ClassStatement* stmt) {
+    CompilerState* enclosing = current;
+    CompilerState state      = beginFunction(stmt->name + ".생성", nullptr);
+
+    current = &state;
+    declareLocal("자기");
+    // 생성자와 메서드는 '없음'을 인자로 받을 수 있다 (연결 리스트의 끝처럼). 평가기와 같은 규칙이다.
+    declareParameters(
+        stmt->constructorParams, stmt->constructorParamTypes, vector<bool>(stmt->constructorParams.size(), true));
+    for (auto& s : stmt->constructorBody->statements) {
+        compileStatement(s.get());
+    }
+    compileIdentifier("자기", 0);
+    chunk().emitOp(OpCode::OP_RETURN, 0);
+    chunk().localCount = static_cast<int>(current->locals.size());
+    current            = enclosing;
+    return state.function;
+}
+
+
+shared_ptr<CompiledFunction> Compiler::compileMethod(FunctionStatement* stmt, const string& className) {
+    CompilerState* enclosing = current;
+    CompilerState state      = beginFunction(className + "." + stmt->name, nullptr);
+
+    current = &state;
+    declareLocal("자기");
+    declareParameters(stmt->parameters, stmt->parameterTypes, vector<bool>(stmt->parameters.size(), true));
+    compileFunctionBody(stmt);
+    current = enclosing;
+    return state.function;
 }
 
 
 void Compiler::compileClass(ClassStatement* stmt) {
-    uint16_t nameIdx = identifierConstant(stmt->name);
-
-    // 생성자 컴파일
-    shared_ptr<CompiledFunction> constructorFn;
-    if (stmt->constructorBody) {
-        CompilerState ctorState;
-        ctorState.function = make_shared<CompiledFunction>();
-        ctorState.function->name = stmt->name + ".생성";
-        ctorState.scopeDepth = 1;
-
-        CompilerState* enclosing = current;
-        current = &ctorState;
-
-        declareLocal("자기");
-        for (auto& param : stmt->constructorParams) {
-            declareLocal(param->name);
-        }
-        current->function->arity = static_cast<int>(stmt->constructorParams.size());
-
-        for (auto& s : stmt->constructorBody->statements) {
-            compileStatement(s.get());
-        }
-        // 생성자는 자기를 반환
-        compileIdentifier("자기", 0);
-        chunk().emitOp(OpCode::OP_RETURN, 0);
-        current->function->localCount = static_cast<int>(current->locals.size());
-        constructorFn = ctorState.function;
-        current = enclosing;
-    }
-
-    // 메서드 컴파일
-    map<string, shared_ptr<CompiledFunction>> compiledMethods;
-    for (auto& method : stmt->methods) {
-        CompilerState methodState;
-        methodState.function = make_shared<CompiledFunction>();
-        methodState.function->name = stmt->name + "." + method->name;
-        methodState.scopeDepth = 1;
-
-        CompilerState* enclosing = current;
-        current = &methodState;
-
-        declareLocal("자기");
-        for (auto& param : method->parameters) {
-            declareLocal(param->name);
-        }
-        current->function->arity = static_cast<int>(method->parameters.size());
-
-        // 메서드 기본 매개변수 값 사전 평가
-        methodState.function->defaultValues.resize(method->parameters.size());
-        int methodDefaultCount = 0;
-        for (size_t i = 0; i < method->defaultValues.size(); i++) {
-            if (method->defaultValues[i]) {
-                methodDefaultCount++;
-                if (auto* intLit = dynamic_cast<IntegerLiteral*>(method->defaultValues[i].get())) {
-                    methodState.function->defaultValues[i] = make_shared<Integer>(intLit->value);
-                } else if (auto* floatLit = dynamic_cast<FloatLiteral*>(method->defaultValues[i].get())) {
-                    methodState.function->defaultValues[i] = make_shared<Float>(floatLit->value);
-                } else if (auto* strLit = dynamic_cast<StringLiteral*>(method->defaultValues[i].get())) {
-                    methodState.function->defaultValues[i] = make_shared<String>(strLit->value);
-                } else if (auto* boolLit = dynamic_cast<BooleanLiteral*>(method->defaultValues[i].get())) {
-                    methodState.function->defaultValues[i] = make_shared<Boolean>(boolLit->value);
-                } else if (dynamic_cast<NullLiteral*>(method->defaultValues[i].get())) {
-                    methodState.function->defaultValues[i] = make_shared<Null>();
-                } else {
-                    throw RuntimeException("VM에서는 상수 기본값만 지원합니다.", 0);
-                }
-            }
-        }
-        methodState.function->defaultCount = methodDefaultCount;
-
-        // 메서드 매개변수 타입 정보 복사
-        methodState.function->paramTypeChecks.resize(method->parameters.size(), ObjectType::NULL_OBJ);
-        methodState.function->paramOptionals.resize(method->parameters.size(), false);
-        for (size_t i = 0; i < method->parameterTypes.size(); i++) {
-            if (method->parameterTypes[i]) {
-                methodState.function->paramTypeChecks[i] = tokenTypeToObjectType(method->parameterTypes[i]->type);
-            }
-            if (i < method->parameterOptionals.size()) {
-                methodState.function->paramOptionals[i] = method->parameterOptionals[i];
-            }
-        }
-        if (method->returnType) {
-            methodState.function->returnTypeCheck = tokenTypeToObjectType(method->returnType->type);
-        }
-        methodState.function->returnTypeOptional = method->returnTypeOptional;
-
-        for (auto& s : method->body->statements) {
-            compileStatement(s.get());
-        }
-        chunk().emitOp(OpCode::OP_NULL, 0);
-        chunk().emitOp(OpCode::OP_RETURN, 0);
-        current->function->localCount = static_cast<int>(current->locals.size());
-        compiledMethods[method->name] = methodState.function;
-        current = enclosing;
-    }
-
-    // CompiledClassDef 생성
-    auto classDef = make_shared<CompiledClassDef>();
-    classDef->name = stmt->name;
+    auto classDef        = make_shared<CompiledClassDef>();
+    classDef->name       = stmt->name;
     classDef->fieldNames = stmt->fieldNames;
     classDef->fieldTypes = stmt->fieldTypes;
-    classDef->compiledConstructor = constructorFn;
-    classDef->compiledMethods = compiledMethods;
+    classDef->parentName = stmt->parentName; // 부모 정의는 VM이 실행 중에 찾는다
 
-    // 상속 처리: 부모 클래스명 저장 (VM에서 런타임에 해결)
-    if (!stmt->parentName.empty()) {
-        classDef->parentName = stmt->parentName;
+    auto enclosingClass = currentClass;
+    currentClass        = classDef;
+    if (stmt->constructorBody) {
+        classDef->compiledConstructor = compileConstructor(stmt);
     }
+    for (auto& method : stmt->methods) {
+        classDef->compiledMethods[method->name] = compileMethod(method.get(), stmt->name);
+    }
+    currentClass = enclosingClass;
 
-    uint16_t classConstIdx = chunk().addConstant(classDef);
-    chunk().emitOpAndUint16(OpCode::OP_CONSTANT, classConstIdx, 0);
-    chunk().emitOpAndUint16(OpCode::OP_DEFINE_GLOBAL, nameIdx, 0);
+    chunk().emitOpAndUint16(OpCode::OP_CONSTANT, chunk().addConstant(classDef), 0);
+    chunk().emitOpAndUint16(OpCode::OP_DEFINE_GLOBAL, identifierConstant(stmt->name), 0);
 }
 
 
@@ -644,11 +619,7 @@ void Compiler::compileMatch(MatchStatement* stmt) {
             chunk().patchJump(jumpToBody);
             // case body
             chunk().emitOp(OpCode::OP_POP, 0); // subject 제거
-            beginScope();
-            for (auto& s : stmt->caseBodies[i]->statements) {
-                compileStatement(s.get());
-            }
-            endScope(0);
+            compileBlock(stmt->caseBodies[i].get());
             endJumps.push_back(chunk().emitJump(OpCode::OP_JUMP, 0));
 
             chunk().patchJump(jumpToNext);
@@ -657,11 +628,7 @@ void Compiler::compileMatch(MatchStatement* stmt) {
             skipJump = chunk().emitJump(OpCode::OP_JUMP_IF_FALSE, 0);
 
             chunk().emitOp(OpCode::OP_POP, 0); // subject 제거
-            beginScope();
-            for (auto& s : stmt->caseBodies[i]->statements) {
-                compileStatement(s.get());
-            }
-            endScope(0);
+            compileBlock(stmt->caseBodies[i].get());
             endJumps.push_back(chunk().emitJump(OpCode::OP_JUMP, 0));
 
             chunk().patchJump(skipJump);
@@ -671,23 +638,23 @@ void Compiler::compileMatch(MatchStatement* stmt) {
     // default
     chunk().emitOp(OpCode::OP_POP, 0); // subject 제거
     if (stmt->defaultBody) {
-        beginScope();
-        for (auto& s : stmt->defaultBody->statements) {
-            compileStatement(s.get());
-        }
-        endScope(0);
+        compileBlock(stmt->defaultBody.get());
     }
 
     for (auto offset : endJumps) {
         chunk().patchJump(offset);
     }
+    current->isUnreachable = false;
 }
 
 
-// 중단/계속은 OP_TRY_END를 거치지 않고 시도 블록을 빠져나가므로, 루프 안에서 열린 핸들러를 먼저 닫는다.
-void Compiler::emitTryEndsToLoop(const LoopContext& loop) {
+// 중단/계속은 블록 끝을 거치지 않고 빠져나가므로, 루프 안에서 연 핸들러와 지역 변수를 먼저 정리한다.
+void Compiler::emitLeaveToLoop(const LoopContext& loop) {
     for (int i = loop.tryDepth; i < current->tryDepth; i++) {
         chunk().emitOp(OpCode::OP_TRY_END, 0);
+    }
+    for (size_t i = loop.localCount; i < current->locals.size(); i++) {
+        chunk().emitOp(OpCode::OP_POP, 0);
     }
 }
 
