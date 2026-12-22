@@ -51,3 +51,12 @@ TEST(ErrorMessageTest, CaughtErrorTextIsTheSame) {
         "[줄 2] 문자열 '가'을(를) 정수로 변환할 수 없습니다.\n[줄 7] 배열의 범위 밖 인덱스입니다: 인덱스 1, 배열 크기 "
         "0\n");
 }
+
+TEST(ErrorMessageTest, ErrorAfterACallPointsAtTheCaller) {
+    expectSameErrorOnBoth(R"(함수 다섯() -> 정수:
+    정수 x = 5
+    리턴 x
+출력([1][다섯()])
+)",
+        "[4행] 에러: 배열의 범위 밖 인덱스입니다: 인덱스 5, 배열 크기 1\n  출력([1][다섯()])\n");
+}

@@ -1,5 +1,6 @@
 #include "common/utf8.h"
 #include "evaluator/evaluator.h"
+#include "runtime/checked_int.h"
 #include "runtime/environment.h"
 #include "runtime/runtime_exception.h"
 #include "runtime/type_match.h"
@@ -233,8 +234,7 @@ shared_ptr<Object> Evaluator::evalWhileStatement(WhileStatement* while_statement
         if (dynamic_cast<BreakSignal*>(result.get())) return nullptr;
         if (dynamic_cast<ReturnValue*>(result.get())) return result;
     }
-    return result;
-
+    return nullptr;
 }
 
 shared_ptr<Object> Evaluator::evalForEachStatement(ForEachStatement* foreach_statement, Environment* environment) {
@@ -297,8 +297,15 @@ shared_ptr<Object> Evaluator::evalForEachStatement(ForEachStatement* foreach_sta
     } else {
         throw RuntimeException(kNotIterableMessage, current_line);
     }
-    return result;
+    return nullptr;
+}
 
+static long long checkedStep(long long value, long long step, long long line) {
+    auto next = checked_int::add(value, step);
+    if (!next) {
+        throw RuntimeException(checked_int::kOverflowMessage, line);
+    }
+    return *next;
 }
 
 shared_ptr<Object> Evaluator::evalForRangeStatement(ForRangeStatement* for_range, Environment* environment) {
@@ -320,17 +327,17 @@ shared_ptr<Object> Evaluator::evalForRangeStatement(ForRangeStatement* for_range
     }
     const long long end       = endInt->value;
     shared_ptr<Object> result = nullptr;
-    for (long long i = startInt->value; step > 0 ? i < end : i > end; i += step) {
+    for (long long i = startInt->value; step > 0 ? i < end : i > end;) {
         if (limiter) limiter->incrementLoopCounter();
         auto loopEnv = make_shared<Environment>(environment->shared_from_this());
         loopEnv->Declare(for_range->varName, make_shared<Integer>(i), "정수", false);
         result = eval(for_range->body.get(), loopEnv.get());
-        if (dynamic_cast<ContinueSignal*>(result.get())) continue;
         if (dynamic_cast<BreakSignal*>(result.get())) return nullptr;
         if (dynamic_cast<ReturnValue*>(result.get())) return result;
+        // 본문에서 반복 변수를 바꾸면 바꾼 값에서 이어 간다 (VM과 같다).
+        i = checkedStep(static_cast<Integer&>(*loopEnv->store[for_range->varName]).value, step, current_line);
     }
-    return result;
-
+    return nullptr;
 }
 
 shared_ptr<Object> Evaluator::evalTryCatchStatement(TryCatchStatement* trycatch, Environment* environment) {

@@ -63,10 +63,16 @@ shared_ptr<Object> Evaluator::eval(Node* node, Environment* environment) {
         recursionDepth--;
         throw RuntimeException("최대 재귀 깊이(" + to_string(MAX_RECURSION_DEPTH) + ")를 초과했습니다.", current_line);
     }
-    struct RecursionGuard {
+    // 나갈 때 깊이와 줄 번호를 되돌린다. 함수를 부르고 돌아온 뒤의 오류가 함수 안쪽 줄을 가리키지 않게 한다.
+    struct EvalScope {
         int& depth;
-        ~RecursionGuard() { depth--; }
-    } guard{recursionDepth};
+        long long& line;
+        const long long outerLine;
+        ~EvalScope() {
+            depth--;
+            line = outerLine;
+        }
+    } scope{recursionDepth, current_line, current_line};
 
     if (node->line > 0) {
         current_line = node->line;

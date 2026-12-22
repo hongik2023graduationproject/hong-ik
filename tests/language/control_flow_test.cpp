@@ -111,3 +111,28 @@ TEST(ControlFlowTest, StatementsAfterMatchRunWhenACaseReturns) {
 )",
         "하나\n기본\n뒤\n");
 }
+
+TEST(ControlFlowTest, StatementsRunAfterALoopWhoseLastRoundContinues) {
+    expectSameOutputOnBoth(R"(함수 계산() -> 정수:
+    반복 정수 i = 0 부터 2 까지:
+        계속
+    각각 정수 j [1, 2] 에서:
+        계속
+    정수 n = 0
+    반복 n < 2 동안:
+        n += 1
+        계속
+    출력("뒤")
+    리턴 n
+출력(계산())
+)",
+        "뒤\n2\n");
+}
+
+TEST(ControlFlowTest, ChangingTheRangeVariableMovesTheLoop) {
+    expectSameOutputOnBoth(R"(반복 정수 i = 0 부터 6 까지:
+    출력(i)
+    i += 1
+)",
+        "0\n2\n4\n");
+}
