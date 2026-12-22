@@ -1,7 +1,8 @@
 // Compiler — 문장 컴파일 (Phase 3 분할: 코어·표현식은 compiler.cpp / compiler_expr.cpp 참조)
-#include "vm/compiler.h"
 #include "runtime/runtime_exception.h"
-#include "runtime/type_names.h"
+#include "runtime/type_match.h"
+#include "syntax/ast/generator.h"
+#include "vm/compiler.h"
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -11,6 +12,9 @@ using namespace std;
 
 void Compiler::compileStatement(Statement* stmt) {
     if (current->isUnreachable) return;
+    if (stmt->line > 0) {
+        chunk().currentLine = stmt->line;
+    }
 
     if (auto* s = dynamic_cast<ExpressionStatement*>(stmt)) {
         compileExpression(s->expression.get());
@@ -112,17 +116,17 @@ void Compiler::compileStatement(Statement* stmt) {
 
 void Compiler::compileInitialization(InitializationStatement* stmt) {
     long long line = stmt->type ? stmt->type->line : 0;
+    rejectRedeclaration(stmt->name, line);
     compileExpression(stmt->value.get());
 
     // 선언 타입 검사 (런타임 일관성 D1) — 타입명 상수 + Optional 표기('?')
-    std::string typeName = stmt->type ? stmt->type->text : "";
-    if (stmt->isOptional) typeName += "?";
-    uint16_t typeIdx = identifierConstant(typeName);
-    chunk().emitOpAndUint16(OpCode::OP_DECL_CHECK, typeIdx, line);
+    const string typeName = declaredTypeName(stmt->type, stmt->isOptional);
+    chunk().emitOpAndUint16(OpCode::OP_DECL_CHECK, identifierConstant(typeName), line);
 
     if (current->scopeDepth > 0) {
-        declareLocal(stmt->name);
+        declareLocal(stmt->name, typeName);
     } else {
+        declaredGlobals.insert(stmt->name);
         uint16_t nameIdx = identifierConstant(stmt->name);
         chunk().emitOpAndUint16(OpCode::OP_DEFINE_GLOBAL, nameIdx, line);
     }
@@ -146,20 +150,7 @@ void Compiler::compileAssignment(AssignmentStatement* stmt) {
         return;
     }
 
-    int slot = resolveLocal(current, stmt->name);
-    if (slot != -1) {
-        chunk().emitOpAndUint16(OpCode::OP_SET_LOCAL, static_cast<uint16_t>(slot), 0);
-    } else {
-        int uv = resolveUpvalue(current, stmt->name);
-        if (uv != -1) {
-            chunk().emitOpAndUint16(OpCode::OP_SET_UPVALUE, static_cast<uint16_t>(uv), 0);
-        } else {
-            uint16_t nameIdx = identifierConstant(stmt->name);
-            chunk().emitOpAndUint16(OpCode::OP_SET_GLOBAL, nameIdx, 0);
-        }
-    }
-    // SET_LOCAL/SET_GLOBAL/SET_UPVALUE는 값을 스택에 유지하므로, 문(statement)으로서 pop 필요
-    chunk().emitOp(OpCode::OP_POP, 0);
+    storeVariable(stmt->name, 0);
 }
 
 
@@ -192,21 +183,52 @@ void Compiler::compileCompoundAssignment(CompoundAssignmentStatement* stmt) {
     default: break;
     }
 
-    // 결과 저장
-    int slot = resolveLocal(current, stmt->name);
-    if (slot != -1) {
+    storeVariable(stmt->name, line);
+}
+
+
+// 스택 맨 위의 값을 선언된 타입과 대조한 뒤 변수에 넣고 치운다.
+void Compiler::storeVariable(const string& name, long long line) {
+    const string typeName = declaredTypeOf(current, name);
+    if (!typeName.empty()) {
+        chunk().emitOpAndUint16(OpCode::OP_ASSIGN_CHECK, identifierConstant(typeName), line);
+    }
+    if (int slot = resolveLocal(current, name); slot != -1) {
         chunk().emitOpAndUint16(OpCode::OP_SET_LOCAL, static_cast<uint16_t>(slot), line);
+    } else if (int upvalue = resolveUpvalue(current, name); upvalue != -1) {
+        chunk().emitOpAndUint16(OpCode::OP_SET_UPVALUE, static_cast<uint16_t>(upvalue), line);
     } else {
-        int uv = resolveUpvalue(current, stmt->name);
-        if (uv != -1) {
-            chunk().emitOpAndUint16(OpCode::OP_SET_UPVALUE, static_cast<uint16_t>(uv), line);
-        } else {
-            uint16_t nameIdx = identifierConstant(stmt->name);
-            chunk().emitOpAndUint16(OpCode::OP_SET_GLOBAL, nameIdx, line);
+        chunk().emitOpAndUint16(OpCode::OP_SET_GLOBAL, identifierConstant(name), line);
+    }
+    chunk().emitOp(OpCode::OP_POP, line);
+}
+
+
+string Compiler::declaredTypeName(const shared_ptr<Token>& type, bool optional) {
+    return type ? type->text + (optional ? "?" : "") : "";
+}
+
+
+// 변수가 선언된 타입 이름. 타입 없이 생긴 이름(오류 변수, 다른 파일의 전역)은 빈 문자열이다.
+string Compiler::declaredTypeOf(CompilerState* state, const string& name) {
+    for (; state; state = state->enclosing) {
+        if (int slot = resolveLocal(state, name); slot != -1) {
+            return state->locals[slot].typeName;
         }
     }
-    // SET_LOCAL/SET_GLOBAL/SET_UPVALUE는 값을 스택에 유지하므로, 문(statement)으로서 pop 필요
-    chunk().emitOp(OpCode::OP_POP, line);
+    auto global = globalTypes.find(name);
+    return global == globalTypes.end() ? "" : global->second;
+}
+
+
+void Compiler::rejectRedeclaration(const string& name, long long line) {
+    bool declared = current->scopeDepth == 0 && declaredGlobals.contains(name);
+    for (const auto& local : current->locals) {
+        declared = declared || (local.depth == current->scopeDepth && local.name == name);
+    }
+    if (declared) {
+        throw RuntimeException(assignment_error::kRedeclared + name, line);
+    }
 }
 
 
@@ -288,7 +310,7 @@ void Compiler::compileForEach(ForEachStatement* stmt) {
                                 stmt->elementType->line);
     }
     beginScope();
-    declareLocal(stmt->elementName);
+    declareLocal(stmt->elementName, declaredTypeName(stmt->elementType, false));
 
     current->isUnreachable = false;
     for (auto& s : stmt->body->statements) {
@@ -319,7 +341,7 @@ void Compiler::compileForRange(ForRangeStatement* stmt) {
     // 범위 경계는 정수만 (런타임 일관성 — evaluator "반복 범위의 시작과 끝은 정수이어야 합니다"와 합치)
     chunk().emitOpAndUint16(OpCode::OP_DECL_CHECK, identifierConstant("정수"),
                             stmt->varType ? stmt->varType->line : 0);
-    uint16_t varSlot = declareLocal(stmt->varName);
+    uint16_t varSlot = declareLocal(stmt->varName, "정수");
 
     // 종료값을 로컬로 저장
     compileExpression(stmt->endExpr.get());
@@ -399,10 +421,11 @@ void Compiler::declareParameters(const vector<shared_ptr<IdentifierExpression>>&
     fn.paramTypeNames.assign(parameters.size(), "");
     fn.paramOptionals.assign(parameters.size(), false);
     for (size_t i = 0; i < parameters.size(); i++) {
-        declareLocal(parameters[i]->name);
         if (i < optionals.size()) {
             fn.paramOptionals[i] = optionals[i];
         }
+        declareLocal(
+            parameters[i]->name, declaredTypeName(i < types.size() ? types[i] : nullptr, fn.paramOptionals[i]));
         if (i >= types.size() || !types[i]) {
             continue;
         }
@@ -693,28 +716,6 @@ void Compiler::compileTryCatch(TryCatchStatement* stmt) {
 void Compiler::compileImport(ImportStatement* stmt) {
     uint16_t nameIdx = chunk().addConstant(make_shared<String>(stmt->filename));
     chunk().emitOpAndUint16(OpCode::OP_IMPORT, nameIdx, 0);
-}
-
-
-bool Compiler::containsYield(BlockStatement* block) {
-    if (!block) return false;
-    for (auto& stmt : block->statements) {
-        if (dynamic_cast<YieldStatement*>(stmt.get())) return true;
-        if (auto* whileStmt = dynamic_cast<WhileStatement*>(stmt.get())) {
-            if (containsYield(whileStmt->body.get())) return true;
-        }
-        if (auto* ifStmt = dynamic_cast<IfStatement*>(stmt.get())) {
-            if (containsYield(ifStmt->consequence.get())) return true;
-            if (containsYield(ifStmt->then.get())) return true;
-        }
-        if (auto* forEachStmt = dynamic_cast<ForEachStatement*>(stmt.get())) {
-            if (containsYield(forEachStmt->body.get())) return true;
-        }
-        if (auto* forRangeStmt = dynamic_cast<ForRangeStatement*>(stmt.get())) {
-            if (containsYield(forRangeStmt->body.get())) return true;
-        }
-    }
-    return false;
 }
 
 

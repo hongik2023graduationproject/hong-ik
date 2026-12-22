@@ -1,10 +1,10 @@
 // TypeChecker — 진입점·문장 검사·스코프·진단 기록.
 // 표현식 추론은 type_checker_expr.cpp, 클래스 처리는 type_checker_class.cpp 참조.
 #include "analysis/type_checker.h"
+
 #include "analysis/type_checker_util.h"
-
 #include "runtime/builtin_signatures.h"
-
+#include "syntax/ast/generator.h"
 #include <algorithm>
 
 using type_checker_util::isPrimKind;
@@ -143,11 +143,10 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
         declare(forEach->elementName, typeFromToken(forEach->elementType, false));
         // TC302: 순회 불가 타입 (런타임 통일 D5로 양 백엔드 거부 — D7에서 부활)
         auto iterableType = inferExpression(forEach->iterable);
-        if (dynamic_cast<PrimType*>(iterableType.get())
-            && !isPrimKind(*iterableType, ObjectType::ARRAY)
-            && !isPrimKind(*iterableType, ObjectType::STRING)) {
+        if (dynamic_cast<PrimType*>(iterableType.get()) && !isPrimKind(*iterableType, ObjectType::ARRAY)
+            && !isPrimKind(*iterableType, ObjectType::TUPLE) && !isPrimKind(*iterableType, ObjectType::STRING)) {
             warn(currentLine_, "TC302",
-                 "'" + iterableType->toKorean() + "' 타입은 순회할 수 없습니다. 배열 또는 문자만 가능합니다.");
+                "'" + iterableType->toKorean() + "' 타입은 순회할 수 없습니다. 배열, 튜플 또는 문자만 가능합니다.");
         }
         checkStatement(forEach->body);
         popScope();
@@ -252,7 +251,8 @@ void TypeChecker::checkFunctionLike(FunctionStatement& fn, bool declareName) {
         paramHasDefault.push_back(i < fn.defaultValues.size() && fn.defaultValues[i] != nullptr);
         paramNames.push_back(fn.parameters[i] ? fn.parameters[i]->name : "");
     }
-    auto ret = typeFromToken(fn.returnType, fn.returnTypeOptional);
+    // 제너레이터의 반환 타입 표기는 '생산'하는 값의 타입이라, 호출 결과는 표기와 다르다.
+    auto ret      = containsYield(fn.body.get()) ? makeAny() : typeFromToken(fn.returnType, fn.returnTypeOptional);
     auto funcType = std::make_shared<FunctionType>(params, ret, paramHasDefault);
     funcType->paramNames = paramNames;
 

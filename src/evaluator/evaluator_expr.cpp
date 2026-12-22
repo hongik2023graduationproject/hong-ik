@@ -430,10 +430,14 @@ shared_ptr<Object> Evaluator::evalIndexExpression(shared_ptr<Object> left, share
     if (left->type == ObjectType::TUPLE && index->type == ObjectType::INTEGER) {
         auto* tuple = dynamic_cast<Tuple*>(left.get());
         auto* idx = dynamic_cast<Integer*>(index.get());
-        if (idx->value < 0 || idx->value >= static_cast<long long>(tuple->elements.size())) {
-            throw RuntimeException("튜플의 범위 밖 인덱스입니다.", current_line);
+        const auto size           = static_cast<long long>(tuple->elements.size());
+        const long long actualIdx = idx->value < 0 ? idx->value + size : idx->value;
+        if (actualIdx < 0 || actualIdx >= size) {
+            throw RuntimeException(
+                "튜플의 범위 밖 인덱스입니다: 인덱스 " + to_string(idx->value) + ", 튜플 크기 " + to_string(size),
+                current_line);
         }
-        return tuple->elements[idx->value];
+        return tuple->elements[actualIdx];
     }
     throw RuntimeException("인덱스 연산이 지원되지 않는 형식입니다.", current_line);
 }
@@ -448,8 +452,9 @@ shared_ptr<Object> Evaluator::evalArrayIndexExpression(shared_ptr<Object> array,
     if (0 <= actualIdx && actualIdx < static_cast<long long>(arr->elements.size())) {
         return arr->elements[actualIdx];
     }
-    throw RuntimeException("배열의 범위 밖 값이 인덱스로 입력되었습니다. (인덱스: "
-                           + to_string(idx->value) + ", 길이: " + to_string(arr->elements.size()) + ")", current_line);
+    throw RuntimeException("배열의 범위 밖 인덱스입니다: 인덱스 " + to_string(idx->value) + ", 배열 크기 "
+                               + to_string(arr->elements.size()),
+        current_line);
 }
 
 shared_ptr<Object> Evaluator::evalStringIndexExpression(shared_ptr<Object> str, shared_ptr<Object> index) {
@@ -461,7 +466,9 @@ shared_ptr<Object> Evaluator::evalStringIndexExpression(shared_ptr<Object> str, 
         actualIdx = len + actualIdx;
     }
     if (actualIdx < 0 || actualIdx >= len) {
-        throw RuntimeException("문자열의 범위 밖 값이 인덱스로 입력되었습니다.", current_line);
+        throw RuntimeException(
+            "문자열의 범위 밖 인덱스입니다: 인덱스 " + to_string(idx->value) + ", 문자열 길이 " + to_string(len),
+            current_line);
     }
     return make_shared<String>(utf8::nthCodePoint(s->value, static_cast<size_t>(actualIdx)));
 }
@@ -567,35 +574,16 @@ shared_ptr<Object> Evaluator::evalMethodCall(shared_ptr<Object> obj, const strin
         return evalHigherOrderCall(method, arguments);
     }
     // String 메서드
-    if (dynamic_cast<String*>(obj.get()) || dynamic_cast<Array*>(obj.get()) || dynamic_cast<HashMap*>(obj.get())) {
-        // 매핑 테이블: 메서드명 -> 내장함수명
-        static const map<string, string> methodMap = {
-            {"길이", "길이"},
-            {"대문자", "대문자"},
-            {"소문자", "소문자"},
-            {"자르기", "자르기"},
-            {"분리", "분리"},
-            {"치환", "치환"},
-            {"포함", "포함"},
-            {"찾기", "찾기"},
-            {"뒤집기", "뒤집기"},
-            {"정렬", "정렬"},
-            {"추가", "추가"},
-            {"삭제", "삭제"},
-            {"조각", "조각"},
-            {"키목록", "키목록"},
-            {"설정", "설정"},
-            {"타입", "타입"},
-        };
-        auto it = methodMap.find(method);
-        if (it != methodMap.end()) {
-            auto builtinIt = builtins.find(it->second);
+    if (dynamic_cast<String*>(obj.get()) || dynamic_cast<Array*>(obj.get()) || dynamic_cast<HashMap*>(obj.get())
+        || dynamic_cast<Tuple*>(obj.get())) {
+        {
+            auto builtinIt = builtins.find(method);
             if (builtinIt != builtins.end()) {
                 // obj를 첫 번째 인자로 삽입
                 vector<shared_ptr<Object>> allArgs;
                 allArgs.push_back(obj);
                 allArgs.insert(allArgs.end(), arguments.begin(), arguments.end());
-                return builtinIt->second->function(allArgs);
+                return callBuiltin(*builtinIt->second, allArgs);
             }
         }
     }
@@ -637,7 +625,7 @@ shared_ptr<Object> Evaluator::evalMethodCall(shared_ptr<Object> obj, const strin
                 bindParent(methodEnv.get(), *instance, definingClass);
 
                 for (size_t j = 0; j < fn->parameters.size(); j++) {
-                    methodEnv->Set(fn->parameters[j]->name, arguments[j]);
+                    methodEnv->Declare(fn->parameters[j]->name, arguments[j], fn->parameterTypes[j]->text, true);
                 }
 
                 return runFunctionBody(fn, methodEnv.get());

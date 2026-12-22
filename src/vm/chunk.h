@@ -15,6 +15,7 @@ struct CompiledFunction : public Object {
     std::vector<uint8_t> code;
     std::vector<std::shared_ptr<Object>> constants;
     std::vector<long long> lines;   // lines[i] = 소스 줄 번호 for code[i]
+    long long currentLine = 0; // 컴파일 중인 문장·식의 줄. 줄을 0으로 넘긴 명령에 붙인다
 
     std::string name;
     int arity = 0;
@@ -40,7 +41,7 @@ struct CompiledFunction : public Object {
 
     size_t emitByte(uint8_t byte, long long line) {
         code.push_back(byte);
-        lines.push_back(line);
+        lines.push_back(line > 0 ? line : currentLine);
         return code.size() - 1;
     }
 

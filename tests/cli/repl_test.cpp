@@ -2000,5 +2000,5 @@ TEST_F(ReplTest, EofFlushesPendingBlockBothBackends) {
 TEST(ReplFileModeTest, RuntimeErrorShowsLineAndSource) {
     auto result = test_helper::runSourceFile("출력(\"앞\")\n정수 x = 1 / 0\n", /*useVM=*/true, TypeCheckMode::Off);
 
-    EXPECT_EQ(result.output, "앞\n[2행] 에러: [줄 2] 0으로 나눌 수 없습니다.\n  정수 x = 1 / 0\n");
+    EXPECT_EQ(result.output, "앞\n[2행] 에러: 0으로 나눌 수 없습니다.\n  정수 x = 1 / 0\n");
 }

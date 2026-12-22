@@ -43,6 +43,8 @@ inline std::string typeToKorean(ObjectType ot) {
     return "알 수 없음";
 }
 
+inline constexpr const char* kNotIterableMessage = "각각 반복문은 배열, 튜플, 문자열 또는 제너레이터만 지원합니다.";
+
 // 선언 타입명(한글) ↔ 값 타입 호환 — 공통 선언 호환 규칙 (런타임 일관성 spec D1).
 // Optional/클래스 검사는 호출측에서 처리. 승격 없음 (정수↔실수 불일치).
 inline bool declTypeMatches(const std::string& typeName, ObjectType valueType) {

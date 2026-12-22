@@ -29,6 +29,7 @@ namespace {
         case OpCode::OP_INTERPOLATE:
         case OpCode::OP_TYPE_CHECK:
         case OpCode::OP_DECL_CHECK:
+        case OpCode::OP_ASSIGN_CHECK:
         case OpCode::OP_IMPORT:
         case OpCode::OP_SET_LOCAL_POP:
         case OpCode::OP_SET_GLOBAL_POP:

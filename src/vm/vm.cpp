@@ -1,13 +1,13 @@
 #include "vm/vm.h"
 
+#include "common/utf8.h"
+#include "runtime/builtin_registry.h"
+#include "runtime/checked_int.h"
 #include "runtime/environment.h"
 #include "runtime/runtime_exception.h"
+#include "runtime/type_match.h"
 #include "syntax/lexer.h"
-#include "runtime/builtin_registry.h"
 #include "syntax/parser.h"
-#include "common/utf8.h"
-#include "runtime/checked_int.h"
-#include "runtime/type_names.h"
 #include "vm/compiler.h"
 #include "vm/vm_internal.h"
 #include <algorithm>
@@ -51,6 +51,10 @@ bool VM::tryLengthOf(const VMValue& arg, long long& out) {
     }
     if (auto* hm = dynamic_cast<HashMap*>(o)) {
         out = static_cast<long long>(hm->pairs.size());
+        return true;
+    }
+    if (auto* tuple = dynamic_cast<Tuple*>(o)) {
+        out = static_cast<long long>(tuple->elements.size());
         return true;
     }
     return false;
@@ -528,7 +532,10 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
                 opTypeCheck();
                 break;
             case OpCode::OP_DECL_CHECK:
-                opDeclCheck();
+                checkDeclaredType(assignment_error::kDeclaration);
+                break;
+            case OpCode::OP_ASSIGN_CHECK:
+                checkDeclaredType(assignment_error::kAssignment);
                 break;
             case OpCode::OP_ASSERT_BOOL:
                 opAssertBool();
@@ -564,6 +571,8 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
             }
             throw;
         } catch (const std::exception& e) {
+            const long long line = currentLine(); // 프레임을 걷어내기 전의 줄
+            const string message = RuntimeException(e.what(), line).what();
             // 이 run()이 시작되기 전에 열린 시도 블록은 바깥 run()이 처리한다.
             if (!exceptionHandlers.empty() && exceptionHandlers.back().frameDepth > static_cast<int>(stopDepth)) {
                 auto handler = exceptionHandlers.back();
@@ -574,11 +583,11 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
                 while (frames.size() > static_cast<size_t>(handler.frameDepth)) {
                     frames.pop_back();
                 }
-                push(VMValue::Obj(make_shared<String>(string(e.what()))));
+                push(VMValue::Obj(make_shared<String>(message)));
                 currentFrame().ip = handler.catchIp;
                 continue;
             }
-            throw RuntimeException(string(e.what()), currentLine());
+            throw RuntimeException(e.what(), line);
         }
     }
 

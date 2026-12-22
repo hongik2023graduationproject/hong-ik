@@ -181,7 +181,6 @@ Any expression works inside `{...}` — indexing, member access, arithmetic, cal
     출력(n)    // 0, 1, 2
 ```
 
-> The static type checker currently emits a TC302 warning when iterating a generator; execution is unaffected.
 
 ### Higher-Order Functions (Lambda/Map/Filter/Reduce)
 

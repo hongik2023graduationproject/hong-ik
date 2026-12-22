@@ -40,8 +40,8 @@ void Compiler::endScope(long long line) {
 }
 
 
-uint16_t Compiler::declareLocal(const string& name) {
-    current->locals.push_back({name, current->scopeDepth, false});
+uint16_t Compiler::declareLocal(const string& name, const string& typeName) {
+    current->locals.push_back({name, current->scopeDepth, false, typeName});
     return static_cast<uint16_t>(current->locals.size() - 1);
 }
 
@@ -95,6 +95,12 @@ shared_ptr<CompiledFunction> Compiler::Compile(shared_ptr<Program> program) {
     state.function       = make_shared<CompiledFunction>();
     state.function->name = "";
     current              = &state;
+
+    for (const auto& stmt : program->statements) {
+        if (auto* declaration = dynamic_cast<InitializationStatement*>(stmt.get())) {
+            globalTypes[declaration->name] = declaredTypeName(declaration->type, declaration->isOptional);
+        }
+    }
 
     for (size_t i = 0; i < program->statements.size(); i++) {
         bool isLast = (i == program->statements.size() - 1);

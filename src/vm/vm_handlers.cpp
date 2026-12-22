@@ -1,12 +1,12 @@
 // VM — opcode 핸들러 구현 (Phase 2-2 분할: 실행 루프·스택·binaryOp는 vm.cpp 참조)
-#include "runtime/environment.h"
-#include "runtime/runtime_exception.h"
-#include "runtime/checked_int.h"
-#include "runtime/path_utils.h"
-#include "runtime/slice_utils.h"
-#include "syntax/source.h"
-#include "runtime/type_names.h"
 #include "common/utf8.h"
+#include "runtime/checked_int.h"
+#include "runtime/environment.h"
+#include "runtime/path_utils.h"
+#include "runtime/runtime_exception.h"
+#include "runtime/slice_utils.h"
+#include "runtime/type_match.h"
+#include "syntax/source.h"
 #include "vm/compiler.h"
 #include "vm/vm.h"
 #include "vm/vm_internal.h"
@@ -68,7 +68,11 @@ void VM::opSetGlobal() {
     auto& frame      = currentFrame();
     uint16_t nameIdx = readUint16();
     auto* name       = static_cast<String*>(checkedConstant(frame.function->constants, nameIdx, currentLine()).get());
-    globals[name->value] = peek(0);
+    auto it          = globals.find(name->value);
+    if (it == globals.end()) {
+        throw RuntimeException(assignment_error::kUndeclared + name->value, currentLine());
+    }
+    it->second = peek(0);
 }
 
 void VM::opDefineGlobal() {
@@ -297,14 +301,9 @@ void VM::callFunction(CompiledFunction* fn, uint8_t argCount, Closure* closure) 
     pushFrame(std::move(newFrame));
 }
 
-// 값이 선언된 타입 이름에 맞는지. 클래스는 자손 인스턴스도 받는다.
 static bool valueMatchesTypeName(const VMValue& value, const string& typeName) {
-    if (value.isObject()) {
-        if (auto* instance = dynamic_cast<Instance*>(value.asObject().get())) {
-            return instance->isA(typeName);
-        }
-    }
-    return declTypeMatches(typeName, vmValueToObjectType(value));
+    return value.isObject() ? matchesTypeName(*value.asObject(), typeName)
+                            : declTypeMatches(typeName, vmValueToObjectType(value));
 }
 
 void VM::checkArgumentTypes(CompiledFunction* fn) {
@@ -525,7 +524,9 @@ void VM::opIndexGet() {
             actualIdx = len + actualIdx;
         }
         if (actualIdx < 0 || actualIdx >= len) {
-            throw RuntimeException("문자열의 범위 밖 인덱스입니다.", currentLine());
+            throw RuntimeException(
+                "문자열의 범위 밖 인덱스입니다: 인덱스 " + to_string(idxVal) + ", 문자열 길이 " + to_string(len),
+                currentLine());
         }
         push(VMValue::Obj(make_shared<String>(cps[actualIdx])));
     } else if (auto* hm = colObj ? dynamic_cast<HashMap*>(colObj) : nullptr) {
@@ -535,15 +536,22 @@ void VM::opIndexGet() {
         }
         auto it = hm->pairs.find(key->value);
         if (it == hm->pairs.end()) {
-            throw RuntimeException("사전에 키가 존재하지 않습니다.", currentLine());
+            throw RuntimeException("사전에 키 '" + key->value + "'이(가) 존재하지 않습니다.", currentLine());
         }
         push(VMValue::fromObject(it->second));
     } else if (auto* tup = colObj ? dynamic_cast<Tuple*>(colObj) : nullptr) {
         long long idxVal;
-        if (!vmIndexAsInt(index, idxVal) || idxVal < 0 || idxVal >= static_cast<long long>(tup->elements.size())) {
-            throw RuntimeException("튜플의 범위 밖 인덱스입니다.", currentLine());
+        if (!vmIndexAsInt(index, idxVal)) {
+            throw RuntimeException("튜플 인덱스는 정수여야 합니다.", currentLine());
         }
-        push(VMValue::fromObject(tup->elements[idxVal]));
+        const auto size           = static_cast<long long>(tup->elements.size());
+        const long long actualIdx = idxVal < 0 ? idxVal + size : idxVal;
+        if (actualIdx < 0 || actualIdx >= size) {
+            throw RuntimeException(
+                "튜플의 범위 밖 인덱스입니다: 인덱스 " + to_string(idxVal) + ", 튜플 크기 " + to_string(size),
+                currentLine());
+        }
+        push(VMValue::fromObject(tup->elements[actualIdx]));
     } else {
         throw RuntimeException("인덱스 연산이 지원되지 않는 형식입니다.", currentLine());
     }
@@ -660,7 +668,7 @@ void VM::opInvoke() {
     // 내장 타입에 대한 메서드 호출 지원
     if (obj.isObject()
         && (dynamic_cast<String*>(obj.asObject().get()) || dynamic_cast<Array*>(obj.asObject().get())
-            || dynamic_cast<HashMap*>(obj.asObject().get()))) {
+            || dynamic_cast<HashMap*>(obj.asObject().get()) || dynamic_cast<Tuple*>(obj.asObject().get()))) {
         auto bit = builtins.find(methodName->value);
         if (bit != builtins.end()) {
             builtinArgs_.clear();
@@ -737,11 +745,13 @@ void VM::opTryEnd() {
 
 void VM::opIterInit() {
     auto iterable = pop().toObject();
-    // 비순회형은 침묵 0회 순회 대신 에러 (런타임 일관성 D5 — evaluator와 동일 메시지).
-    // GeneratorObject는 기존 동작 유지 (VM 제너레이터 순회 부재는 별도 이슈 — spec 부록 B #7).
-    if (!dynamic_cast<Array*>(iterable.get()) && !dynamic_cast<String*>(iterable.get())
-        && !dynamic_cast<GeneratorObject*>(iterable.get())) {
-        throw RuntimeException("각각 반복문은 배열, 문자열 또는 제너레이터만 지원합니다.", currentLine());
+    if (auto* tuple = dynamic_cast<Tuple*>(iterable.get())) {
+        auto elements      = make_shared<Array>();
+        elements->elements = tuple->elements;
+        iterable           = elements;
+    }
+    if (!dynamic_cast<Array*>(iterable.get()) && !dynamic_cast<String*>(iterable.get())) {
+        throw RuntimeException(kNotIterableMessage, currentLine());
     }
     auto iter      = make_shared<IteratorState>();
     iter->iterable = iterable;
@@ -934,28 +944,22 @@ void VM::opAssertBool() {
     }
 }
 
-// 선언 타입 검사 (런타임 일관성 D1). 스택 최상단(선언 값)을 peek — pop하지 않는다
-// (이후 OP_DEFINE_GLOBAL/declareLocal이 같은 값을 사용). evaluator와 동일 규칙·메시지.
-void VM::opDeclCheck() {
-    uint16_t typeIdx = readUint16();
-    auto typeNameObj = checkedConstant(currentFrame().function->constants, typeIdx, currentLine());
-    string typeName  = typeNameObj->ToString();
-
-    bool optional = !typeName.empty() && typeName.back() == '?';
-    if (optional) {
-        typeName.pop_back();
-    }
-
+// 스택 맨 위의 값이 명령에 적힌 타입 이름에 맞는지 본다. 값은 그대로 둔다 (다음 명령이 변수에 넣는다).
+void VM::checkDeclaredType(const char* mismatchMessage) {
+    const uint16_t typeIdx = readUint16();
+    const auto& declared =
+        static_cast<String*>(checkedConstant(currentFrame().function->constants, typeIdx, currentLine()).get())->value;
+    const bool optional  = declared.ends_with('?');
     const VMValue& value = peek(0);
     if (value.isNull()) {
-        if (optional) {
-            return; // 타입? <- 없음 허용
+        if (!optional) {
+            throw RuntimeException(assignment_error::kNull, currentLine());
         }
-        throw RuntimeException("선언에서 자료형과 값의 타입이 일치하지 않습니다.", currentLine());
+        return;
     }
-
-    if (!valueMatchesTypeName(value, typeName)) {
-        throw RuntimeException("선언에서 자료형과 값의 타입이 일치하지 않습니다.", currentLine());
+    const bool matches = valueMatchesTypeName(value, optional ? declared.substr(0, declared.size() - 1) : declared);
+    if (!matches) {
+        throw RuntimeException(mismatchMessage, currentLine());
     }
 }
 

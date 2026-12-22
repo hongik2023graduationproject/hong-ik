@@ -181,8 +181,10 @@ int Repl::FileMode(const string& filename) {
         } else {
             object = evaluator->Evaluate(program);
         }
-        // Null 객체는 출력하지 않는다 (builtin 부수효과 호출의 결과).
-        if (object != nullptr && !dynamic_cast<Null*>(object.get())) {
+        // 마지막 문장이 식일 때만 값을 보여 준다. 내장 함수 호출이 남긴 Null은 뺀다.
+        const bool endsWithExpression =
+            !program->statements.empty() && dynamic_cast<ExpressionStatement*>(program->statements.back().get());
+        if (endsWithExpression && object != nullptr && !dynamic_cast<Null*>(object.get())) {
             cout << object->ToString() << endl;
         }
     } catch (const RuntimeException& e) {
@@ -195,7 +197,9 @@ int Repl::FileMode(const string& filename) {
             errorLine = std::stoll(match[1].str());
         }
         if (errorLine > 0 && errorLine <= static_cast<long long>(sourceLines.size())) {
-            cout << withSourceLine(msg, errorLine, sourceLines[errorLine - 1]) << endl;
+            // 줄 번호는 앞머리에 있으니 본문에서는 뺀다.
+            const string body = std::regex_replace(msg, std::regex("^\\[줄 [0-9]+\\] "), "");
+            cout << withSourceLine(body, errorLine, sourceLines[errorLine - 1]) << endl;
         } else {
             cout << "Error: " << msg << endl;
         }

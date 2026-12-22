@@ -11,6 +11,17 @@ using namespace std;
 
 
 void Compiler::compileExpression(Expression* expr) {
+    auto& function           = chunk();
+    const long long previous = function.currentLine;
+    if (expr->line > 0) {
+        function.currentLine = expr->line;
+    }
+    compileExpressionNode(expr);
+    function.currentLine = previous;
+}
+
+
+void Compiler::compileExpressionNode(Expression* expr) {
     if (auto* e = dynamic_cast<IntegerLiteral*>(expr)) {
         long long line = e->token ? e->token->line : 0;
         emitConstant(make_shared<Integer>(e->value), line);

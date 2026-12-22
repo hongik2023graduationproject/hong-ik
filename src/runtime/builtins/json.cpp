@@ -1,8 +1,7 @@
-#include "runtime/built_in.h"
-
-#include "runtime/checked_int.h"
 #include "common/json_util.h"
-
+#include "runtime/built_in.h"
+#include "runtime/checked_int.h"
+#include <cmath>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -251,9 +250,8 @@ string serializeToJson(const shared_ptr<Object>& obj) {
         return to_string(i->value);
     }
     if (auto* f = dynamic_cast<Float*>(obj.get())) {
-        ostringstream oss;
-        oss << f->value;
-        return oss.str();
+        // JSON에는 무한대와 NaN이 없다.
+        return std::isfinite(f->value) ? f->ToString() : "null";
     }
     if (auto* b = dynamic_cast<Boolean*>(obj.get())) {
         return b->value ? "true" : "false";

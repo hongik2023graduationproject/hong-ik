@@ -1,10 +1,11 @@
 #ifndef OBJECT_H
 #define OBJECT_H
 
-#include "syntax/ast/expressions.h"
-#include "syntax/ast/statements.h"
 #include "common/utf8.h"
 #include "runtime/object_type.h"
+#include "syntax/ast/expressions.h"
+#include "syntax/ast/statements.h"
+#include <charconv>
 #include <map>
 #include <memory>
 #include <string>
@@ -45,13 +46,12 @@ public:
     double value;
 
     std::string ToString() override {
-        std::string s = std::to_string(value);
-        // 불필요한 후행 0 제거
-        size_t dot = s.find('.');
-        if (dot != std::string::npos) {
-            size_t last = s.find_last_not_of('0');
-            if (last == dot) last++;
-            s = s.substr(0, last + 1);
+        // 다시 읽으면 같은 값이 되는 가장 짧은 표기. 정수와 구분되도록 소수점이 없으면 ".0"을 붙인다.
+        char buffer[32];
+        const auto end = std::to_chars(buffer, buffer + sizeof(buffer), value).ptr;
+        std::string s(buffer, end);
+        if (s.find_first_not_of("-0123456789") == std::string::npos) {
+            s += ".0";
         }
         return s;
     }

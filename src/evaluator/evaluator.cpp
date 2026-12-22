@@ -4,8 +4,9 @@
 #include "runtime/environment.h"
 #include "runtime/path_utils.h"
 #include "runtime/runtime_exception.h"
-#include "runtime/type_names.h"
+#include "runtime/type_match.h"
 #include "syntax/ast/expressions.h"
+#include "syntax/ast/generator.h"
 #include "syntax/ast/literals.h"
 #include "syntax/source.h"
 #include <filesystem>
@@ -53,25 +54,6 @@ shared_ptr<Object> Evaluator::Evaluate(shared_ptr<Program> program) {
     return eval(program.get(), environment.get());
 }
 
-long long Evaluator::getLineFromNode(Node* node) {
-    // 토큰을 가진 Expression들에서 줄 번호 추출
-    if (auto* e = dynamic_cast<InfixExpression*>(node)) return e->token ? e->token->line : 0;
-    if (auto* e = dynamic_cast<PrefixExpression*>(node)) return e->token ? e->token->line : 0;
-    if (auto* e = dynamic_cast<PostfixExpression*>(node)) return e->token ? e->token->line : 0;
-    if (auto* e = dynamic_cast<IntegerLiteral*>(node)) return e->token ? e->token->line : 0;
-    if (auto* e = dynamic_cast<FloatLiteral*>(node)) return e->token ? e->token->line : 0;
-    if (auto* e = dynamic_cast<BooleanLiteral*>(node)) return e->token ? e->token->line : 0;
-    if (auto* e = dynamic_cast<StringLiteral*>(node)) return e->token ? e->token->line : 0;
-    if (auto* e = dynamic_cast<InterpolatedStringLiteral*>(node)) return e->token ? e->token->line : 0;
-    if (auto* e = dynamic_cast<NullLiteral*>(node)) return e->token ? e->token->line : 0;
-    if (auto* e = dynamic_cast<ArrayLiteral*>(node)) return e->token ? e->token->line : 0;
-    // Statement들에서 토큰 기반 줄 번호 추출
-    if (auto* s = dynamic_cast<InitializationStatement*>(node)) return s->type ? s->type->line : 0;
-    if (auto* s = dynamic_cast<CompoundAssignmentStatement*>(node)) return s->op ? s->op->line : 0;
-    if (auto* s = dynamic_cast<FunctionStatement*>(node)) return s->returnType ? s->returnType->line : 0;
-    return 0;
-}
-
 shared_ptr<Object> Evaluator::eval(Node* node, Environment* environment) {
     // 샌드박스 제한 체크 (시간 초과)
     checkLimits();
@@ -86,9 +68,9 @@ shared_ptr<Object> Evaluator::eval(Node* node, Environment* environment) {
         ~RecursionGuard() { depth--; }
     } guard{recursionDepth};
 
-    // 노드에서 줄 번호 추출 (0이 아닌 경우에만 갱신)
-    long long nodeLine = getLineFromNode(node);
-    if (nodeLine > 0) current_line = nodeLine;
+    if (node->line > 0) {
+        current_line = node->line;
+    }
 
     // program
     if (auto* program = dynamic_cast<Program*>(node)) {
@@ -164,7 +146,7 @@ shared_ptr<Object> Evaluator::applyFunction(shared_ptr<Object> function, std::ve
 
     if (auto* builtin_object = dynamic_cast<Builtin*>(function.get())) {
         // builtin은 항상 non-null Object를 반환한다 (void 의미는 Null 객체로 표현).
-        auto evaluated = builtin_object->function(arguments);
+        auto evaluated = callBuiltin(*builtin_object, arguments);
         if (builtin_object->returnType != nullptr) {
             if (typeCheck(builtin_object->returnType.get(), evaluated)) return evaluated;
             throw RuntimeException("함수 반환 타입과 실제 반환의 타입이 일치하지 않습니다.", current_line);
@@ -175,15 +157,35 @@ shared_ptr<Object> Evaluator::applyFunction(shared_ptr<Object> function, std::ve
     throw RuntimeException("함수가 존재하지 않습니다.", current_line);
 }
 
+// 내장 함수의 오류에는 줄 번호가 없으므로 부른 줄을 붙인다.
+shared_ptr<Object> Evaluator::callBuiltin(Builtin& builtin, const vector<shared_ptr<Object>>& arguments) {
+    try {
+        return builtin.function(arguments);
+    } catch (const RuntimeException&) {
+        throw;
+    } catch (const std::exception& e) {
+        throw RuntimeException(e.what(), current_line);
+    }
+}
+
 // 함수와 메서드의 본문을 실행하고 반환 타입을 확인한다.
 shared_ptr<Object> Evaluator::runFunctionBody(Function* fn, Environment* environment) {
-    if (containsYield(fn->body.get())) {
-        auto generator = make_shared<GeneratorObject>();
-        evalGeneratorBody(fn->body.get(), environment, generator->values);
-        return generator;
-    }
+    auto generator = containsYield(fn->body.get()) ? make_shared<GeneratorObject>() : nullptr;
+    struct YieldScope {
+        GeneratorObject*& active;
+        GeneratorObject* outer;
+        YieldScope(GeneratorObject*& active, GeneratorObject* inner) : active(active), outer(active) {
+            active = inner;
+        }
+        ~YieldScope() {
+            active = outer;
+        }
+    } yieldScope(activeGenerator, generator.get());
 
     auto evaluated = eval(fn->body.get(), environment);
+    if (generator) {
+        return generator;
+    }
     if (fn->returnType == nullptr) {
         // 반환 타입을 쓰지 않은 함수는 '리턴'한 값만 돌려준다. 마지막 문장의 값은 반환값이 아니다.
         return dynamic_cast<ReturnValue*>(evaluated.get()) ? unwrapReturnValue(evaluated) : make_shared<Null>();
@@ -200,10 +202,8 @@ shared_ptr<Object> Evaluator::runFunctionBody(Function* fn, Environment* environ
 shared_ptr<Environment> Evaluator::extendFunctionEnvironment(Function* function, std::vector<shared_ptr<Object>> arguments) {
     auto env = make_shared<Environment>(function->env);
     for (size_t i = 0; i < function->parameters.size(); i++) {
-        env->Set(function->parameters[i]->name, arguments[i]);
-        if (i < function->parameterOptionals.size() && function->parameterOptionals[i]) {
-            env->SetOptional(function->parameters[i]->name);
-        }
+        const bool optional = i < function->parameterOptionals.size() && function->parameterOptionals[i];
+        env->Declare(function->parameters[i]->name, arguments[i], function->parameterTypes[i]->text, optional);
     }
     return env;
 }
@@ -223,154 +223,12 @@ bool Evaluator::typeCheck(Token* type, const shared_ptr<Object>& value) {
     if (target == nullptr) return false;
     if (dynamic_cast<Null*>(target)) return true;
 
-    if (type->type == TokenType::정수) return dynamic_cast<Integer*>(target) != nullptr;
-    if (type->type == TokenType::실수) return dynamic_cast<Float*>(target) != nullptr;
-    if (type->type == TokenType::문자) return dynamic_cast<String*>(target) != nullptr;
-    if (type->type == TokenType::논리) return dynamic_cast<Boolean*>(target) != nullptr;
-    if (type->type == TokenType::배열) return dynamic_cast<Array*>(target) != nullptr;
-    if (type->type == TokenType::사전) return dynamic_cast<HashMap*>(target) != nullptr;
-    if (type->type == TokenType::함수) return dynamic_cast<Function*>(target) != nullptr || dynamic_cast<Builtin*>(target) != nullptr;
-
-    // 키워드가 아닌 타입 이름: 클래스(자손 인스턴스 포함)나 튜플
-    if (type->type == TokenType::IDENTIFIER) {
-        if (auto* inst = dynamic_cast<Instance*>(target)) {
-            return inst->isA(type->text);
-        }
-        return declTypeMatches(type->text, target->type);
-    }
-
-    return true;
+    return matchesTypeName(*target, type->text);
 }
 
 bool Evaluator::typeCheck(ObjectType type, const shared_ptr<Object>& value) {
     if (dynamic_cast<Null*>(value.get())) return true;
     return type == value->type;
-}
-
-bool Evaluator::containsYield(BlockStatement* block) {
-    if (!block) return false;
-    for (auto& stmt : block->statements) {
-        if (dynamic_cast<YieldStatement*>(stmt.get())) return true;
-        if (auto* whileStmt = dynamic_cast<WhileStatement*>(stmt.get())) {
-            if (containsYield(whileStmt->body.get())) return true;
-        }
-        if (auto* ifStmt = dynamic_cast<IfStatement*>(stmt.get())) {
-            if (containsYield(ifStmt->consequence.get())) return true;
-            if (containsYield(ifStmt->then.get())) return true;
-        }
-        if (auto* forEachStmt = dynamic_cast<ForEachStatement*>(stmt.get())) {
-            if (containsYield(forEachStmt->body.get())) return true;
-        }
-        if (auto* forRangeStmt = dynamic_cast<ForRangeStatement*>(stmt.get())) {
-            if (containsYield(forRangeStmt->body.get())) return true;
-        }
-    }
-    return false;
-}
-
-shared_ptr<Object> Evaluator::evalGeneratorBody(Node* node, Environment* environment, vector<shared_ptr<Object>>& yieldValues) {
-    checkLimits();
-
-    if (++recursionDepth > MAX_RECURSION_DEPTH) {
-        recursionDepth--;
-        throw RuntimeException("최대 재귀 깊이(" + to_string(MAX_RECURSION_DEPTH) + ")를 초과했습니다.", current_line);
-    }
-    struct RecursionGuard {
-        int& depth;
-        ~RecursionGuard() { depth--; }
-    } guard{recursionDepth};
-
-    long long nodeLine = getLineFromNode(node);
-    if (nodeLine > 0) current_line = nodeLine;
-
-    if (auto* block_statement = dynamic_cast<BlockStatement*>(node)) {
-        return evalGeneratorBlockStatement(block_statement->statements, environment, yieldValues);
-    }
-    if (auto* yield_statement = dynamic_cast<YieldStatement*>(node)) {
-        auto value = eval(yield_statement->expression.get(), environment);
-        yieldValues.push_back(value);
-        return nullptr;
-    }
-    if (auto* if_statement = dynamic_cast<IfStatement*>(node)) {
-        auto condition = eval(if_statement->condition.get(), environment);
-        if (auto* boolean = dynamic_cast<Boolean*>(condition.get())) {
-            if (boolean->value) {
-                return evalGeneratorBody(if_statement->consequence.get(), environment, yieldValues);
-            } else if (if_statement->then != nullptr) {
-                return evalGeneratorBody(if_statement->then.get(), environment, yieldValues);
-            }
-        }
-        return nullptr;
-    }
-    if (auto* while_statement = dynamic_cast<WhileStatement*>(node)) {
-        shared_ptr<Object> result = nullptr;
-        while (true) {
-            if (limiter) limiter->incrementLoopCounter();
-            auto condition = eval(while_statement->condition.get(), environment);
-            auto* boolean = dynamic_cast<Boolean*>(condition.get());
-            if (!boolean) {
-                throw RuntimeException("반복문의 조건은 참/거짓 값이어야 합니다.", current_line);
-            }
-            if (!boolean->value) break;
-            auto loopEnv = make_shared<Environment>(environment->shared_from_this());
-            result = evalGeneratorBody(while_statement->body.get(), loopEnv.get(), yieldValues);
-            if (dynamic_cast<ContinueSignal*>(result.get())) continue;
-            if (dynamic_cast<BreakSignal*>(result.get())) return nullptr;
-            if (dynamic_cast<ReturnValue*>(result.get())) return result;
-        }
-        return result;
-    }
-    if (auto* for_range = dynamic_cast<ForRangeStatement*>(node)) {
-        auto startVal = eval(for_range->startExpr.get(), environment);
-        auto endVal = eval(for_range->endExpr.get(), environment);
-        auto* startInt = dynamic_cast<Integer*>(startVal.get());
-        auto* endInt = dynamic_cast<Integer*>(endVal.get());
-        if (!startInt || !endInt) {
-            throw RuntimeException("반복 범위의 시작과 끝은 정수이어야 합니다.", current_line);
-        }
-        shared_ptr<Object> result = nullptr;
-        for (long long i = startInt->value; i < endInt->value; i++) {
-            if (limiter) limiter->incrementLoopCounter();
-            auto loopEnv = make_shared<Environment>(environment->shared_from_this());
-            loopEnv->Set(for_range->varName, make_shared<Integer>(i));
-            result = evalGeneratorBody(for_range->body.get(), loopEnv.get(), yieldValues);
-            if (dynamic_cast<ContinueSignal*>(result.get())) continue;
-            if (dynamic_cast<BreakSignal*>(result.get())) return nullptr;
-            if (dynamic_cast<ReturnValue*>(result.get())) return result;
-        }
-        return result;
-    }
-    if (auto* foreach_statement = dynamic_cast<ForEachStatement*>(node)) {
-        auto iterable = eval(foreach_statement->iterable.get(), environment);
-        shared_ptr<Object> result = nullptr;
-        if (auto* array = dynamic_cast<Array*>(iterable.get())) {
-            for (auto& element : array->elements) {
-                if (limiter) limiter->incrementLoopCounter();
-                auto loopEnv = make_shared<Environment>(environment->shared_from_this());
-                loopEnv->Set(foreach_statement->elementName, element);
-                result = evalGeneratorBody(foreach_statement->body.get(), loopEnv.get(), yieldValues);
-                if (dynamic_cast<ContinueSignal*>(result.get())) continue;
-                if (dynamic_cast<BreakSignal*>(result.get())) return nullptr;
-                if (dynamic_cast<ReturnValue*>(result.get())) return result;
-            }
-        }
-        return result;
-    }
-    // For all other nodes, delegate to normal eval
-    return eval(node, environment);
-}
-
-shared_ptr<Object> Evaluator::evalGeneratorBlockStatement(const vector<shared_ptr<Statement>>& statements, Environment* environment, vector<shared_ptr<Object>>& yieldValues) {
-    shared_ptr<Object> result = nullptr;
-    for (const auto& statement : statements) {
-        result = evalGeneratorBody(statement.get(), environment, yieldValues);
-        if (result != nullptr) {
-            if (dynamic_cast<ReturnValue*>(result.get()) || dynamic_cast<BreakSignal*>(result.get()) || dynamic_cast<ContinueSignal*>(result.get())) {
-                return result;
-            }
-        }
-    }
-    return result;
 }
 
 shared_ptr<Object> Evaluator::evalImport(const string& filename, Environment* environment) {
@@ -474,7 +332,8 @@ shared_ptr<Object> Evaluator::instantiateClass(shared_ptr<Object> classDefObj, v
         bindParent(constructorEnv.get(), *instance, definingClass);
         size_t paramCount = min(classDef->constructorParams.size(), arguments.size());
         for (size_t i = 0; i < paramCount; i++) {
-            constructorEnv->Set(classDef->constructorParams[i]->name, arguments[i]);
+            constructorEnv->Declare(
+                classDef->constructorParams[i]->name, arguments[i], classDef->constructorParamTypes[i]->text, true);
         }
         eval(classDef->constructorBody.get(), constructorEnv.get());
     }

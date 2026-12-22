@@ -26,6 +26,8 @@ std::shared_ptr<Object> TypeOf::function(const std::vector<std::shared_ptr<Objec
     case ObjectType::TUPLE: return make_shared<String>("튜플");
     case ObjectType::CLASS_DEF: return make_shared<String>("클래스");
     case ObjectType::INSTANCE: return make_shared<String>("인스턴스");
+    case ObjectType::GENERATOR:
+        return make_shared<String>("제너레이터");
     default: return make_shared<String>("알수없음");
     }
 }

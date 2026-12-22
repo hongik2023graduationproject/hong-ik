@@ -39,6 +39,10 @@ private:
 
     std::shared_ptr<Object> evalStatement(Statement* statement, Environment* environment);
     std::shared_ptr<Object> evalInitializationStatement(InitializationStatement* initialization_statement, Environment* environment);
+    void checkDeclaredType(
+        const Object& value, const std::string& typeName, bool optional, const char* mismatchMessage) const;
+    std::shared_ptr<Object> assignVariable(
+        const std::string& name, std::shared_ptr<Object> value, Environment* environment);
     std::shared_ptr<Object> evalAssignmentStatement(AssignmentStatement* assignment_statement, Environment* environment);
     std::shared_ptr<Object> evalIndexAssignmentStatement(IndexAssignmentStatement* idx_assign, Environment* environment);
     std::shared_ptr<Object> evalCompoundAssignmentStatement(CompoundAssignmentStatement* compound_statement, Environment* environment);
@@ -95,6 +99,8 @@ private:
 
     std::shared_ptr<Object> evalSliceExpression(std::shared_ptr<Object> object, std::shared_ptr<Object> start, std::shared_ptr<Object> end);
 
+    GeneratorObject* activeGenerator = nullptr; // 지금 '생산'한 값이 들어갈 곳. 제너레이터 밖에서는 nullptr
+    std::shared_ptr<Object> callBuiltin(Builtin& builtin, const std::vector<std::shared_ptr<Object>>& arguments);
     std::shared_ptr<Object> runFunctionBody(Function* fn, Environment* environment);
     std::shared_ptr<Object> applyFunction(std::shared_ptr<Object> function, std::vector<std::shared_ptr<Object>> arguments);
 
@@ -116,7 +122,6 @@ private:
     static constexpr int MAX_RECURSION_DEPTH = 1000;
 
     // 노드에서 줄 번호를 추출
-    long long getLineFromNode(Node* node);
 
     std::set<std::string> importedFiles;
 
@@ -140,9 +145,6 @@ private:
     static void bindParent(Environment* environment, const Instance& instance, const ClassDef* definingClass);
 
     // 제너레이터 관련
-    bool containsYield(BlockStatement* block);
-    std::shared_ptr<Object> evalGeneratorBody(Node* node, Environment* environment, std::vector<std::shared_ptr<Object>>& yieldValues);
-    std::shared_ptr<Object> evalGeneratorBlockStatement(const std::vector<std::shared_ptr<Statement>>& statements, Environment* environment, std::vector<std::shared_ptr<Object>>& yieldValues);
 
     // 샌드박스 제한 체크 (시간 초과)
     void checkLimits();

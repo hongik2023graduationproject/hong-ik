@@ -171,7 +171,7 @@ private:
     void opSetUpvalue();
     void opRangeCheck();
     void opTypeCheck();
-    void opDeclCheck();
+    void checkDeclaredType(const char* mismatchMessage);
     void opAssertBool();
     void opImport();
     void opYield();

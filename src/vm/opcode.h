@@ -90,6 +90,7 @@ enum class OpCode : uint8_t {
     OP_RANGE_CHECK, // pop end, pop start, pop subject → push bool (start <= subject <= end)
     OP_TYPE_CHECK, // [uint16 typeIdx] pop subject → push bool (subject의 타입이 typeIdx와 일치)
     OP_DECL_CHECK, // [uint16 typeIdx] peek 값이 선언 타입과 호환되는지 검사, 불일치 시 예외 (런타임 일관성 D1)
+    OP_ASSIGN_CHECK, // [uint16 typeIdx] OP_DECL_CHECK와 같은 검사를 재대입에 쓴다 (오류 문구가 다르다)
     OP_ASSERT_BOOL, // peek 값이 논리가 아니면 예외 — &&/|| 피연산자 검사 (런타임 일관성 D4)
 
     OP_IMPORT, // [uint16 nameIdx] import and execute file
