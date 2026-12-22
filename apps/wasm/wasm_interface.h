@@ -1,16 +1,17 @@
 #ifndef WASM_INTERFACE_H
 #define WASM_INTERFACE_H
 
-#include <memory>
-#include <string>
-#include "runtime/io_interface.h"
-#include "runtime/execution_limiter.h"
-#include "wasm/highlight.h"
-#include "syntax/ast/program.h"
 #include "evaluator/evaluator.h"
+#include "runtime/execution_limiter.h"
+#include "runtime/io_interface.h"
+#include "syntax/ast/program.h"
 #include "vm/compiler.h"
 #include "vm/vm.h"
+#include "wasm/highlight.h"
 #include "wasm/memory_filesystem.h"
+#include <memory>
+#include <sstream>
+#include <string>
 
 // 웹 환경용 WASM 인터페이스
 class WasmInterface {
@@ -28,6 +29,9 @@ public:
 
     // 신택스 하이라이팅용 토큰 정보 반환 (JSON)
     std::string GetTokens(const std::string& code);
+
+    // '입력'이 한 줄씩 읽을 글. 다음 SetInput이나 Reset까지, 실행할 때마다 처음부터 읽는다.
+    void SetInput(const std::string& text);
 
     // 인터프리터 상태 초기화
     void Reset();
@@ -56,6 +60,9 @@ private:
 
     // 출력 캡처 버퍼
     std::string outputBuffer;
+
+    std::string inputText;
+    std::istringstream inputLines;
 
     // 백엔드 선택. VM은 5–10x 빠르고 S1/S4를 거치며 IOContext와 ExecutionLimiter가
     // 완전히 와이어업됐다. evaluator 경로는 SetBackend("evaluator")로 명시할 때만 사용.

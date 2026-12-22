@@ -1,13 +1,14 @@
 #include "vm/vm.h"
 
-#include "runtime/environment.h"
-#include "runtime/runtime_exception.h"
-#include "syntax/lexer.h"
-#include "runtime/builtin_registry.h"
-#include "syntax/parser.h"
 #include "common/utf8.h"
+#include "runtime/builtin_registry.h"
 #include "runtime/checked_int.h"
-#include "runtime/type_names.h"
+#include "runtime/environment.h"
+#include "runtime/equality.h"
+#include "runtime/runtime_exception.h"
+#include "runtime/type_match.h"
+#include "syntax/lexer.h"
+#include "syntax/parser.h"
 #include "vm/compiler.h"
 #include "vm/vm_internal.h"
 #include <algorithm>
@@ -29,6 +30,10 @@ VM::VM(IOContext* ioCtxPtr, ExecutionLimiter* limiterPtr) : ioCtx(ioCtxPtr), lim
     if (lenIt != builtins.end()) {
         lengthBuiltin_ = lenIt->second;
     }
+    sortBuiltin_         = builtins.at("정렬");
+    builtins["매핑"]     = make_shared<HigherOrderBuiltin>(HigherOrderBuiltin::Kind::Map);
+    builtins["걸러내기"] = make_shared<HigherOrderBuiltin>(HigherOrderBuiltin::Kind::Filter);
+    builtins["줄이기"]   = make_shared<HigherOrderBuiltin>(HigherOrderBuiltin::Kind::Reduce);
 }
 
 // '길이' fast path (spec D3). 지원 타입이 아니면 false — 호출측이 제네릭 경로로 폴스루해
@@ -50,7 +55,28 @@ bool VM::tryLengthOf(const VMValue& arg, long long& out) {
         out = static_cast<long long>(hm->pairs.size());
         return true;
     }
+    if (auto* tuple = dynamic_cast<Tuple*>(o)) {
+        out = static_cast<long long>(tuple->elements.size());
+        return true;
+    }
     return false;
+}
+
+VM::~VM() {
+    for (const auto& weak : closedUpvalues_) {
+        if (auto upvalue = weak.lock()) {
+            upvalue->closed = VMValue::Null();
+        }
+    }
+}
+
+// 오류를 시도 블록의 실패 쪽으로 넘긴다.
+void VM::unwindTo(const ExceptionHandler& handler, const string& message) {
+    closeUpvaluesFrom(handler.stackDepth);
+    stack.resize(handler.stackDepth);
+    frames.resize(static_cast<size_t>(handler.frameDepth));
+    push(VMValue::Obj(make_shared<String>(message)));
+    currentFrame().ip = handler.catchIp;
 }
 
 void VM::push(VMValue value) {
@@ -113,6 +139,12 @@ long long VM::currentLine() {
 }
 
 shared_ptr<Object> VM::Execute(shared_ptr<CompiledFunction> topLevel) {
+    // REPL은 VM 하나로 여러 번 실행한다. 앞 입력이 오류로 끝났으면 남은 것을 치운다.
+    closeUpvaluesFrom(0);
+    stack.clear();
+    frames.clear();
+    exceptionHandlers.clear();
+    importedModules.push_back(topLevel); // 앞 입력에서 만든 함수의 코드가 살아 있게 한다
     topLevelFn = topLevel;
     CallFrame frame;
     frame.function   = topLevel.get();
@@ -248,6 +280,11 @@ VMValue VM::binaryOp(OpCode op, const VMValue& left, const VMValue& right, long 
                 throw RuntimeException("0으로 나눌 수 없습니다.", line);
             }
             return VMValue::Float(lv / rv);
+        case OpCode::OP_MOD:
+            if (rv == 0.0) {
+                throw RuntimeException("0으로 나눌 수 없습니다.", line);
+            }
+            return VMValue::Float(std::fmod(lv, rv));
         case OpCode::OP_POW:
             return VMValue::Float(std::pow(lv, rv));
         case OpCode::OP_EQUAL:
@@ -285,6 +322,10 @@ VMValue VM::binaryOp(OpCode op, const VMValue& left, const VMValue& right, long 
 
     // String path -- need to convert to Object for complex operations
     if (left.isObject() && right.isObject()) {
+        if ((op == OpCode::OP_EQUAL || op == OpCode::OP_NOT_EQUAL)
+            && isComparableByEquality(*left.asObject(), *right.asObject())) {
+            return VMValue::Bool(valuesEqual(*left.asObject(), *right.asObject()) == (op == OpCode::OP_EQUAL));
+        }
         auto* ls = dynamic_cast<String*>(left.asObject().get());
         auto* rs = dynamic_cast<String*>(right.asObject().get());
         if (ls && rs) {
@@ -315,7 +356,7 @@ VMValue VM::binaryOp(OpCode op, const VMValue& left, const VMValue& right, long 
         line);
 }
 
-shared_ptr<Object> VM::run() {
+shared_ptr<Object> VM::run(size_t stopDepth) {
     while (true) {
         auto& frame = currentFrame();
         if (frame.ip >= frame.function->code.size()) {
@@ -420,6 +461,9 @@ shared_ptr<Object> VM::run() {
                     if (auto result = opReturn()) {
                         return *result;
                     }
+                    if (stopDepth > 0 && frames.size() == stopDepth) {
+                        return nullptr;
+                    }
                     break;
                 }
 
@@ -452,6 +496,9 @@ shared_ptr<Object> VM::run() {
             case OpCode::OP_INVOKE:
                 opInvoke();
                 break;
+            case OpCode::OP_INVOKE_PARENT:
+                opInvokeParent();
+                break;
 
             case OpCode::OP_TRY_BEGIN:
                 opTryBegin();
@@ -476,6 +523,9 @@ shared_ptr<Object> VM::run() {
             case OpCode::OP_GET_UPVALUE:
                 opGetUpvalue();
                 break;
+            case OpCode::OP_CLOSE_UPVALUES:
+                closeUpvaluesFrom(frame.slotOffset + readUint16());
+                break;
             case OpCode::OP_SET_UPVALUE:
                 opSetUpvalue();
                 break;
@@ -485,6 +535,16 @@ shared_ptr<Object> VM::run() {
                 break;
             case OpCode::OP_DUP:
                 push(peek(0));
+                break;
+            case OpCode::OP_DUP2:
+                push(peek(1));
+                push(peek(1));
+                break;
+            case OpCode::OP_JUMP_IF_PASSED:
+                opJumpIfPassed();
+                break;
+            case OpCode::OP_RANGE_CONTINUES:
+                opRangeContinues();
                 break;
 
             // 융합 명령 (peephole 산출): 기존 핸들러 + pop — 디스패치 1회 절약
@@ -512,6 +572,13 @@ shared_ptr<Object> VM::run() {
                 pop();
                 break;
 
+            case OpCode::OP_CASE_EQUAL:
+                {
+                    const auto value   = pop();
+                    const auto subject = pop();
+                    push(VMValue::Bool(valuesEqual(*subject.toObject(), *value.toObject())));
+                    break;
+                }
             case OpCode::OP_RANGE_CHECK:
                 opRangeCheck();
                 break;
@@ -519,7 +586,10 @@ shared_ptr<Object> VM::run() {
                 opTypeCheck();
                 break;
             case OpCode::OP_DECL_CHECK:
-                opDeclCheck();
+                checkDeclaredType(assignment_error::kDeclaration);
+                break;
+            case OpCode::OP_ASSIGN_CHECK:
+                checkDeclaredType(assignment_error::kAssignment);
                 break;
             case OpCode::OP_ASSERT_BOOL:
                 opAssertBool();
@@ -538,36 +608,28 @@ shared_ptr<Object> VM::run() {
                 throw RuntimeException(
                     "알 수 없는 바이트코드 명령입니다: " + to_string(static_cast<int>(instruction)), currentLine());
             }
-        } catch (const RuntimeException& e) {
-            if (!exceptionHandlers.empty()) {
-                auto handler = exceptionHandlers.back();
+        } catch (RuntimeException& e) {
+            e.setSource(currentFrame().function->source);
+            // 이 run()이 시작되기 전에 열린 시도 블록은 바깥 run()이 처리한다.
+            if (!exceptionHandlers.empty() && exceptionHandlers.back().frameDepth > static_cast<int>(stopDepth)) {
+                const auto handler = exceptionHandlers.back();
                 exceptionHandlers.pop_back();
-                while (stack.size() > handler.stackDepth) {
-                    stack.pop_back();
-                }
-                while (frames.size() > static_cast<size_t>(handler.frameDepth)) {
-                    frames.pop_back();
-                }
-                push(VMValue::Obj(make_shared<String>(string(e.what()))));
-                currentFrame().ip = handler.catchIp;
+                unwindTo(handler, e.what());
                 continue;
             }
             throw;
         } catch (const std::exception& e) {
-            if (!exceptionHandlers.empty()) {
-                auto handler = exceptionHandlers.back();
+            // 내장 함수의 오류에 줄과 파일을 붙인다. 프레임을 걷어내기 전에 만들어야 한다.
+            RuntimeException located(e.what(), currentLine());
+            located.setSource(currentFrame().function->source);
+            // 이 run()이 시작되기 전에 열린 시도 블록은 바깥 run()이 처리한다.
+            if (!exceptionHandlers.empty() && exceptionHandlers.back().frameDepth > static_cast<int>(stopDepth)) {
+                const auto handler = exceptionHandlers.back();
                 exceptionHandlers.pop_back();
-                while (stack.size() > handler.stackDepth) {
-                    stack.pop_back();
-                }
-                while (frames.size() > static_cast<size_t>(handler.frameDepth)) {
-                    frames.pop_back();
-                }
-                push(VMValue::Obj(make_shared<String>(string(e.what()))));
-                currentFrame().ip = handler.catchIp;
+                unwindTo(handler, located.what());
                 continue;
             }
-            throw RuntimeException(string(e.what()), currentLine());
+            throw located;
         }
     }
 
@@ -583,11 +645,8 @@ void VM::fillDefaults(CompiledFunction* fn, int argCount) {
         throw RuntimeException("함수가 필요한 인자 개수와 입력된 인자 개수가 다릅니다.", currentLine());
     }
     for (int i = argCount; i < fn->arity; i++) {
-        if (i < static_cast<int>(fn->defaultValues.size()) && fn->defaultValues[i]) {
-            push(VMValue::fromObject(fn->defaultValues[i]));
-        } else {
-            push(VMValue::Null());
-        }
+        const auto& value = fn->defaultValues[i];
+        push(value ? VMValue::fromObject(value) : VMValue::Missing());
     }
 }
 

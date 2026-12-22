@@ -98,12 +98,13 @@ set(HONGIK_WASM_SOURCES
 
 if(EMSCRIPTEN)
     set(CMAKE_CXX_STANDARD 20)
-    add_compile_options(-fexceptions)
+    # 브라우저의 WASM 예외를 쓴다. -fexceptions는 호출마다 JS를 거쳐 느리고 워커의 호출 스택을 먼저 채운다.
+    add_compile_options(-fwasm-exceptions)
 
     add_library(HongIkCore STATIC ${HONGIK_CORE_SOURCES})
     target_include_directories(HongIkCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
     # 정적 라이브러리 컴파일에도 링크와 같은 최적화를 줘 LTO·devirtualization 기회를 늘린다.
-    target_compile_options(HongIkCore PRIVATE -fexceptions -O3 -flto)
+    target_compile_options(HongIkCore PRIVATE -O3 -flto)
 
     add_executable(hongik-wasm ${HONGIK_WASM_SOURCES} apps/wasm/bindings.cpp)
     target_include_directories(hongik-wasm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/apps)
@@ -113,11 +114,13 @@ if(EMSCRIPTEN)
         "--bind"
         "-sWASM=1"
         "-sALLOW_MEMORY_GROWTH=1"
+        # 기본 64KB로는 고차 함수 콜백과 깊은 식이 자체 한도에 닿기 전에 스택이 넘친다.
+        "-sSTACK_SIZE=4MB"
         "-sMODULARIZE=1"
         "-sEXPORT_NAME=HongIkModule"
         "-sENVIRONMENT=web,worker"
         "-sNO_EXIT_RUNTIME=1"
-        "-sDISABLE_EXCEPTION_CATCHING=0"
+        "-fwasm-exceptions"
         "-O3"
         "-flto"
     )
@@ -235,6 +238,20 @@ else()
             tests/language/boundary_test.cpp
             tests/language/expression_depth_test.cpp
             tests/language/else_if_test.cpp
+            tests/language/control_flow_test.cpp
+            tests/language/class_test.cpp
+            tests/language/function_test.cpp
+            tests/language/error_message_test.cpp
+            tests/language/assignment_test.cpp
+            tests/language/value_test.cpp
+            tests/language/syntax_test.cpp
+            tests/language/review_regression_test.cpp
+            tests/language/robustness_test.cpp
+            tests/language/closure_test.cpp
+            tests/language/equality_test.cpp
+            tests/language/parse_message_test.cpp
+            tests/language/builtin_function_test.cpp
+            tests/common/josa_test.cpp
             tests/language/string_interpolation_test.cpp
             tests/cli/repl_test.cpp
             tests/lsp/position_test.cpp

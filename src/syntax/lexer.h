@@ -19,6 +19,17 @@ private:
     int indent = 0;
     std::vector<std::string> characters;
     std::vector<std::shared_ptr<Token>> tokens;
+    struct OpenBracket {
+        std::string text;
+        long long line;
+        long long column;
+    };
+    std::vector<OpenBracket> openBrackets; // 닫히지 않은 괄호. 있으면 줄바꿈과 들여쓰기를 무시한다
+    void trackBracket(const std::string& character);
+    void requireBracketsClosed() const;
+    long long rawInterpolationEnd(long long open) const;
+    bool isConcatenation(long long begin, long long end) const;
+
     long long current_read_position = 0;
     long long next_read_position = 0;
     long long line = 1;
@@ -42,6 +53,7 @@ private:
     std::string readString();
 
     bool isBlankLine(long long pos) const;
+    long long blankLineEnd(long long pos) const;
     bool hasCodeAfterBlankLines(long long pos) const;
 
     void skipLineComment();

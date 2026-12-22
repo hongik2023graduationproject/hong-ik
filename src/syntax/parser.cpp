@@ -70,7 +70,7 @@ void Parser::skipToken(const TokenType type) {
         throw NoTokenException(*tokens[current_read_position - 1], type);
     }
     if (current_token->type != type) {
-        throw UnexpectedTokenException(current_token->type, type, *current_token);
+        throw UnexpectedTokenException(type, *current_token);
     }
     setNextToken();
 }
@@ -80,7 +80,7 @@ void Parser::checkToken(TokenType type) {
         throw NoTokenException(*tokens[current_read_position - 1], type);
     }
     if (current_token->type != type) {
-        throw UnexpectedTokenException(current_token->type, type, *current_token);
+        throw UnexpectedTokenException(type, *current_token);
     }
 }
 

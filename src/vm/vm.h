@@ -49,32 +49,30 @@ struct IteratorState : public Object {
     }
 };
 
+// 매핑·걸러내기·줄이기. 인자로 받은 함수를 VM이 다시 불러야 하므로 다른 내장 함수와 달리 VM이 직접 실행한다.
+struct HigherOrderBuiltin final : public Builtin {
+    enum class Kind { Map, Filter, Reduce, SortBy };
+    Kind kind;
+
+    explicit HigherOrderBuiltin(Kind kind) : kind(kind) {}
+    std::shared_ptr<Object> function(const std::vector<std::shared_ptr<Object>>&) override;
+};
+
 class VM {
 public:
     // ioCtx와 limiter 둘 다 옵션이며 nullptr이면 각각 기본 stdio / 제한 없음.
     // 인자 순서는 Evaluator(IOContext*, ExecutionLimiter*)와 동일하다.
     explicit VM(IOContext* ioCtx = nullptr, ExecutionLimiter* limiter = nullptr);
+    ~VM();
+    VM(const VM&)            = delete;
+    VM& operator=(const VM&) = delete;
 
     std::shared_ptr<Object> Execute(std::shared_ptr<CompiledFunction> topLevel);
 
-    // REPL 세션용: 전역 상태 접근 (external interface stays shared_ptr based)
-    std::map<std::string, std::shared_ptr<Object>> getGlobals() {
-        std::map<std::string, std::shared_ptr<Object>> result;
-        for (auto& [k, v] : globals) {
-            result[k] = v.toObject();
-        }
-        return result;
-    }
-    void setGlobals(const std::map<std::string, std::shared_ptr<Object>>& g) {
-        globals.clear();
-        for (auto& [k, v] : g) {
-            globals[k] = VMValue::fromObject(v);
-        }
-    }
-
 private:
     static constexpr size_t STACK_MAX  = 65536;
-    static constexpr size_t FRAMES_MAX = 256;
+    static constexpr size_t FRAMES_MAX   = 1000;
+    static constexpr int NESTED_RUNS_MAX = 200; // 고차 함수의 콜백은 C++ 스택을 쓴다
 
     std::shared_ptr<CompiledFunction> topLevelFn; // 소유권 유지
     std::vector<VMValue> stack;
@@ -82,17 +80,29 @@ private:
     std::unordered_map<std::string, VMValue> globals;
     std::unordered_map<std::string, std::shared_ptr<Builtin>> builtins;
     // 빌트인 경계 최적화 (spec D2·D3)
+    std::shared_ptr<Builtin> sortBuiltin_; // 기준 함수를 받은 '정렬'은 고차 함수로 실행한다
     std::shared_ptr<Builtin> lengthBuiltin_; // '길이' fast path 식별용 (identity 비교)
-    std::vector<std::shared_ptr<Object>> builtinArgs_; // 빌트인 인자 버퍼 재사용 — 빌트인은 VM 재진입 없는 leaf 함수
+    std::vector<std::shared_ptr<Object>>
+        builtinArgs_; // 빌트인 인자 버퍼 재사용. VM에 다시 들어오는 고차 함수는 복사해서 쓴다
     bool tryLengthOf(const VMValue& arg, long long& out);
     std::vector<ExceptionHandler> exceptionHandlers;
     std::set<std::string> importedFiles;
+    std::unordered_map<std::string, std::string> importedTypes_; // 가져온 파일이 선언한 전역 변수의 타입
     std::vector<std::shared_ptr<CompiledFunction>> importedModules; // keep compiled imports alive
     IOContext* ioCtx          = nullptr;
     ExecutionLimiter* limiter = nullptr;
 
-    // 실행 루프
-    std::shared_ptr<Object> run();
+    int nestedRuns_ = 0;
+    std::vector<std::shared_ptr<Upvalue>> openUpvalues_; // stackIndex 오름차순
+    // 자기 자신을 부르는 안쪽 함수는 클로저와 업밸류가 서로를 잡아 참조 카운트로 풀리지 않는다. 닫힌 업밸류를
+    // 기억해 두었다가 소멸자에서 비운다 (평가기의 capturedEnvs와 같은 방식).
+    std::vector<std::weak_ptr<Upvalue>> closedUpvalues_;
+    size_t closedUpvaluesPruneAt_ = 64;
+
+    // 실행 루프. 프레임 수가 stopDepth로 돌아오면 반환값을 스택에 둔 채 멈춘다 (0이면 프로그램 끝까지).
+    std::shared_ptr<Object> run(size_t stopDepth = 0);
+    // 내장 함수나 기본값 계산이 사용자 함수를 부르는 길
+    VMValue callValue(const std::shared_ptr<Object>& callee, const std::vector<std::shared_ptr<Object>>& args);
 
     // 실행 제한 검사 (limiter가 null이면 no-op)
     void checkLimits();
@@ -126,7 +136,12 @@ private:
     void opJumpIfFalse();
     void opLoop();
     void opCall();
+    void call(uint8_t argCount);
     void callBuiltin(Builtin* builtin, uint8_t argCount);
+    std::shared_ptr<Object> runBuiltin(Builtin* builtin);
+    std::shared_ptr<Object> runHigherOrder(HigherOrderBuiltin::Kind kind, std::vector<std::shared_ptr<Object>> args);
+    void callMethod(const CompiledClassDef* classDef, const std::string& name, uint8_t argCount);
+    void pushFrame(CallFrame frame);
     void callFunction(CompiledFunction* fn, uint8_t argCount, Closure* closure);
     void checkArgumentTypes(CompiledFunction* fn);
     void instantiateClass(CompiledClassDef* classDef, const std::shared_ptr<Object>& classObject, uint8_t argCount);
@@ -140,6 +155,7 @@ private:
     void opGetMember();
     void opSetMember();
     void opInvoke();
+    void opInvokeParent();
     void opTryBegin();
     void opTryEnd();
     void opIterInit();
@@ -148,9 +164,16 @@ private:
     void opClosure();
     void opGetUpvalue();
     void opSetUpvalue();
+    std::shared_ptr<Upvalue> captureUpvalue(size_t stackIndex);
+    void closeUpvaluesFrom(size_t stackIndex);
+    void unwindTo(const ExceptionHandler& handler, const std::string& message);
     void opRangeCheck();
+    void opRangeContinues();
+    void opJumpIfPassed();
     void opTypeCheck();
-    void opDeclCheck();
+    void checkDeclaredType(const char* mismatchMessage);
+    void checkDeclaredType(const std::string& declared, const char* mismatchMessage);
+    void requireParentClass(const std::string& name);
     void opAssertBool();
     void opImport();
     void opYield();

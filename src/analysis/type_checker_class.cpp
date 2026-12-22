@@ -1,22 +1,25 @@
 // TypeChecker — 클래스 등록·본문 검사·멤버 lookup (spec D5, 부록 C 실측).
 #include "analysis/type_checker.h"
 #include "analysis/type_checker_util.h"
-
+#include "syntax/ast/generator.h"
 #include <algorithm>
 
 // spec D5: 이름·생성자 arity 등록 + ClassInfo(필드/메서드 시그니처) 구성 후 본문 검사.
 // 생성자 미정의(constructorBody 없음) 시 부모 생성자 arity 상속 (런타임 실측 2026-06-11)
 void TypeChecker::checkClassStatement(ClassStatement& cls) {
     int constructorArity = static_cast<int>(cls.constructorParams.size());
+    int constructorRequired =
+        static_cast<int>(std::count(cls.constructorDefaults.begin(), cls.constructorDefaults.end(), nullptr));
     auto parent = cls.parentName.empty() ? classTypes_.end() : classTypes_.find(cls.parentName);
     if (!cls.constructorBody && parent != classTypes_.end()) {
-        constructorArity = parent->second->constructorArity;
+        constructorArity    = parent->second->constructorArity;
+        constructorRequired = parent->second->constructorRequired;
     }
-    auto classType = std::make_shared<ClassType>(cls.name, constructorArity);
+    auto classType        = std::make_shared<ClassType>(cls.name, constructorArity, constructorRequired);
     classTypes_[cls.name] = classType;
     declare(cls.name, classType);
     if (!cls.parentName.empty() && parent == classTypes_.end()) {
-        warn(currentLine_, "TC006", "식별자 '" + cls.parentName + "'를 찾을 수 없습니다.");
+        warnUnknownName(cls.parentName);
     }
 
     ClassInfo info;
@@ -24,7 +27,7 @@ void TypeChecker::checkClassStatement(ClassStatement& cls) {
     info.parentName = cls.parentName;
     info.constructorArity = constructorArity;
     for (size_t i = 0; i < cls.fieldNames.size() && i < cls.fieldTypes.size(); i++) {
-        info.fields[cls.fieldNames[i]] = typeFromToken(cls.fieldTypes[i], false);
+        info.fields[cls.fieldNames[i]] = typeFromToken(cls.fieldTypes[i], cls.fieldOptionals[i]);
     }
     for (const auto& method : cls.methods) {
         if (!method) {
@@ -41,8 +44,10 @@ void TypeChecker::checkClassStatement(ClassStatement& cls) {
                                       && method->defaultValues[i] != nullptr);
             paramNames.push_back(method->parameters[i] ? method->parameters[i]->name : "");
         }
-        auto funcType = std::make_shared<FunctionType>(
-            params, typeFromToken(method->returnType, method->returnTypeOptional), paramHasDefault);
+        auto funcType              = std::make_shared<FunctionType>(params,
+            containsYield(method->body.get()) ? makeAny()
+                                              : typeFromToken(method->returnType, method->returnTypeOptional),
+            paramHasDefault);
         funcType->paramNames = paramNames;
         info.methods[method->name] = funcType;
     }
@@ -73,11 +78,15 @@ void TypeChecker::checkClassBody(ClassStatement& cls) {
                 continue;
             }
             declare(cls.constructorParams[i]->name,
-                    typeFromToken(i < cls.constructorParamTypes.size() ? cls.constructorParamTypes[i]
-                                                                       : nullptr,
-                                  false));
+                typeFromToken(i < cls.constructorParamTypes.size() ? cls.constructorParamTypes[i] : nullptr,
+                    cls.constructorParamOptionals[i]));
         }
+        for (const auto& defaultValue : cls.constructorDefaults) {
+            inferExpression(defaultValue);
+        }
+        functionDepth_++;
         checkStatement(cls.constructorBody);
+        functionDepth_--;
         popScope();
     }
 
@@ -146,5 +155,12 @@ std::shared_ptr<FunctionType> TypeChecker::lookupMethod(const std::string& class
 }
 
 void TypeChecker::warnUnknownMember(const std::string& className, const std::string& member) {
+    // 조상 중에 정의를 모르는 클래스(가져온 파일 등)가 있으면 거기 있는 멤버일 수 있다.
+    for (const ClassInfo* info = findClassInfo(className); info && !info->parentName.empty();) {
+        info = findClassInfo(info->parentName);
+        if (!info) {
+            return;
+        }
+    }
     warn(currentLine_, "TC201", "클래스 '" + className + "'에 '" + member + "' 멤버가 없습니다.");
 }

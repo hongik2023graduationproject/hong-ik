@@ -88,7 +88,7 @@ TEST(ElseIfParserTest, ElseIfMissingRamyeonReportsExpectedToken) {
                                "아니면 만약 x > 0:\n"
                                "    출력(\"b\")\n");
     EXPECT_NE(err.find("[줄 4]"), std::string::npos) << err;
-    EXPECT_NE(err.find("예상 토큰: '라면'"), std::string::npos) << err;
+    EXPECT_NE(err.find("'라면'이 와야 할 자리에"), std::string::npos) << err;
 }
 
 TEST(ElseIfParserTest, ElseIfAfterFinalElseIsRejected) {
@@ -180,7 +180,8 @@ TEST(ElseIfRunTest, BranchDeclarationsAreBlockScoped) {
                              "출력(y)\n";
     for (bool vm : {true, false}) {
         auto r = runSourceFile(leak, vm, TypeCheckMode::Off);
-        EXPECT_NE(r.output.find("'y' 존재하지 않는 식별자입니다."), std::string::npos)
+        EXPECT_NE(
+            r.output.find("'y'을(를) 찾을 수 없습니다. 먼저 선언했는지, 이름이 맞는지 확인하세요."), std::string::npos)
             << (vm ? "VM: " : "트리워킹: ") << r.output;
     }
 }

@@ -88,8 +88,7 @@ TEST(TypeTest, InstanceSubtyping) {
 }
 
 // plan Task 3 게이트: 시그니처 테이블 ↔ BuiltinRegistry 1:1 매칭.
-// `반복`은 lexer 키워드 충돌로 호출 불가능한 dead builtin — 레지스트리에는
-// 있지만 시그니처 테이블에서는 의도적으로 제외 (spec D2.1).
+// 시그니처 표와 레지스트리는 같은 이름을 담는다.
 TEST(BuiltinSignaturesTest, MatchesRegistry) {
     const auto& registryNames = BuiltinRegistry::names();
 
@@ -102,11 +101,10 @@ TEST(BuiltinSignaturesTest, MatchesRegistry) {
     }
 
     for (const auto& name : registryNames) {
-        if (name == "반복") continue;  // dead builtin (spec D2.1)
         EXPECT_TRUE(tableNames.count(name)) << "시그니처 누락: " << name;
     }
 
-    EXPECT_EQ(tableNames.size(), registryNames.size() - 1);  // 반복 1건 제외
+    EXPECT_EQ(tableNames.size(), registryNames.size());
 }
 
 // plan Task 4 게이트
@@ -799,13 +797,13 @@ TEST(TypeCheckerTest, TC302_NonIterableForeach) {
     expectSingleDiagnostic(result, "TC302");
 }
 
-TEST(TypeCheckerTest, TC302_HashMapForeach) {
+TEST(TypeCheckerTest, HashMapForeachWalksKeys) {
     TypeChecker tc;
     auto result = checkSource(tc,
         "사전 d = {\"k\": 1}\n"
         "각각 문자 k d 에서:\n"
         "    출력(k)\n");
-    expectSingleDiagnostic(result, "TC302");
+    EXPECT_TRUE(result.diagnostics.empty());
 }
 
 TEST(TypeCheckerTest, TC601_BoolComparisonRejected) {
@@ -868,5 +866,15 @@ TEST(TypeCheckerTest, ScopePopAfterForEach) {
         "각각 정수 원소 [1, 2, 3] 에서:\n"
         "    출력(원소)\n"
         "문자 원소 = \"바깥\"\n");
+    EXPECT_TRUE(result.diagnostics.empty());
+}
+
+TEST(TypeCheckerTest, NamesThatMayComeFromAnImportAreNotReported) {
+    TypeChecker tc;
+    auto result = checkSource(tc, "가져오기 \"수학.hik\"\n"
+                                  "정수 x = 제곱(5)\n"
+                                  "클래스 개 < 동물:\n"
+                                  "    정수 나이\n"
+                                  "출력(개().이름)\n");
     EXPECT_TRUE(result.diagnostics.empty());
 }

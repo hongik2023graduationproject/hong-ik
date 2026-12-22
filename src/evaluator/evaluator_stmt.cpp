@@ -1,11 +1,13 @@
+#include "common/josa.h"
+#include "common/utf8.h"
 #include "evaluator/evaluator.h"
-
+#include "runtime/checked_int.h"
+#include "runtime/environment.h"
+#include "runtime/equality.h"
+#include "runtime/runtime_exception.h"
+#include "runtime/type_match.h"
 #include "syntax/ast/expressions.h"
 #include "syntax/ast/literals.h"
-#include "runtime/environment.h"
-#include "runtime/runtime_exception.h"
-#include "runtime/type_names.h"
-#include "common/utf8.h"
 #include <fstream>
 #include <memory>
 
@@ -23,6 +25,9 @@ shared_ptr<Object> Evaluator::evalStatement(Statement* statement, Environment* e
     }
     if (auto* assignment_statement = dynamic_cast<AssignmentStatement*>(statement)) {
         return evalAssignmentStatement(assignment_statement, environment);
+    }
+    if (auto* member_assign = dynamic_cast<MemberAssignmentStatement*>(statement)) {
+        return evalMemberAssignmentStatement(member_assign, environment);
     }
     if (auto* idx_assign = dynamic_cast<IndexAssignmentStatement*>(statement)) {
         return evalIndexAssignmentStatement(idx_assign, environment);
@@ -57,8 +62,12 @@ shared_ptr<Object> Evaluator::evalStatement(Statement* statement, Environment* e
     if (auto* return_statement = dynamic_cast<ReturnStatement*>(statement)) {
         return evalReturnStatement(return_statement, environment);
     }
-    if (dynamic_cast<YieldStatement*>(statement)) {
-        throw RuntimeException("'생산'은 제너레이터 함수 내에서만 사용할 수 있습니다.", current_line);
+    if (auto* yield = dynamic_cast<YieldStatement*>(statement)) {
+        if (!activeGenerator) {
+            throw RuntimeException(kYieldOutsideMessage, current_line);
+        }
+        activeGenerator->elements.push_back(eval(yield->expression.get(), environment));
+        return nullptr;
     }
     if (auto* function_statement = dynamic_cast<FunctionStatement*>(statement)) {
         return evalFunctionStatement(function_statement, environment);
@@ -74,116 +83,88 @@ shared_ptr<Object> Evaluator::evalStatement(Statement* statement, Environment* e
 
 shared_ptr<Object> Evaluator::evalInitializationStatement(InitializationStatement* initialization_statement, Environment* environment) {
     current_line = initialization_statement->type ? initialization_statement->type->line : current_line;
+    const string& name = initialization_statement->name;
+    if (environment->store.contains(name)) {
+        throw RuntimeException(assignment_error::kRedeclared + name, current_line);
+    }
     auto value = eval(initialization_statement->value.get(), environment);
-    if (environment->Get(initialization_statement->name) != nullptr) {
-        throw RuntimeException("이미 선언된 변수명입니다: " + initialization_statement->name, current_line);
-    }
-
-    if (dynamic_cast<Null*>(value.get())) {
-        if (!initialization_statement->isOptional) {
-            throw RuntimeException("선택적 타입이 아닌 변수에 '없음'을 대입할 수 없습니다.", current_line);
-        }
-        environment->Set(initialization_statement->name, value);
-        if (initialization_statement->isOptional) {
-            environment->SetOptional(initialization_statement->name);
-        }
-        // 선언된 타입 저장
-        ObjectType declType = tokenTypeToObjectType(initialization_statement->type->type);
-        if (declType != ObjectType::NULL_OBJ) {
-            environment->SetType(initialization_statement->name, declType);
-        }
-        return value;
-    }
-
-    if (initialization_statement->type->type == TokenType::IDENTIFIER) {
-        auto classDef = environment->Get(initialization_statement->type->text);
-        if (classDef && dynamic_cast<ClassDef*>(classDef.get())) {
-            auto* inst = dynamic_cast<Instance*>(value.get());
-            // 자손 클래스 인스턴스 허용 (런타임 일관성 D1/#6 — VM opDeclCheck와 동일 규칙)
-            bool matched = false;
-            if (inst) {
-                for (auto def = inst->classDef; def; def = def->parent) {
-                    if (def->name == initialization_statement->type->text) {
-                        matched = true;
-                        break;
-                    }
-                }
-            }
-            if (!matched) {
-                throw RuntimeException("선언에서 자료형과 값의 타입이 일치하지 않습니다.", current_line);
-            }
-            environment->Set(initialization_statement->name, value);
-            if (initialization_statement->isOptional) {
-                environment->SetOptional(initialization_statement->name);
-            }
-            return value;
-        }
-    }
-
-    if (!typeCheck(initialization_statement->type.get(), value)) {
-        throw RuntimeException("선언에서 자료형과 값의 타입이 일치하지 않습니다.", current_line);
-    }
-    environment->Set(initialization_statement->name, value);
-    if (initialization_statement->isOptional) {
-        environment->SetOptional(initialization_statement->name);
-    }
-    // 선언된 타입 저장
-    ObjectType declType = tokenTypeToObjectType(initialization_statement->type->type);
-    if (declType != ObjectType::NULL_OBJ) {
-        environment->SetType(initialization_statement->name, declType);
-    }
+    checkDeclaredType(*value, initialization_statement->type->text, initialization_statement->isOptional,
+        assignment_error::kDeclaration);
+    environment->Declare(name, value, initialization_statement->type->text, initialization_statement->isOptional);
     return value;
+}
 
+void Evaluator::checkDeclaredType(
+    const Object& value, const string& typeName, bool optional, const char* mismatchMessage) const {
+    if (value.type == ObjectType::NULL_OBJ) {
+        if (!optional) {
+            throw RuntimeException(assignment_error::kNull, current_line);
+        }
+        return;
+    }
+    if (!typeName.empty() && !matchesTypeName(value, typeName)) {
+        throw RuntimeException(mismatchMessage, current_line);
+    }
 }
 
 shared_ptr<Object> Evaluator::evalAssignmentStatement(AssignmentStatement* assignment_statement, Environment* environment) {
-    if (assignment_statement->name.substr(0, std::string("자기.").size()) == "자기.") {
-        string fieldName = assignment_statement->name.substr(std::string("자기.").size());
-        auto selfObj = environment->Get("자기");
-        if (!selfObj) {
-            throw RuntimeException("'자기'가 현재 스코프에 존재하지 않습니다.", current_line);
-        }
-        auto* instance = dynamic_cast<Instance*>(selfObj.get());
-        if (!instance) {
-            throw RuntimeException("'자기'가 인스턴스가 아닙니다.", current_line);
-        }
-        auto value = eval(assignment_statement->value.get(), environment);
-        instance->fields->Set(fieldName, value);
-        return value;
+    return assignVariable(
+        assignment_statement->name, eval(assignment_statement->value.get(), environment), environment);
+}
+
+shared_ptr<Object> Evaluator::assignVariable(const string& name, shared_ptr<Object> value, Environment* environment) {
+    auto* owner = environment->Owner(name);
+    if (!owner) {
+        throw RuntimeException(assignment_error::kUndeclared + name, current_line);
     }
-
-    auto before = environment->Get(assignment_statement->name);
-    if (before == nullptr) {
-        throw RuntimeException("선언되지 않은 변수명입니다: " + assignment_statement->name, current_line);
+    if (auto declared = owner->declarations.find(name); declared != owner->declarations.end()) {
+        checkDeclaredType(*value, declared->second.typeName, declared->second.optional, assignment_error::kAssignment);
     }
-
-    auto value = eval(assignment_statement->value.get(), environment);
-
-    if (dynamic_cast<Null*>(value.get())) {
-        if (!environment->IsOptional(assignment_statement->name)) {
-            throw RuntimeException("선택적 타입이 아닌 변수에 '없음'을 대입할 수 없습니다.", current_line);
-        }
-    } else if (environment->HasType(assignment_statement->name)) {
-        // 선언된 타입이 있으면 그 타입으로 체크 (없음→값 대입 시에도 정확한 타입 체크)
-        ObjectType declaredType = environment->GetType(assignment_statement->name);
-        if (value->type != declaredType) {
-            throw RuntimeException("값의 형식이 변수의 형식과 일치하지 않습니다.", current_line);
-        }
-    } else if (dynamic_cast<Null*>(before.get())) {
-        // Optional 변수가 현재 '없음'인 경우, 선언 타입 없으면 새 값 대입 허용
-    } else if (!typeCheck(before->type, value)) {
-        throw RuntimeException("값의 형식이 변수의 형식과 일치하지 않습니다.", current_line);
-    }
-
-    environment->Update(assignment_statement->name, value);
+    owner->store[name] = value;
     return value;
+}
 
+shared_ptr<Object> Evaluator::evalMemberAssignmentStatement(
+    MemberAssignmentStatement* statement, Environment* environment) {
+    auto target    = eval(statement->object.get(), environment);
+    auto* instance = dynamic_cast<Instance*>(target.get());
+    if (!instance) {
+        throw RuntimeException("멤버 설정은 인스턴스에서만 사용할 수 있습니다.", current_line);
+    }
+    const string& field = statement->member;
+    // 새 필드는 클래스 안에서 '자기'로만 만들 수 있다. 복합 대입은 어디서든 있는 필드여야 한다.
+    auto* identifier          = dynamic_cast<IdentifierExpression*>(statement->object.get());
+    const bool mayCreateField = identifier && identifier->name == "자기" && !statement->op;
+    auto before               = mayCreateField ? nullptr : evalMemberAccess(target, field);
+
+    auto value = eval(statement->value.get(), environment);
+    if (statement->op) {
+        value = applyCompoundOperator(*statement->op, before, value);
+    }
+    const auto& declared = instance->classDef->declaredFields;
+    if (auto type = declared.find(field); type != declared.end()) {
+        checkDeclaredType(*value, type->second.typeName, type->second.optional, assignment_error::kAssignment);
+    }
+    instance->fields->Set(field, value);
+    return value;
+}
+
+shared_ptr<Object> Evaluator::applyCompoundOperator(
+    const Token& op, const shared_ptr<Object>& before, const shared_ptr<Object>& value) {
+    Token arithmetic = op;
+    arithmetic.type  = compoundToArithmeticOp(op.type);
+    arithmetic.text.pop_back(); // "+=" → "+"
+    return evalInfixExpression(&arithmetic, before, value);
 }
 
 shared_ptr<Object> Evaluator::evalIndexAssignmentStatement(IndexAssignmentStatement* idx_assign, Environment* environment) {
     auto collection = eval(idx_assign->collection.get(), environment);
-    auto index = eval(idx_assign->index.get(), environment);
-    auto value = eval(idx_assign->value.get(), environment);
+    auto index      = eval(idx_assign->index.get(), environment);
+    auto before     = idx_assign->op ? evalIndexExpression(collection, index) : nullptr;
+    auto value      = eval(idx_assign->value.get(), environment);
+    if (idx_assign->op) {
+        value = applyCompoundOperator(*idx_assign->op, before, value);
+    }
 
     if (auto* arr = dynamic_cast<Array*>(collection.get())) {
         auto* idx = dynamic_cast<Integer*>(index.get());
@@ -191,7 +172,9 @@ shared_ptr<Object> Evaluator::evalIndexAssignmentStatement(IndexAssignmentStatem
         long long actualIdx = idx->value;
         if (actualIdx < 0) actualIdx += static_cast<long long>(arr->elements.size());
         if (actualIdx < 0 || actualIdx >= static_cast<long long>(arr->elements.size()))
-            throw RuntimeException("배열의 범위 밖 인덱스입니다.", current_line);
+            throw RuntimeException("배열의 범위 밖 인덱스입니다: 인덱스 " + to_string(idx->value) + ", 배열 크기 "
+                                       + to_string(arr->elements.size()),
+                current_line);
         arr->elements[actualIdx] = value;
     } else if (auto* hm = dynamic_cast<HashMap*>(collection.get())) {
         auto* key = dynamic_cast<String*>(index.get());
@@ -213,31 +196,24 @@ shared_ptr<Object> Evaluator::evalCompoundAssignmentStatement(CompoundAssignment
 
     auto rhs = eval(compound_statement->value.get(), environment);
 
-    TokenType arithmeticOp = compoundToArithmeticOp(compound_statement->op->type);
-    Token opToken{arithmeticOp, compound_statement->op->text, compound_statement->op->line};
-    auto result = evalInfixExpression(&opToken, before, rhs);
-
-    if (!typeCheck(before->type, result)) {
-        throw RuntimeException("값의 형식이 변수의 형식과 일치하지 않습니다.", current_line);
-    }
-
-    environment->Update(compound_statement->name, result);
-    return result;
-
+    auto result = applyCompoundOperator(*compound_statement->op, before, rhs);
+    return assignVariable(compound_statement->name, result, environment);
 }
 
 shared_ptr<Object> Evaluator::evalIfStatement(IfStatement* if_statement, Environment* environment) {
     auto condition = eval(if_statement->condition.get(), environment);
 
-    if (auto* boolean = dynamic_cast<Boolean*>(condition.get())) {
-        // 블록 스코프 (런타임 일관성 D2 — VM 시맨틱 합치): 분기 내 선언은 밖에서 안 보임
-        if (boolean->value) {
-            auto blockEnv = make_shared<Environment>(environment->shared_from_this());
-            return eval(if_statement->consequence.get(), blockEnv.get());
-        } else if (if_statement->then != nullptr) {
-            auto blockEnv = make_shared<Environment>(environment->shared_from_this());
-            return eval(if_statement->then.get(), blockEnv.get());
-        }
+    auto* boolean = dynamic_cast<Boolean*>(condition.get());
+    if (!boolean) {
+        throw RuntimeException(kConditionMessage, current_line);
+    }
+    // 블록 스코프 (런타임 일관성 D2 — VM 시맨틱 합치): 분기 내 선언은 밖에서 안 보임
+    if (boolean->value) {
+        auto blockEnv = make_shared<Environment>(environment->shared_from_this());
+        return eval(if_statement->consequence.get(), blockEnv.get());
+    } else if (if_statement->then != nullptr) {
+        auto blockEnv = make_shared<Environment>(environment->shared_from_this());
+        return eval(if_statement->then.get(), blockEnv.get());
     }
     return nullptr;
 
@@ -251,7 +227,7 @@ shared_ptr<Object> Evaluator::evalWhileStatement(WhileStatement* while_statement
         auto condition = eval(while_statement->condition.get(), environment);
         auto* boolean = dynamic_cast<Boolean*>(condition.get());
         if (!boolean) {
-            throw RuntimeException("반복문의 조건은 참/거짓 값이어야 합니다.", current_line);
+            throw RuntimeException(kConditionMessage, current_line);
         }
         if (!boolean->value) break;
 
@@ -262,22 +238,32 @@ shared_ptr<Object> Evaluator::evalWhileStatement(WhileStatement* while_statement
         if (dynamic_cast<BreakSignal*>(result.get())) return nullptr;
         if (dynamic_cast<ReturnValue*>(result.get())) return result;
     }
-    return result;
-
+    return nullptr;
 }
 
 shared_ptr<Object> Evaluator::evalForEachStatement(ForEachStatement* foreach_statement, Environment* environment) {
     auto iterable = eval(foreach_statement->iterable.get(), environment);
     shared_ptr<Object> result = nullptr;
 
-    if (auto* array = dynamic_cast<Array*>(iterable.get())) {
-        for (auto& element : array->elements) {
+    if (auto* map = dynamic_cast<HashMap*>(iterable.get())) {
+        auto keys = make_shared<Array>();
+        for (const auto& [key, value] : map->pairs) {
+            keys->elements.push_back(make_shared<String>(key));
+        }
+        iterable = keys;
+    }
+    auto* array = dynamic_cast<Array*>(iterable.get());
+    auto* tuple = dynamic_cast<Tuple*>(iterable.get());
+    if (array || tuple) {
+        const auto& elements = array ? array->elements : tuple->elements;
+        for (size_t i = 0; i < elements.size(); i++) {
+            auto element = elements[i]; // 본문이 배열을 바꿔도 안전하도록 색인으로 돈다
             if (limiter) limiter->incrementLoopCounter();
-            if (!typeCheck(foreach_statement->elementType.get(), element)) {
-                throw RuntimeException("각각 반복문에서 원소의 타입이 일치하지 않습니다.", current_line);
-            }
+            checkDeclaredType(*element, foreach_statement->elementType->text, foreach_statement->elementOptional,
+                assignment_error::kDeclaration);
             auto loopEnv = make_shared<Environment>(environment->shared_from_this());
-            loopEnv->Set(foreach_statement->elementName, element);
+            loopEnv->Declare(foreach_statement->elementName, element, foreach_statement->elementType->text,
+                foreach_statement->elementOptional);
             result = eval(foreach_statement->body.get(), loopEnv.get());
             if (dynamic_cast<ContinueSignal*>(result.get())) continue;
             if (dynamic_cast<BreakSignal*>(result.get())) return nullptr;
@@ -288,35 +274,28 @@ shared_ptr<Object> Evaluator::evalForEachStatement(ForEachStatement* foreach_sta
         for (size_t i = 0; i < codePoints.size(); i++) {
             if (limiter) limiter->incrementLoopCounter();
             auto ch = make_shared<String>(codePoints[i]);
-            if (!typeCheck(foreach_statement->elementType.get(), ch)) {
-                throw RuntimeException("각각 반복문에서 원소의 타입이 일치하지 않습니다.", current_line);
-            }
+            checkDeclaredType(*ch, foreach_statement->elementType->text, foreach_statement->elementOptional,
+                assignment_error::kDeclaration);
             auto loopEnv = make_shared<Environment>(environment->shared_from_this());
-            loopEnv->Set(foreach_statement->elementName, ch);
-            result = eval(foreach_statement->body.get(), loopEnv.get());
-            if (dynamic_cast<ContinueSignal*>(result.get())) continue;
-            if (dynamic_cast<BreakSignal*>(result.get())) return nullptr;
-            if (dynamic_cast<ReturnValue*>(result.get())) return result;
-        }
-    } else if (auto* gen = dynamic_cast<GeneratorObject*>(iterable.get())) {
-        while (gen->hasNext()) {
-            if (limiter) limiter->incrementLoopCounter();
-            auto element = gen->next();
-            if (!typeCheck(foreach_statement->elementType.get(), element)) {
-                throw RuntimeException("각각 반복문에서 원소의 타입이 일치하지 않습니다.", current_line);
-            }
-            auto loopEnv = make_shared<Environment>(environment->shared_from_this());
-            loopEnv->Set(foreach_statement->elementName, element);
+            loopEnv->Declare(foreach_statement->elementName, ch, foreach_statement->elementType->text,
+                foreach_statement->elementOptional);
             result = eval(foreach_statement->body.get(), loopEnv.get());
             if (dynamic_cast<ContinueSignal*>(result.get())) continue;
             if (dynamic_cast<BreakSignal*>(result.get())) return nullptr;
             if (dynamic_cast<ReturnValue*>(result.get())) return result;
         }
     } else {
-        throw RuntimeException("각각 반복문은 배열, 문자열 또는 제너레이터만 지원합니다.", current_line);
+        throw RuntimeException(kNotIterableMessage, current_line);
     }
-    return result;
+    return nullptr;
+}
 
+static long long checkedStep(long long value, long long step, long long line) {
+    auto next = checked_int::add(value, step);
+    if (!next) {
+        throw RuntimeException(checked_int::kOverflowMessage, line);
+    }
+    return *next;
 }
 
 shared_ptr<Object> Evaluator::evalForRangeStatement(ForRangeStatement* for_range, Environment* environment) {
@@ -327,18 +306,28 @@ shared_ptr<Object> Evaluator::evalForRangeStatement(ForRangeStatement* for_range
     if (!startInt || !endInt) {
         throw RuntimeException("반복 범위의 시작과 끝은 정수이어야 합니다.", current_line);
     }
+    long long step = 1;
+    if (for_range->stepExpr) {
+        auto stepValue = eval(for_range->stepExpr.get(), environment);
+        checkDeclaredType(*stepValue, "정수", false, assignment_error::kDeclaration);
+        step = static_cast<Integer&>(*stepValue).value;
+        if (step == 0) {
+            throw RuntimeException(kZeroStepMessage, current_line);
+        }
+    }
+    const long long end       = endInt->value;
     shared_ptr<Object> result = nullptr;
-    for (long long i = startInt->value; i < endInt->value; i++) {
+    for (long long i = startInt->value; step > 0 ? i < end : i > end;) {
         if (limiter) limiter->incrementLoopCounter();
         auto loopEnv = make_shared<Environment>(environment->shared_from_this());
-        loopEnv->Set(for_range->varName, make_shared<Integer>(i));
+        loopEnv->Declare(for_range->varName, make_shared<Integer>(i), "정수", false);
         result = eval(for_range->body.get(), loopEnv.get());
-        if (dynamic_cast<ContinueSignal*>(result.get())) continue;
         if (dynamic_cast<BreakSignal*>(result.get())) return nullptr;
         if (dynamic_cast<ReturnValue*>(result.get())) return result;
+        // 본문에서 반복 변수를 바꾸면 바꾼 값에서 이어 간다 (VM과 같다).
+        i = checkedStep(static_cast<Integer&>(*loopEnv->store[for_range->varName]).value, step, current_line);
     }
-    return result;
-
+    return nullptr;
 }
 
 shared_ptr<Object> Evaluator::evalTryCatchStatement(TryCatchStatement* trycatch, Environment* environment) {
@@ -358,12 +347,15 @@ shared_ptr<Object> Evaluator::evalReturnStatement(ReturnStatement* return_statem
     auto returnValue  = make_shared<ReturnValue>();
     auto value        = eval(return_statement->expression.get(), environment);
     returnValue->value = value;
+    returnValue->line  = return_statement->line;
     return returnValue;
 
 }
 
 shared_ptr<Object> Evaluator::evalFunctionStatement(FunctionStatement* function_statement, Environment* environment) {
     auto function = make_shared<Function>();
+    function->name               = function_statement->name;
+    function->source             = current_source;
     function->body = function_statement->body;
     function->parameterTypes = function_statement->parameterTypes;
     function->parameters     = function_statement->parameters;
@@ -379,7 +371,6 @@ shared_ptr<Object> Evaluator::evalFunctionStatement(FunctionStatement* function_
 
 shared_ptr<Object> Evaluator::evalMatchStatement(MatchStatement* match_statement, Environment* environment) {
     auto subject = eval(match_statement->subject.get(), environment);
-    string subjectStr = subject->ToString();
 
     for (size_t i = 0; i < match_statement->caseValues.size(); i++) {
         bool matched = false;
@@ -427,17 +418,18 @@ shared_ptr<Object> Evaluator::evalMatchStatement(MatchStatement* match_statement
         // 일반 값 매칭
         else {
             auto caseVal = eval(caseExpr, environment);
-            matched = (caseVal->ToString() == subjectStr && caseVal->type == subject->type);
+            matched      = valuesEqual(*subject, *caseVal);
         }
 
         // 조건 가드 확인
         if (matched && i < match_statement->caseGuards.size() && match_statement->caseGuards[i]) {
             auto caseEnv = make_shared<Environment>(environment->shared_from_this());
             auto guardResult = eval(match_statement->caseGuards[i].get(), caseEnv.get());
-            if (guardResult->type != ObjectType::BOOLEAN ||
-                !dynamic_cast<Boolean*>(guardResult.get())->value) {
-                matched = false;
+            auto* passed     = dynamic_cast<Boolean*>(guardResult.get());
+            if (!passed) {
+                throw RuntimeException(kConditionMessage, current_line);
             }
+            matched = passed->value;
         }
 
         if (matched) {
@@ -453,36 +445,50 @@ shared_ptr<Object> Evaluator::evalMatchStatement(MatchStatement* match_statement
 
 }
 
+static void inheritConstructor(ClassDef& child, const ClassDef& parent) {
+    child.constructorParamTypes     = parent.constructorParamTypes;
+    child.constructorParams         = parent.constructorParams;
+    child.constructorParamOptionals = parent.constructorParamOptionals;
+    child.constructorDefaults       = parent.constructorDefaults;
+    child.constructorBody           = parent.constructorBody;
+    child.source                    = parent.source;
+}
+
 shared_ptr<Object> Evaluator::evalClassStatement(ClassStatement* class_statement, Environment* environment) {
     auto classDef = make_shared<ClassDef>();
     classDef->name = class_statement->name;
+    classDef->source = current_source;
     classDef->env = captureEnvironment(environment);
 
     // 상속 처리
     if (!class_statement->parentName.empty()) {
         auto parentObj = environment->Get(class_statement->parentName);
         if (!parentObj) {
-            throw RuntimeException("부모 클래스 '" + class_statement->parentName + "'을(를) 찾을 수 없습니다.", current_line);
+            throw RuntimeException(
+                "부모 클래스 " + withJosa("'" + class_statement->parentName + "'", "을", "를") + " 찾을 수 없습니다.",
+                current_line);
         }
         auto parentDef = dynamic_pointer_cast<ClassDef>(parentObj);
         if (!parentDef) {
-            throw RuntimeException("'" + class_statement->parentName + "'은(는) 클래스가 아닙니다.", current_line);
+            throw RuntimeException(
+                withJosa("'" + class_statement->parentName + "'", "은", "는") + " 클래스가 아닙니다.", current_line);
         }
         classDef->parent = parentDef;
 
         // 부모 필드 복사
         classDef->fieldTypes = parentDef->fieldTypes;
         classDef->fieldNames = parentDef->fieldNames;
+        classDef->declaredFields = parentDef->declaredFields;
         // 부모 메서드 복사
         classDef->methods = parentDef->methods;
         classDef->methodNames = parentDef->methodNames;
         // 부모 생성자 기본값
-        if (!parentDef->constructorParams.empty() && class_statement->constructorParams.empty()) {
-            classDef->constructorParamTypes = parentDef->constructorParamTypes;
-            classDef->constructorParams = parentDef->constructorParams;
-            classDef->constructorBody = parentDef->constructorBody;
+        if (parentDef->constructorBody && !class_statement->constructorBody) {
+            inheritConstructor(*classDef, *parentDef);
         }
     }
+
+    classDef->declareFields(*class_statement);
 
     // 자식 필드 추가 (중복 없이)
     for (size_t i = 0; i < class_statement->fieldNames.size(); i++) {
@@ -504,17 +510,24 @@ shared_ptr<Object> Evaluator::evalClassStatement(ClassStatement* class_statement
     if (class_statement->constructorBody) {
         classDef->constructorParamTypes = class_statement->constructorParamTypes;
         classDef->constructorParams = class_statement->constructorParams;
+        classDef->constructorParamOptionals = class_statement->constructorParamOptionals;
+        classDef->constructorDefaults       = class_statement->constructorDefaults;
         classDef->constructorBody = class_statement->constructorBody;
+        classDef->source                    = current_source;
     }
 
     // 자식 메서드 추가/오버라이드
     for (auto& methodStmt : class_statement->methods) {
         auto fn = make_shared<Function>();
+        fn->name               = methodStmt->name;
+        fn->source             = current_source;
         fn->parameterTypes = methodStmt->parameterTypes;
         fn->parameters = methodStmt->parameters;
         fn->defaultValues = methodStmt->defaultValues;
         fn->body = methodStmt->body;
         fn->returnType = methodStmt->returnType;
+        fn->returnTypeOptional = methodStmt->returnTypeOptional;
+        fn->parameterOptionals = methodStmt->parameterOptionals;
         fn->env = captureEnvironment(environment);
 
         bool overridden = false;

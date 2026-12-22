@@ -1,12 +1,16 @@
+#include "common/utf8.h"
 #include "evaluator/evaluator.h"
-
+#include "runtime/builtin_registry.h"
+#include "runtime/checked_int.h"
+#include "runtime/environment.h"
+#include "runtime/equality.h"
+#include "runtime/name_error.h"
+#include "runtime/runtime_exception.h"
+#include "runtime/slice_utils.h"
+#include "runtime/type_names.h"
 #include "syntax/ast/expressions.h"
 #include "syntax/ast/literals.h"
-#include "runtime/environment.h"
-#include "runtime/runtime_exception.h"
-#include "runtime/checked_int.h"
-#include "runtime/slice_utils.h"
-#include "common/utf8.h"
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <memory>
@@ -146,19 +150,19 @@ shared_ptr<Object> Evaluator::evalIdentifierExpression(IdentifierExpression* ide
         return builtins[identifier_expression->name];
     }
 
-    throw RuntimeException("'" + identifier_expression->name + "' 존재하지 않는 식별자입니다.", current_line);
-
+    throw RuntimeException(unknownNameMessage(identifier_expression->name), current_line);
 }
 
 shared_ptr<Object> Evaluator::evalCallExpression(CallExpression* call_expression, Environment* environment) {
     // 고차 함수 체크 (매핑, 걸러내기, 줄이기)
     if (auto* ident = dynamic_cast<IdentifierExpression*>(call_expression->function.get())) {
-        if (ident->name == "매핑" || ident->name == "걸러내기" || ident->name == "줄이기") {
+        if (isHigherOrderCall(ident->name, call_expression->arguments.size())
+            && environment->Get(ident->name) == nullptr) {
             vector<shared_ptr<Object>> arguments;
             for (auto& argument : call_expression->arguments) {
                 arguments.push_back(eval(argument.get(), environment));
             }
-            return evalHigherOrderCall(ident->name, arguments, environment);
+            return evalHigherOrderCall(ident->name, arguments);
         }
     }
 
@@ -195,6 +199,7 @@ shared_ptr<Object> Evaluator::evalMethodCallExpression(MethodCallExpression* met
 
 shared_ptr<Object> Evaluator::evalLambdaExpression(LambdaExpression* lambda_expression, Environment* environment) {
     auto function = make_shared<Function>();
+    function->source         = current_source;
     function->parameterTypes = lambda_expression->parameterTypes;
     function->parameters = lambda_expression->parameters;
     function->env = captureEnvironment(environment);
@@ -218,15 +223,12 @@ shared_ptr<Object> Evaluator::evalPostfixExpression(PostfixExpression* postfix_e
     if (!before) {
         throw RuntimeException("선언되지 않은 변수명입니다: " + ident->name, current_line);
     }
-    auto* intVal = dynamic_cast<Integer*>(before.get());
-    if (!intVal) {
-        throw RuntimeException("증감 연산자는 정수 변수에만 사용할 수 있습니다.", current_line);
-    }
-    long long delta = (postfix_expression->token->type == TokenType::INCREMENT) ? 1 : -1;
-    auto newVal = make_shared<Integer>(checkedIntegerArithmetic(TokenType::PLUS, intVal->value, delta, current_line));
-    environment->Update(ident->name, newVal);
+    const bool increasing = postfix_expression->token->type == TokenType::INCREMENT;
+    Token arithmetic      = *postfix_expression->token;
+    arithmetic.type       = increasing ? TokenType::PLUS : TokenType::MINUS;
+    arithmetic.text       = increasing ? "+" : "-";
+    environment->Update(ident->name, evalInfixExpression(&arithmetic, before, make_shared<Integer>(1)));
     return before; // 후위 연산: 변경 전 값 반환
-
 }
 
 shared_ptr<Object> Evaluator::evalIndexExpression(IndexExpression* index_expression, Environment* environment) {
@@ -329,7 +331,14 @@ shared_ptr<Object> Evaluator::evalInfixExpression(Token* token, shared_ptr<Objec
         return evalStringInfixExpression(token, left, right);
     }
 
-    throw RuntimeException("좌항과 우항의 타입을 연산할 수 없습니다.", token->line);
+    if ((token->type == TokenType::EQUAL || token->type == TokenType::NOT_EQUAL)
+        && isComparableByEquality(*left, *right)) {
+        return make_shared<Boolean>(valuesEqual(*left, *right) == (token->type == TokenType::EQUAL));
+    }
+
+    throw RuntimeException(typeToKorean(left->type) + " " + token->text + " " + typeToKorean(right->type)
+                               + ": 좌항과 우항의 타입을 연산할 수 없습니다.",
+        token->line);
 }
 
 shared_ptr<Object> Evaluator::evalIntegerInfixExpression(Token* token, shared_ptr<Object> left, shared_ptr<Object> right) {
@@ -377,6 +386,12 @@ shared_ptr<Object> Evaluator::evalFloatInfixExpression(Token* token, double lv, 
     if (token->type == TokenType::SLASH) {
         if (rv == 0.0) throw RuntimeException("0으로 나눌 수 없습니다.", token->line);
         return make_shared<Float>(lv / rv);
+    }
+    if (token->type == TokenType::PERCENT) {
+        if (rv == 0.0) {
+            throw RuntimeException("0으로 나눌 수 없습니다.", token->line);
+        }
+        return make_shared<Float>(std::fmod(lv, rv));
     }
     if (token->type == TokenType::POWER) return make_shared<Float>(std::pow(lv, rv));
     if (token->type == TokenType::EQUAL) return make_shared<Boolean>(lv == rv);
@@ -429,10 +444,14 @@ shared_ptr<Object> Evaluator::evalIndexExpression(shared_ptr<Object> left, share
     if (left->type == ObjectType::TUPLE && index->type == ObjectType::INTEGER) {
         auto* tuple = dynamic_cast<Tuple*>(left.get());
         auto* idx = dynamic_cast<Integer*>(index.get());
-        if (idx->value < 0 || idx->value >= static_cast<long long>(tuple->elements.size())) {
-            throw RuntimeException("튜플의 범위 밖 인덱스입니다.", current_line);
+        const auto size           = static_cast<long long>(tuple->elements.size());
+        const long long actualIdx = idx->value < 0 ? idx->value + size : idx->value;
+        if (actualIdx < 0 || actualIdx >= size) {
+            throw RuntimeException(
+                "튜플의 범위 밖 인덱스입니다: 인덱스 " + to_string(idx->value) + ", 튜플 크기 " + to_string(size),
+                current_line);
         }
-        return tuple->elements[idx->value];
+        return tuple->elements[actualIdx];
     }
     throw RuntimeException("인덱스 연산이 지원되지 않는 형식입니다.", current_line);
 }
@@ -447,8 +466,9 @@ shared_ptr<Object> Evaluator::evalArrayIndexExpression(shared_ptr<Object> array,
     if (0 <= actualIdx && actualIdx < static_cast<long long>(arr->elements.size())) {
         return arr->elements[actualIdx];
     }
-    throw RuntimeException("배열의 범위 밖 값이 인덱스로 입력되었습니다. (인덱스: "
-                           + to_string(idx->value) + ", 길이: " + to_string(arr->elements.size()) + ")", current_line);
+    throw RuntimeException("배열의 범위 밖 인덱스입니다: 인덱스 " + to_string(idx->value) + ", 배열 크기 "
+                               + to_string(arr->elements.size()),
+        current_line);
 }
 
 shared_ptr<Object> Evaluator::evalStringIndexExpression(shared_ptr<Object> str, shared_ptr<Object> index) {
@@ -460,7 +480,9 @@ shared_ptr<Object> Evaluator::evalStringIndexExpression(shared_ptr<Object> str, 
         actualIdx = len + actualIdx;
     }
     if (actualIdx < 0 || actualIdx >= len) {
-        throw RuntimeException("문자열의 범위 밖 값이 인덱스로 입력되었습니다.", current_line);
+        throw RuntimeException(
+            "문자열의 범위 밖 인덱스입니다: 인덱스 " + to_string(idx->value) + ", 문자열 길이 " + to_string(len),
+            current_line);
     }
     return make_shared<String>(utf8::nthCodePoint(s->value, static_cast<size_t>(actualIdx)));
 }
@@ -470,7 +492,7 @@ shared_ptr<Object> Evaluator::evalHashMapIndexExpression(shared_ptr<Object> hash
     auto* k = dynamic_cast<String*>(key.get());
     auto it = m->pairs.find(k->value);
     if (it == m->pairs.end()) {
-        throw RuntimeException("사전에 키 '" + k->value + "'이(가) 존재하지 않습니다.", current_line);
+        throw RuntimeException(missingKeyMessage(k->value), current_line);
     }
     return it->second;
 }
@@ -526,16 +548,8 @@ shared_ptr<Object> Evaluator::evalBangPrefixExpression(shared_ptr<Object> right)
 
 shared_ptr<Object> Evaluator::evalMemberAccess(shared_ptr<Object> obj, const string& member) {
     // 내장 타입의 길이 프로퍼티 지원
-    if (member == "길이") {
-        if (auto* str = dynamic_cast<String*>(obj.get())) {
-            return make_shared<Integer>(static_cast<long long>(str->value.size()));
-        }
-        if (auto* arr = dynamic_cast<Array*>(obj.get())) {
-            return make_shared<Integer>(static_cast<long long>(arr->elements.size()));
-        }
-        if (auto* hm = dynamic_cast<HashMap*>(obj.get())) {
-            return make_shared<Integer>(static_cast<long long>(hm->pairs.size()));
-        }
+    if (member == "길이" && !dynamic_cast<Instance*>(obj.get())) {
+        return callBuiltin(*builtins.at("길이"), {obj});
     }
 
     if (auto* instance = dynamic_cast<Instance*>(obj.get())) {
@@ -561,114 +575,122 @@ shared_ptr<Object> Evaluator::evalMemberAccess(shared_ptr<Object> obj, const str
 shared_ptr<Object> Evaluator::evalMethodCall(shared_ptr<Object> obj, const string& method,
                                               vector<shared_ptr<Object>> arguments, Environment* environment) {
     // 내장 타입에 대한 메서드 호출 지원
+    if (dynamic_cast<Array*>(obj.get()) && isHigherOrderCall(method, arguments.size() + 1)) {
+        arguments.insert(arguments.begin(), obj);
+        return evalHigherOrderCall(method, arguments);
+    }
     // String 메서드
-    if (dynamic_cast<String*>(obj.get()) || dynamic_cast<Array*>(obj.get()) || dynamic_cast<HashMap*>(obj.get())) {
-        // 매핑 테이블: 메서드명 -> 내장함수명
-        static const map<string, string> methodMap = {
-            {"길이", "길이"},
-            {"대문자", "대문자"},
-            {"소문자", "소문자"},
-            {"자르기", "자르기"},
-            {"분리", "분리"},
-            {"치환", "치환"},
-            {"포함", "포함"},
-            {"찾기", "찾기"},
-            {"뒤집기", "뒤집기"},
-            {"정렬", "정렬"},
-            {"추가", "추가"},
-            {"삭제", "삭제"},
-            {"조각", "조각"},
-            {"키목록", "키목록"},
-            {"설정", "설정"},
-            {"타입", "타입"},
-        };
-        auto it = methodMap.find(method);
-        if (it != methodMap.end()) {
-            auto builtinIt = builtins.find(it->second);
+    if (dynamic_cast<String*>(obj.get()) || dynamic_cast<Array*>(obj.get()) || dynamic_cast<HashMap*>(obj.get())
+        || dynamic_cast<Tuple*>(obj.get())) {
+        {
+            auto builtinIt = builtins.find(method);
             if (builtinIt != builtins.end()) {
                 // obj를 첫 번째 인자로 삽입
                 vector<shared_ptr<Object>> allArgs;
                 allArgs.push_back(obj);
                 allArgs.insert(allArgs.end(), arguments.begin(), arguments.end());
-                return builtinIt->second->function(allArgs);
+                return callBuiltin(*builtinIt->second, allArgs);
             }
         }
     }
 
-    if (auto* instance = dynamic_cast<Instance*>(obj.get())) {
+    if (auto instance = dynamic_pointer_cast<Instance>(obj)) {
+        const auto self = instance->self ? instance->self : instance;
+        if (method == "생성" && instance->classDef->constructorBody) {
+            runConstructor(*instance->classDef, self, std::move(arguments));
+            return make_shared<Null>();
+        }
         // 현재 클래스에서 메서드 검색 (상속된 메서드 포함 - 이미 classDef에 복사됨)
         for (size_t i = 0; i < instance->classDef->methodNames.size(); i++) {
             if (instance->classDef->methodNames[i] == method) {
                 auto* fn = instance->classDef->methods[i].get();
 
-                // 기본값으로 부족한 인자 채우기
-                if (arguments.size() < fn->parameterTypes.size() && !fn->defaultValues.empty()) {
-                    for (size_t j = arguments.size(); j < fn->parameterTypes.size(); j++) {
-                        if (j < fn->defaultValues.size() && fn->defaultValues[j] != nullptr) {
-                            auto defaultVal = eval(fn->defaultValues[j].get(), fn->env.get());
-                            arguments.push_back(defaultVal);
-                        }
-                    }
-                }
-
-                if (fn->parameterTypes.size() != arguments.size()) {
-                    throw RuntimeException("메서드 '" + method + "'가 필요한 인자 개수와 입력된 인자 개수가 다릅니다.", current_line);
-                }
-                for (size_t j = 0; j < fn->parameterTypes.size(); j++) {
-                    if (!typeCheck(fn->parameterTypes[j].get(), arguments[j])) {
-                        throw RuntimeException("메서드 '" + method + "' 인자 타입 오류: " + to_string(j + 1) + "번째 인자", current_line);
-                    }
-                }
+                checkArguments("메서드 '" + method + "'", fn->parameterTypes, fn->parameters, fn->parameterOptionals,
+                    fn->defaultValues, fn->env.get(), arguments);
 
                 auto methodEnv = make_shared<Environment>(fn->env);
-                methodEnv->Set("자기", obj);
-
-                // 부모 참조 설정 (상속 시)
-                if (instance->classDef->parent) {
-                    // 부모 인스턴스 역할: 같은 인스턴스지만 부모 클래스 정의를 사용
-                    auto parentInstance = make_shared<Instance>();
-                    parentInstance->classDef = instance->classDef->parent;
-                    parentInstance->fields = instance->fields;
-                    methodEnv->Set("부모", parentInstance);
+                methodEnv->Set("자기", self);
+                const ClassDef* definingClass = instance->classDef.get();
+                while (definingClass->parent
+                       && ranges::find(definingClass->parent->methods, instance->classDef->methods[i])
+                              != definingClass->parent->methods.end()) {
+                    definingClass = definingClass->parent.get();
                 }
+                bindParent(methodEnv.get(), self, definingClass);
 
                 for (size_t j = 0; j < fn->parameters.size(); j++) {
-                    methodEnv->Set(fn->parameters[j]->name, arguments[j]);
+                    methodEnv->Declare(
+                        fn->parameters[j]->name, arguments[j], fn->parameterTypes[j]->text, fn->parameterOptionals[j]);
                 }
 
-                auto result = eval(fn->body.get(), methodEnv.get());
-                if (fn->returnType == nullptr && result == nullptr) return nullptr;
-                if (typeCheck(fn->returnType.get(), result)) return unwrapReturnValue(result);
-                throw RuntimeException("메서드 반환 타입과 실제 반환의 타입이 일치하지 않습니다.", current_line);
+                return runFunctionBody(fn, methodEnv.get());
             }
+        }
+        // 메서드가 없으면 함수를 담은 필드인지 본다: 단추.할일(…)
+        if (auto field = instance->fields->Get(method); field && field->type != ObjectType::NULL_OBJ) {
+            return applyFunction(field, arguments);
         }
         throw RuntimeException("인스턴스에 '" + method + "' 메서드가 존재하지 않습니다.", current_line);
     }
     throw RuntimeException("메서드 호출은 인스턴스에서만 사용할 수 있습니다.", current_line);
 }
 
+// '부모'는 같은 필드를 나눠 쓰면서 클래스만 한 단계 위인 인스턴스다. 물려받은 코드가 다시 자기 자신을 부르지
+// 않도록, 객체의 클래스가 아니라 코드를 정의한 클래스의 부모를 묶는다.
+void Evaluator::bindParent(Environment* environment, const shared_ptr<Instance>& self, const ClassDef* definingClass) {
+    if (!definingClass->parent) {
+        return;
+    }
+    auto parentInstance      = make_shared<Instance>();
+    parentInstance->classDef = definingClass->parent;
+    parentInstance->fields   = self->fields;
+    parentInstance->self     = self;
+    environment->Set("부모", parentInstance);
+}
+
+// 기준 함수를 받은 '정렬'도 사용자 함수를 부르므로 고차 함수로 다룬다.
+bool Evaluator::isHigherOrderCall(const string& name, size_t argumentCount) {
+    return (name == "정렬" && argumentCount == 2) || BuiltinRegistry::specialOperatorNames().contains(name);
+}
+
 // 고차 함수 구현
-shared_ptr<Object> Evaluator::evalHigherOrderCall(const string& name,
-                                                   vector<shared_ptr<Object>> arguments, Environment* environment) {
+shared_ptr<Object> Evaluator::evalHigherOrderCall(const string& name, vector<shared_ptr<Object>> arguments) {
     if (name == "매핑") {
         if (arguments.size() != 2) throw RuntimeException("매핑 함수는 인자를 2개 받습니다 (배열, 함수).", current_line);
         auto* arr = dynamic_cast<Array*>(arguments[0].get());
         if (!arr) throw RuntimeException("매핑 함수의 첫 번째 인자는 배열이어야 합니다.", current_line);
+        const auto elements = arr->elements; // 콜백이 원본 배열을 바꿔도 안전하도록 복사해 돈다
         auto result = make_shared<Array>();
-        for (auto& elem : arr->elements) {
+        for (const auto& elem : elements) {
             result->elements.push_back(applyFunction(arguments[1], {elem}));
         }
         return result;
+    }
+    if (name == "정렬") {
+        auto* arr = dynamic_cast<Array*>(arguments[0].get());
+        if (!arr) {
+            throw RuntimeException("정렬 함수의 첫 번째 인자는 배열이어야 합니다.", current_line);
+        }
+        const auto elements = arr->elements;
+        vector<shared_ptr<Object>> keys;
+        for (const auto& element : elements) {
+            keys.push_back(applyFunction(arguments[1], {element}));
+        }
+        return sortedByKeys(elements, keys);
     }
     if (name == "걸러내기") {
         if (arguments.size() != 2) throw RuntimeException("걸러내기 함수는 인자를 2개 받습니다 (배열, 함수).", current_line);
         auto* arr = dynamic_cast<Array*>(arguments[0].get());
         if (!arr) throw RuntimeException("걸러내기 함수의 첫 번째 인자는 배열이어야 합니다.", current_line);
+        const auto elements = arr->elements; // 콜백이 원본 배열을 바꿔도 안전하도록 복사해 돈다
         auto result = make_shared<Array>();
-        for (auto& elem : arr->elements) {
+        for (const auto& elem : elements) {
             auto cond = applyFunction(arguments[1], {elem});
             auto* boolVal = dynamic_cast<Boolean*>(cond.get());
-            if (boolVal && boolVal->value) {
+            if (!boolVal) {
+                throw RuntimeException("걸러내기 함수의 조건은 논리 값을 돌려줘야 합니다.", current_line);
+            }
+            if (boolVal->value) {
                 result->elements.push_back(elem);
             }
         }
@@ -678,8 +700,9 @@ shared_ptr<Object> Evaluator::evalHigherOrderCall(const string& name,
         if (arguments.size() != 3) throw RuntimeException("줄이기 함수는 인자를 3개 받습니다 (배열, 함수, 초기값).", current_line);
         auto* arr = dynamic_cast<Array*>(arguments[0].get());
         if (!arr) throw RuntimeException("줄이기 함수의 첫 번째 인자는 배열이어야 합니다.", current_line);
+        const auto elements = arr->elements; // 콜백이 원본 배열을 바꿔도 안전하도록 복사해 돈다
         auto accumulator = arguments[2];
-        for (auto& elem : arr->elements) {
+        for (const auto& elem : elements) {
             accumulator = applyFunction(arguments[1], {accumulator, elem});
         }
         return accumulator;

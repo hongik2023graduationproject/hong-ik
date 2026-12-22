@@ -10,7 +10,8 @@ enum class ValueTag : uint8_t {
     FLOAT,
     BOOL,
     NULL_V,
-    OBJECT  // String, Array, HashMap, Function, Closure, ClassDef, Instance, etc.
+    MISSING, // 넘기지 않은 인자. 함수 앞머리가 기본값으로 바꾼 뒤에야 본문이 시작한다
+    OBJECT // String, Array, HashMap, Function, Closure, ClassDef, Instance, etc.
 };
 
 // VM 스택에 들어가는 값. 정수/실수/불리언은 union으로 인라인 저장(heap 할당 회피),
@@ -47,6 +48,12 @@ struct VMValue {
         return val;
     }
 
+    static VMValue Missing() {
+        VMValue val;
+        val.tag_ = ValueTag::MISSING;
+        return val;
+    }
+
     static VMValue Obj(std::shared_ptr<Object> o) {
         VMValue val;
         val.tag_ = ValueTag::OBJECT;
@@ -58,6 +65,9 @@ struct VMValue {
     bool isInt() const { return tag_ == ValueTag::INT; }
     bool isFloat() const { return tag_ == ValueTag::FLOAT; }
     bool isBool() const { return tag_ == ValueTag::BOOL; }
+    bool isMissing() const {
+        return tag_ == ValueTag::MISSING;
+    }
     bool isNull() const { return tag_ == ValueTag::NULL_V; }
     bool isObject() const { return tag_ == ValueTag::OBJECT; }
     ValueTag kind() const { return tag_; }
@@ -68,6 +78,9 @@ struct VMValue {
     double asFloat() const { return floatVal_; }
     bool asBool() const { return boolVal_; }
     const std::shared_ptr<Object>& asObject() const { return objVal_; }
+    void releaseObject() {
+        ReleaseQueue::add(objVal_);
+    }
 
     // VMValue -> shared_ptr<Object> (외부 인터페이스용).
     std::shared_ptr<Object> toObject() const {
@@ -75,7 +88,9 @@ struct VMValue {
         case ValueTag::INT: return std::make_shared<Integer>(intVal_);
         case ValueTag::FLOAT: return std::make_shared<::Float>(floatVal_);
         case ValueTag::BOOL: return std::make_shared<Boolean>(boolVal_);
-        case ValueTag::NULL_V: return std::make_shared<::Null>();
+        case ValueTag::NULL_V:
+        case ValueTag::MISSING:
+            return std::make_shared<::Null>();
         case ValueTag::OBJECT: return objVal_;
         }
         return std::make_shared<::Null>();

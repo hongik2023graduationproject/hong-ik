@@ -3,6 +3,7 @@
 #include "runtime/runtime_exception.h"
 #include "runtime/type_names.h"
 #include "vm/peephole.h"
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -33,15 +34,31 @@ void Compiler::beginScope() {
 
 void Compiler::endScope(long long line) {
     current->scopeDepth--;
-    while (!current->locals.empty() && current->locals.back().depth > current->scopeDepth) {
+    size_t keep = current->locals.size();
+    while (keep > 0 && current->locals[keep - 1].depth > current->scopeDepth) {
+        keep--;
+    }
+    emitDiscardLocals(keep, line);
+    current->locals.resize(keep);
+}
+
+
+// keep번째부터의 지역 변수를 스택에서 치운다. 클로저가 잡은 변수가 있으면 값을 클로저 쪽으로 먼저 옮긴다.
+void Compiler::emitDiscardLocals(size_t keep, long long line) {
+    const auto& locals  = current->locals;
+    const bool captured = any_of(locals.begin() + static_cast<ptrdiff_t>(keep), locals.end(),
+        [](const Local& local) { return local.isCaptured; });
+    if (captured) {
+        chunk().emitOpAndUint16(OpCode::OP_CLOSE_UPVALUES, static_cast<uint16_t>(keep), line);
+    }
+    for (size_t i = keep; i < locals.size(); i++) {
         chunk().emitOp(OpCode::OP_POP, line);
-        current->locals.pop_back();
     }
 }
 
 
-uint16_t Compiler::declareLocal(const string& name) {
-    current->locals.push_back({name, current->scopeDepth, false});
+uint16_t Compiler::declareLocal(const string& name, const string& typeName) {
+    current->locals.push_back({name, current->scopeDepth, false, typeName});
     return static_cast<uint16_t>(current->locals.size() - 1);
 }
 
@@ -94,7 +111,17 @@ shared_ptr<CompiledFunction> Compiler::Compile(shared_ptr<Program> program) {
     CompilerState state;
     state.function       = make_shared<CompiledFunction>();
     state.function->name = "";
+    state.function->source = source;
+    // REPL은 컴파일러 하나로 입력마다 컴파일한다. 변수의 타입은 이어 가고, 다시 선언하는 것은 허용한다.
+    declaredGlobals.clear();
+    currentClass         = nullptr;
     current              = &state;
+
+    for (const auto& stmt : program->statements) {
+        if (auto* declaration = dynamic_cast<InitializationStatement*>(stmt.get())) {
+            globalTypes[declaration->name] = declaredTypeName(declaration->type, declaration->isOptional);
+        }
+    }
 
     for (size_t i = 0; i < program->statements.size(); i++) {
         bool isLast = (i == program->statements.size() - 1);

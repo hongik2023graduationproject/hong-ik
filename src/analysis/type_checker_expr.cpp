@@ -53,7 +53,10 @@ std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Express
         if (auto found = lookup(ident->name)) {
             return found;
         }
-        warn(currentLine_, "TC006", "식별자 '" + ident->name + "'를 찾을 수 없습니다.");
+        warnUnknownName(ident->name);
+        if (hasImports_ || isDeclaredLater(ident->name)) {
+            return makeAny();
+        }
         return makeNever();  // cascade 진단 차단 (spec 1.1.2)
     }
 
@@ -88,8 +91,14 @@ std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Express
             // Any/내장 타입 메서드 체이닝(evaluator methodMap) 등 — Phase B-2 침묵
             return makeAny();
         }
+        if (methodCall->method == "생성") {
+            return makeAny(); // 부모.생성(…)
+        }
         auto method = lookupMethod(inst->className, methodCall->method);
         if (!method) {
+            if (lookupField(inst->className, methodCall->method)) {
+                return makeAny(); // 함수를 담은 필드
+            }
             warnUnknownMember(inst->className, methodCall->method);
             return makeNever();
         }
@@ -104,7 +113,9 @@ std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Express
         }
         if (auto* inst = dynamic_cast<InstanceType*>(objectType.get())) {
             if (auto fieldType = lookupField(inst->className, member->member)) {
-                return fieldType;
+                // 필드는 '없음' 검사로 좁히지 못하므로, 읽을 때는 Optional을 벗겨 거짓 경고를 막는다.
+                auto* optional = dynamic_cast<OptionalType*>(fieldType.get());
+                return optional ? optional->inner : fieldType;
             }
             if (lookupMethod(inst->className, member->member)) {
                 return makeAny();  // 호출 없는 메서드 참조 — Phase B-2는 Any
@@ -158,7 +169,10 @@ std::shared_ptr<Type> TypeChecker::inferInfixExpression(InfixExpression& infix) 
         if (bothPrim) {
             const bool nullSide = isPrimKind(*left, ObjectType::NULL_OBJ)
                                   || isPrimKind(*right, ObjectType::NULL_OBJ);
-            if (!nullSide && !numPair && !strPair && !boolPair) {
+            const bool collectionPair = left->equals(*right)
+                                     && (isPrimKind(*left, ObjectType::ARRAY) || isPrimKind(*left, ObjectType::TUPLE)
+                                         || isPrimKind(*left, ObjectType::HASH_MAP));
+            if (!nullSide && !numPair && !strPair && !boolPair && !collectionPair) {
                 warnBinaryIncompatible(opText, *left, *right);
             }
         }
@@ -184,12 +198,12 @@ std::shared_ptr<Type> TypeChecker::inferInfixExpression(InfixExpression& infix) 
     case TokenType::MINUS:
     case TokenType::ASTERISK:
     case TokenType::SLASH:
+    case TokenType::PERCENT:
     case TokenType::POWER:
         if (intPair) return makePrim(ObjectType::INTEGER);
         if (numPair) return makePrim(ObjectType::FLOAT);
         if (bothPrim) warnBinaryIncompatible(opText, *left, *right);
         return makeAny();
-    case TokenType::PERCENT:
     case TokenType::BITWISE_AND:
     case TokenType::BITWISE_OR:
         if (intPair) return makePrim(ObjectType::INTEGER);
@@ -263,10 +277,14 @@ std::shared_ptr<Type> TypeChecker::inferCallExpression(CallExpression& call) {
 
     if (auto* cls = dynamic_cast<ClassType*>(calleeType.get())) {
         // 생성자 호출: 인자 개수만 검사, 결과는 해당 클래스의 InstanceType (spec D5)
-        if (argCount != cls->constructorArity) {
+        if (argCount < cls->constructorRequired || argCount > cls->constructorArity) {
+            const std::string expected =
+                cls->constructorRequired == cls->constructorArity
+                    ? std::to_string(cls->constructorArity)
+                    : std::to_string(cls->constructorRequired) + "~" + std::to_string(cls->constructorArity);
             warn(currentLine_, "TC101",
-                 "함수 '" + cls->name + "'는 " + std::to_string(cls->constructorArity)
-                     + "개의 매개변수를 받지만 " + std::to_string(argCount) + "개가 전달되었습니다.");
+                "함수 '" + cls->name + "'는 " + expected + "개의 매개변수를 받지만 " + std::to_string(argCount)
+                    + "개가 전달되었습니다.");
         }
         return instanceTypeOf(cls->name);
     }
@@ -349,9 +367,8 @@ void TypeChecker::collectNarrowings(const std::shared_ptr<Expression>& cond, boo
 }
 
 void TypeChecker::warnUnresolvedOptional(const OptionalType& opt) {
-    warn(currentLine_, "TC501",
-         "Optional 타입 '" + opt.toKorean()
-             + "' 값에 대해 직접 연산할 수 없습니다. null 검사 후 사용하세요.");
+    warn(
+        currentLine_, "TC501", "'" + opt.toKorean() + "' 값은 '없음'일 수 있습니다. '!= 없음'으로 확인한 뒤에 쓰세요.");
 }
 
 void TypeChecker::warnBinaryIncompatible(const std::string& opText, const Type& left,

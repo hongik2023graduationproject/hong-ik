@@ -1,6 +1,8 @@
 #include "wasm/wasm_interface.h"
-#include "runtime/runtime_exception.h"
+
+#include "analysis/type_checker.h"
 #include "common/json_util.h"
+#include "runtime/runtime_exception.h"
 #include "syntax/source.h"
 #include <sstream>
 
@@ -15,9 +17,16 @@ void WasmInterface::setupIOContext() {
         outputBuffer += text;
     };
 
-    // 웹에서 input은 빈 문자열 반환 (JS에서 오버라이드 가능)
-    ioCtx.input = [](const std::string& prompt) -> std::string {
-        return "";
+    // 미리 받아 둔 글에서 한 줄을 꺼낸다. 터미널에서 친 것처럼 보이도록 안내 글과 입력한 줄을 출력에 남긴다.
+    // 줄이 떨어지면 빈 문자열이다 (CLI에서 입력이 끝났을 때와 같다).
+    ioCtx.input = [this](const std::string& prompt) -> std::string {
+        std::string line;
+        std::getline(inputLines, line);
+        if (line.ends_with('\r')) {
+            line.pop_back();
+        }
+        outputBuffer += prompt + line + "\n";
+        return line;
     };
 
     // 인메모리 파일시스템 연동
@@ -46,10 +55,33 @@ std::shared_ptr<Object> WasmInterface::executeWithVM(std::shared_ptr<Program> pr
     return vm.Execute(bytecode);
 }
 
+namespace {
+
+    // 실행 전 타입 검사 결과. 경고가 없으면 빈 문자열이라 응답에 키가 생기지 않는다.
+    std::string warningsJson(const std::shared_ptr<Program>& program) {
+        const auto diagnostics = TypeChecker().check(program).diagnostics;
+        if (diagnostics.empty()) {
+            return "";
+        }
+        std::ostringstream json;
+        json << ",\"warnings\":[";
+        for (size_t i = 0; i < diagnostics.size(); i++) {
+            json << (i > 0 ? "," : "") << "{\"line\":" << diagnostics[i].line << ",\"code\":\""
+                 << json_util::escape(diagnostics[i].code) << "\",\"message\":\""
+                 << json_util::escape(diagnostics[i].message) << "\"}";
+        }
+        json << "]";
+        return json.str();
+    }
+
+} // namespace
+
 std::string WasmInterface::Execute(const std::string& code, long long timeoutMs) {
     outputBuffer.clear();
+    inputLines = std::istringstream(inputText);
 
     std::ostringstream json;
+    std::string warnings;
 
     try {
         ExecutionLimiter limiter(timeoutMs);
@@ -59,6 +91,7 @@ std::string WasmInterface::Execute(const std::string& code, long long timeoutMs)
             throw RuntimeException(parsed.errors.front());
         }
 
+        warnings    = warningsJson(parsed.program);
         auto result = useVM ? executeWithVM(parsed.program, limiter)
                             : executeWithEvaluator(parsed.program, limiter);
 
@@ -69,7 +102,7 @@ std::string WasmInterface::Execute(const std::string& code, long long timeoutMs)
         } else {
             json << ",\"result\":null";
         }
-        json << "}";
+        json << warnings << "}";
 
     } catch (const std::exception& e) {
         json << "{\"success\":false";
@@ -78,8 +111,8 @@ std::string WasmInterface::Execute(const std::string& code, long long timeoutMs)
         json << "\"type\":\"RuntimeError\"";
         json << ",\"typeCode\":1";
         json << ",\"message\":\"" << json_util::escape(e.what()) << "\"";
-        json << ",\"location\":{\"line\":0,\"column\":0,\"endLine\":0,\"endColumn\":0}";
-        json << "}}";
+        json << ",\"location\":{\"line\":0,\"column\":0,\"endLine\":0,\"endColumn\":0}}";
+        json << warnings << "}";
     }
 
     // limiter는 스택 변수이므로, 실행 후 evaluator를 리미터 없이 재생성
@@ -116,8 +149,13 @@ std::string WasmInterface::GetTokens(const std::string& code) {
     return os.str();
 }
 
+void WasmInterface::SetInput(const std::string& text) {
+    inputText = text;
+}
+
 void WasmInterface::Reset() {
     outputBuffer.clear();
+    inputText.clear();
     setupIOContext();
     evaluator = std::make_unique<Evaluator>(&ioCtx, nullptr);
     memFs.Clear();

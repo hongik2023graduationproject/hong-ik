@@ -1,11 +1,12 @@
 #include "benchmarks/runner.h"
-#include "runtime/runtime_exception.h"
-#include "runtime/io_interface.h"
-#include "syntax/lexer.h"
-#include "runtime/built_in.h"
-#include "syntax/parser.h"
-#include "runtime/execution_limiter.h"
 #include "common/utf8.h"
+#include "runtime/built_in.h"
+#include "runtime/execution_limiter.h"
+#include "runtime/io_interface.h"
+#include "runtime/runtime_exception.h"
+#include "syntax/lexer.h"
+#include "syntax/parser.h"
+#include "syntax/source.h"
 #include "vm/compiler.h"
 #include "vm/vm.h"
 #include <fstream>
@@ -940,32 +941,8 @@ TEST_F(VMTest, ErrorMessageIncludesUncallableType) {
 // 헬퍼: limiter를 받는 VM 실행 경로. runVM과 동일하게 lex→parse→compile→execute한다.
 namespace {
     std::shared_ptr<Object> runVMWithLimiter(const std::string& source, ExecutionLimiter* limiter) {
-        Lexer lexer;
-        std::vector<std::shared_ptr<Token>> allTokens;
-        std::istringstream stream(source);
-        std::string line;
-        int indent = 0;
-        while (std::getline(stream, line)) {
-            line += "\n";
-            auto utf8   = utf8::toCodePoints(line);
-            auto tokens = lexer.Tokenize(utf8);
-            allTokens.insert(allTokens.end(), tokens.begin(), tokens.end());
-            for (auto& t : tokens) {
-                if (t->type == TokenType::START_BLOCK) {
-                    indent++;
-                }
-                if (t->type == TokenType::END_BLOCK) {
-                    indent--;
-                }
-            }
-        }
-        for (int i = 0; i < indent; i++) {
-            allTokens.push_back(std::make_shared<Token>(Token{TokenType::END_BLOCK, "", 0}));
-        }
-        Parser parser;
-        auto program = parser.Parsing(allTokens);
         Compiler compiler;
-        auto bytecode = compiler.Compile(program);
+        auto bytecode = compiler.Compile(parseSource(source).program);
         VM vm(/*ioCtx=*/nullptr, limiter);
         return vm.Execute(bytecode);
     }
@@ -1057,6 +1034,21 @@ TEST_F(VMTest, TimeoutZeroFiresImmediatelyInLoop) {
         RuntimeException);
 }
 
+TEST_F(VMTest, RunawayLoopReportsTheLineOfItsCondition) {
+    const auto lineOf = [](const std::string& source) -> std::string {
+        ExecutionLimiter limiter(60000, /*maxLoopIterations=*/100);
+        try {
+            runVMWithLimiter(source, &limiter);
+        } catch (const RuntimeException& e) {
+            const std::string message = e.what();
+            return message.substr(0, message.find(']') + 1);
+        }
+        return "";
+    };
+    EXPECT_EQ(lineOf("정수 x = 0\n정수 y = 0\n\n반복 x == 0 동안:\n    y += 1\n"), "[줄 4]");
+    EXPECT_EQ(lineOf("함수 f():\n    반복 true 동안:\n        정수 y = 0\nf()\n"), "[줄 2]");
+}
+
 TEST_F(VMTest, TimeoutStopsRecursionWithoutLoops) {
     // 반복문이 없는 재귀도 시간 제한에 걸려야 한다.
     // 깨지면: 웹 플레이그라운드에서 재귀 함수가 5초 제한을 무시하고 탭을 붙잡는다(피보나치 36이 42초).
@@ -1087,7 +1079,7 @@ TEST(VMBuiltinBoundary, LengthSemanticsLocked) {
 
 TEST(VMBuiltinBoundary, LengthErrorsFallThroughToGenericPath) {
     // 지원 안 되는 타입 → registry의 에러 메시지 그대로 (fast path 폴스루 검증)
-    EXPECT_THROW_WITH_MESSAGE(runVMSource("길이(5)"), "길이 함수는 문자열, 배열 또는 사전만 지원합니다.");
+    EXPECT_THROW_WITH_MESSAGE(runVMSource("길이(5)"), "길이 함수는 문자열, 배열, 튜플 또는 사전만 지원합니다.");
     // 인자 수 오류 → registry 메시지 그대로
     EXPECT_THROW_WITH_MESSAGE(runVMSource("길이(\"a\", \"b\")"), "길이 함수는 인자를 1개만 받습니다.");
 }
@@ -1120,8 +1112,9 @@ TEST(VMIndexBoundary, IndexErrorsLocked) {
     // 에러 메시지 바이트 단위 잠금 — D4 재작성이 메시지를 바꾸면 실패
     EXPECT_THROW_WITH_MESSAGE(runVMSource("배열 a = [1]\na[5]"), "배열의 범위 밖 인덱스입니다: 인덱스 5, 배열 크기 1");
     EXPECT_THROW_WITH_MESSAGE(runVMSource("배열 a = [1]\na[\"x\"]"), "배열 인덱스는 정수여야 합니다.");
-    EXPECT_THROW_WITH_MESSAGE(runVMSource("문자 s = \"가\"\ns[3]"), "문자열의 범위 밖 인덱스입니다.");
-    EXPECT_THROW_WITH_MESSAGE(runVMSource("사전 d = {\"a\": 1}\nd[\"z\"]"), "사전에 키가 존재하지 않습니다.");
+    EXPECT_THROW_WITH_MESSAGE(
+        runVMSource("문자 s = \"가\"\ns[3]"), "문자열의 범위 밖 인덱스입니다: 인덱스 3, 문자열 길이 1");
+    EXPECT_THROW_WITH_MESSAGE(runVMSource("사전 d = {\"a\": 1}\nd[\"z\"]"), "사전에 키 'z'이(가) 없습니다.");
     EXPECT_THROW_WITH_MESSAGE(runVMSource("사전 d = {\"a\": 1}\nd[0]"), "사전 키는 문자열이어야 합니다.");
     EXPECT_THROW_WITH_MESSAGE(runVMSource("정수 x = 1\nx[0]"), "인덱스 연산이 지원되지 않는 형식입니다.");
     EXPECT_THROW_WITH_MESSAGE(

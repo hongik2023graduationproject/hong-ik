@@ -1,10 +1,11 @@
 // TypeChecker — 진입점·문장 검사·스코프·진단 기록.
 // 표현식 추론은 type_checker_expr.cpp, 클래스 처리는 type_checker_class.cpp 참조.
 #include "analysis/type_checker.h"
+
 #include "analysis/type_checker_util.h"
-
+#include "common/josa.h"
 #include "runtime/builtin_signatures.h"
-
+#include "syntax/ast/generator.h"
 #include <algorithm>
 
 using type_checker_util::isPrimKind;
@@ -22,11 +23,34 @@ TypeChecker::TypeChecker() {
 TypeChecker::Result TypeChecker::check(const std::shared_ptr<Program>& program) {
     diagnostics_.clear();
     if (program) {
-        for (const auto& stmt : program->statements) {
-            checkStatement(stmt);
-        }
+        checkStatements(program->statements);
     }
     return Result{diagnostics_};
+}
+
+void TypeChecker::checkStatements(const std::vector<std::shared_ptr<Statement>>& statements) {
+    std::set<std::string> names;
+    for (const auto& statement : statements) {
+        if (auto* function = dynamic_cast<FunctionStatement*>(statement.get())) {
+            names.insert(function->name);
+        } else if (auto* cls = dynamic_cast<ClassStatement*>(statement.get())) {
+            names.insert(cls->name);
+        } else if (auto* variable = dynamic_cast<InitializationStatement*>(statement.get())) {
+            names.insert(variable->name);
+        }
+    }
+    namesInBlocks_.push_back(std::move(names));
+    for (const auto& statement : statements) {
+        checkStatement(statement);
+    }
+    namesInBlocks_.pop_back();
+}
+
+// 함수 본문은 나중에 실행되므로, 본문보다 아래에서 선언한 이름도 쓸 수 있다 (서로 부르는 함수).
+bool TypeChecker::isDeclaredLater(const std::string& name) const {
+    return functionDepth_ > 0 && std::any_of(namesInBlocks_.begin(), namesInBlocks_.end(), [&](const auto& names) {
+        return names.contains(name);
+    });
 }
 
 void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
@@ -52,32 +76,15 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
     }
 
     if (auto* assign = dynamic_cast<AssignmentStatement*>(stmt.get())) {
-        // `자기.필드 = 값` (parser가 name="자기.필드"로 만듦) — 필드 검사/동적 등록 (spec D5)
-        static const std::string kSelfPrefix = "자기.";
-        if (assign->name.rfind(kSelfPrefix, 0) == 0 && !currentClassName_.empty()) {
-            std::string field = assign->name.substr(kSelfPrefix.size());
-            auto valueType = inferExpression(assign->value);
-            if (auto fieldType = lookupField(currentClassName_, field)) {
-                if (!fieldType->isAssignableFrom(*valueType)) {
-                    warn(currentLine_, "TC002",
-                         "'" + fieldType->toKorean() + "' 타입 변수 '" + assign->name + "'에 '"
-                             + valueType->toKorean() + "' 값을 대입할 수 없습니다.");
-                }
-            } else {
-                // 동적 필드 등록 (부록 C — 양 런타임 허용). 첫 대입 값으로 타입 추론.
-                classInfos_[currentClassName_].fields[field] = valueType;
-            }
-            return;
-        }
         // TC002: 기존 타입 vs 새 값 타입.
         // 재대입은 좁힘을 해제하고 원(선언) 타입 기준으로 검사 (spec D3)
+        auto valueType = inferExpression(assign->value);
         for (auto& overlay : narrowOverlays_) {
             overlay.erase(assign->name);
         }
-        auto valueType = inferExpression(assign->value);
         auto existing = lookup(assign->name);
         if (!existing) {
-            warn(currentLine_, "TC006", "식별자 '" + assign->name + "'를 찾을 수 없습니다.");
+            warnUnknownName(assign->name);
         } else if (!existing->isAssignableFrom(*valueType)) {
             warn(currentLine_, "TC002",
                  "'" + existing->toKorean() + "' 타입 변수 '" + assign->name + "'에 '"
@@ -91,7 +98,7 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
         auto valueType = inferExpression(compound->value);
         (void)valueType;
         if (!lookup(compound->name)) {
-            warn(currentLine_, "TC006", "식별자 '" + compound->name + "'를 찾을 수 없습니다.");
+            warnUnknownName(compound->name);
         }
         return;
     }
@@ -102,9 +109,7 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
     }
 
     if (auto* block = dynamic_cast<BlockStatement*>(stmt.get())) {
-        for (const auto& inner : block->statements) {
-            checkStatement(inner);
-        }
+        checkStatements(block->statements);
         return;
     }
 
@@ -130,9 +135,13 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
 
     if (auto* whileStmt = dynamic_cast<WhileStatement*>(stmt.get())) {
         inferExpression(whileStmt->condition);
+        std::map<std::string, std::shared_ptr<Type>> bodyNarrow;
+        collectNarrowings(whileStmt->condition, true, bodyNarrow);
+        narrowOverlays_.push_back(std::move(bodyNarrow));
         pushScope();  // 런타임은 반복마다 새 env — 체커는 단일 블록 스코프로 근사
         checkStatement(whileStmt->body);
         popScope();
+        narrowOverlays_.pop_back();
         return;
     }
 
@@ -140,14 +149,15 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
 
     if (auto* forEach = dynamic_cast<ForEachStatement*>(stmt.get())) {
         pushScope();
-        declare(forEach->elementName, typeFromToken(forEach->elementType, false));
+        declare(forEach->elementName, typeFromToken(forEach->elementType, forEach->elementOptional));
         // TC302: 순회 불가 타입 (런타임 통일 D5로 양 백엔드 거부 — D7에서 부활)
         auto iterableType = inferExpression(forEach->iterable);
-        if (dynamic_cast<PrimType*>(iterableType.get())
-            && !isPrimKind(*iterableType, ObjectType::ARRAY)
+        if (dynamic_cast<PrimType*>(iterableType.get()) && !isPrimKind(*iterableType, ObjectType::ARRAY)
+            && !isPrimKind(*iterableType, ObjectType::TUPLE) && !isPrimKind(*iterableType, ObjectType::HASH_MAP)
             && !isPrimKind(*iterableType, ObjectType::STRING)) {
             warn(currentLine_, "TC302",
-                 "'" + iterableType->toKorean() + "' 타입은 순회할 수 없습니다. 배열 또는 문자만 가능합니다.");
+                "'" + iterableType->toKorean()
+                    + "' 타입은 순회할 수 없습니다. 배열, 튜플, 사전 또는 문자만 가능합니다.");
         }
         checkStatement(forEach->body);
         popScope();
@@ -168,6 +178,9 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
         };
         checkBound(inferExpression(forRange->startExpr));
         checkBound(inferExpression(forRange->endExpr));
+        if (forRange->stepExpr) {
+            checkBound(inferExpression(forRange->stepExpr));
+        }
         checkStatement(forRange->body);
         popScope();
         return;
@@ -204,6 +217,11 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
         return;
     }
 
+    if (auto* memberAssign = dynamic_cast<MemberAssignmentStatement*>(stmt.get())) {
+        checkMemberAssignment(*memberAssign);
+        return;
+    }
+
     if (auto* indexAssign = dynamic_cast<IndexAssignmentStatement*>(stmt.get())) {
         // 타입 일치 검사 안 함 (spec D6.5) — 미선언 식별자 진단을 위한 traverse만
         inferExpression(indexAssign->collection);
@@ -233,7 +251,37 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
         return;
     }
 
-    // 그 외 (Import/Break/Continue 등): 검사 대상 없음.
+    if (dynamic_cast<ImportStatement*>(stmt.get())) {
+        // 가져온 파일의 이름은 여기서 알 수 없다. 이후의 모르는 이름은 그 파일에 있을 수 있으므로 경고하지 않는다.
+        hasImports_ = true;
+        return;
+    }
+
+    // 그 외 (Break/Continue 등): 검사 대상 없음.
+}
+
+void TypeChecker::checkMemberAssignment(MemberAssignmentStatement& assign) {
+    auto objectType = inferExpression(assign.object);
+    auto valueType  = inferExpression(assign.value);
+    auto* instance  = dynamic_cast<InstanceType*>(objectType.get());
+    if (!instance || !findClassInfo(instance->className)) {
+        return;
+    }
+    if (auto fieldType = lookupField(instance->className, assign.member)) {
+        if (!assign.op && !fieldType->isAssignableFrom(*valueType)) {
+            warn(currentLine_, "TC002",
+                "'" + fieldType->toKorean() + "' 타입 변수 '" + assign.object->String() + "." + assign.member + "'에 '"
+                    + valueType->toKorean() + "' 값을 대입할 수 없습니다.");
+        }
+        return;
+    }
+    auto* target = dynamic_cast<IdentifierExpression*>(assign.object.get());
+    if (target && target->name == "자기" && !currentClassName_.empty() && !assign.op) {
+        // 동적 필드 등록 (부록 C — 양 런타임 허용). 첫 대입 값으로 타입 추론.
+        classInfos_[currentClassName_].fields[assign.member] = valueType;
+        return;
+    }
+    warnUnknownMember(instance->className, assign.member);
 }
 
 // spec 2.3: top-down 검사. 본문 진입 직전 declare로 재귀만 허용, hoisting 없음.
@@ -252,7 +300,8 @@ void TypeChecker::checkFunctionLike(FunctionStatement& fn, bool declareName) {
         paramHasDefault.push_back(i < fn.defaultValues.size() && fn.defaultValues[i] != nullptr);
         paramNames.push_back(fn.parameters[i] ? fn.parameters[i]->name : "");
     }
-    auto ret = typeFromToken(fn.returnType, fn.returnTypeOptional);
+    // 제너레이터의 반환 타입 표기는 '생산'하는 값의 타입이라, 호출 결과는 표기와 다르다.
+    auto ret      = containsYield(fn.body.get()) ? makeAny() : typeFromToken(fn.returnType, fn.returnTypeOptional);
     auto funcType = std::make_shared<FunctionType>(params, ret, paramHasDefault);
     funcType->paramNames = paramNames;
 
@@ -271,7 +320,9 @@ void TypeChecker::checkFunctionLike(FunctionStatement& fn, bool declareName) {
     auto prevFunctionName = currentFunctionName_;
     currentReturnType_ = ret;
     currentFunctionName_ = fn.name;
+    functionDepth_++;
     checkStatement(fn.body);
+    functionDepth_--;
     currentReturnType_ = prevReturnType;
     currentFunctionName_ = prevFunctionName;
     popScope();
@@ -318,6 +369,12 @@ std::shared_ptr<Type> TypeChecker::lookup(const std::string& name) {
         return global->second;
     }
     return nullptr;
+}
+
+void TypeChecker::warnUnknownName(const std::string& name) {
+    if (!hasImports_ && !isDeclaredLater(name)) {
+        warn(currentLine_, "TC006", withJosa("'" + name + "'", "을", "를") + " 찾을 수 없습니다.");
+    }
 }
 
 void TypeChecker::error(long long line, const std::string& code, const std::string& msg) {

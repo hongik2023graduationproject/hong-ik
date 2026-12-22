@@ -19,6 +19,7 @@ namespace {
         case OpCode::OP_LOOP:
         case OpCode::OP_GET_UPVALUE:
         case OpCode::OP_SET_UPVALUE:
+        case OpCode::OP_CLOSE_UPVALUES:
         case OpCode::OP_BUILD_ARRAY:
         case OpCode::OP_BUILD_HASHMAP:
         case OpCode::OP_BUILD_TUPLE:
@@ -29,7 +30,9 @@ namespace {
         case OpCode::OP_INTERPOLATE:
         case OpCode::OP_TYPE_CHECK:
         case OpCode::OP_DECL_CHECK:
+        case OpCode::OP_ASSIGN_CHECK:
         case OpCode::OP_IMPORT:
+        case OpCode::OP_RANGE_CONTINUES:
         case OpCode::OP_SET_LOCAL_POP:
         case OpCode::OP_SET_GLOBAL_POP:
         case OpCode::OP_SET_UPVALUE_POP:
@@ -39,7 +42,10 @@ namespace {
         case OpCode::OP_SLICE:
             return 1;
         case OpCode::OP_INVOKE:
+        case OpCode::OP_INVOKE_PARENT:
             return 3; // uint16 nameIdx + uint8 argCount
+        case OpCode::OP_JUMP_IF_PASSED:
+            return 4; // uint16 slot + uint16 offset
         case OpCode::OP_CLOSURE:
             return -1; // uint16 constIdx + uint8 count + count * (uint8 + uint16)
         case OpCode::OP_NULL:
@@ -71,8 +77,10 @@ namespace {
         case OpCode::OP_ITER_VALUE:
         case OpCode::OP_POP:
         case OpCode::OP_DUP:
+        case OpCode::OP_DUP2:
         case OpCode::OP_RANGE_CHECK: // opRangeCheck는 read* 호출 없음 — 피연산자 0
         case OpCode::OP_ASSERT_BOOL:
+        case OpCode::OP_CASE_EQUAL:
         case OpCode::OP_YIELD:
             return 0;
         }
@@ -81,7 +89,7 @@ namespace {
 
     bool isJump(OpCode op) {
         return op == OpCode::OP_JUMP || op == OpCode::OP_JUMP_IF_FALSE || op == OpCode::OP_ITER_NEXT
-            || op == OpCode::OP_TRY_BEGIN || op == OpCode::OP_LOOP;
+            || op == OpCode::OP_TRY_BEGIN || op == OpCode::OP_LOOP || op == OpCode::OP_JUMP_IF_PASSED;
     }
 
     uint16_t readU16(const std::vector<uint8_t>& code, size_t pos) {
@@ -90,8 +98,9 @@ namespace {
 
     // 점프 명령의 절대 타깃. 모든 점프는 피연산자 뒤 ip 기준 상대 (OP_LOOP만 후방).
     size_t jumpTarget(const std::vector<uint8_t>& code, const peephole::DecodedInstr& in) {
-        size_t after = in.pos + 3;
-        uint16_t off = readU16(code, in.pos + 1);
+        // 점프 거리는 언제나 명령의 마지막 두 바이트다.
+        size_t after = in.pos + in.size;
+        uint16_t off = readU16(code, after - 2);
         return in.op == OpCode::OP_LOOP ? after - off : after + off;
     }
 
@@ -213,10 +222,10 @@ namespace peephole {
                 if (it == posMap.end()) {
                     return; // 타깃이 명령 경계가 아님 — fn 미변경 상태로 포기
                 }
-                size_t after       = start + 3;
+                size_t after       = start + in.size;
                 size_t off         = in.op == OpCode::OP_LOOP ? after - it->second : it->second - after;
-                newCode[start + 1] = static_cast<uint8_t>((off >> 8) & 0xff);
-                newCode[start + 2] = static_cast<uint8_t>(off & 0xff);
+                newCode[after - 2] = static_cast<uint8_t>((off >> 8) & 0xff);
+                newCode[after - 1] = static_cast<uint8_t>(off & 0xff);
             }
         }
         fn.code  = std::move(newCode);

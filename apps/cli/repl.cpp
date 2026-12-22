@@ -48,8 +48,9 @@ void Repl::Run() {
 
     vector<shared_ptr<Token>> tokens;
     int indent = 0;
-    // VM REPL 세션 전역 상태 유지
-    map<string, shared_ptr<Object>> vmGlobals;
+    // 입력이 바뀌어도 전역 변수와 클로저가 이어지도록 VM 하나를 계속 쓴다.
+    VM vm;
+    Compiler compiler;
 
     bool reachedEof = false;
     while (!reachedEof) {
@@ -105,12 +106,8 @@ void Repl::Run() {
             }
 
             if (useVM) {
-                Compiler compiler;
                 auto bytecode = compiler.Compile(program);
-                VM vm;
-                vm.setGlobals(vmGlobals);
                 auto object = vm.Execute(bytecode);
-                vmGlobals = vm.getGlobals();
                 if (object != nullptr && !dynamic_cast<Null*>(object.get())) {
                     cout << object->ToString() << endl;
                 }
@@ -125,6 +122,7 @@ void Repl::Run() {
         } catch (const exception& e) {
             cout << "Error: " << e.what() << endl;
             tokens.clear();
+            lexer  = make_unique<Lexer>(); // 블록 안에서 끊긴 들여쓰기 상태를 버린다
             indent = 0;
         }
     }
@@ -157,7 +155,9 @@ int Repl::FileMode(const string& filename) {
         code += "\n";
     }
     auto parsed = parseSource(code);
-    if (parsed.tokens.empty()) return 0;
+    if (parsed.tokens.empty() && parsed.errors.empty()) {
+        return 0;
+    }
 
     try {
         if (!parsed.errors.empty()) {
@@ -181,8 +181,10 @@ int Repl::FileMode(const string& filename) {
         } else {
             object = evaluator->Evaluate(program);
         }
-        // Null 객체는 출력하지 않는다 (builtin 부수효과 호출의 결과).
-        if (object != nullptr && !dynamic_cast<Null*>(object.get())) {
+        // 마지막 문장이 식일 때만 값을 보여 준다. 내장 함수 호출이 남긴 Null은 뺀다.
+        const bool endsWithExpression =
+            !program->statements.empty() && dynamic_cast<ExpressionStatement*>(program->statements.back().get());
+        if (endsWithExpression && object != nullptr && !dynamic_cast<Null*>(object.get())) {
             cout << object->ToString() << endl;
         }
     } catch (const RuntimeException& e) {
@@ -195,7 +197,9 @@ int Repl::FileMode(const string& filename) {
             errorLine = std::stoll(match[1].str());
         }
         if (errorLine > 0 && errorLine <= static_cast<long long>(sourceLines.size())) {
-            cout << withSourceLine(msg, errorLine, sourceLines[errorLine - 1]) << endl;
+            // 줄 번호는 앞머리에 있으니 본문에서는 뺀다.
+            const string body = std::regex_replace(msg, std::regex("^\\[줄 [0-9]+\\] "), "");
+            cout << withSourceLine(body, errorLine, sourceLines[errorLine - 1]) << endl;
         } else {
             cout << "Error: " << msg << endl;
         }

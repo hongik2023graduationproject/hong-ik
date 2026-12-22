@@ -114,5 +114,66 @@ TEST_F(WasmInterfaceBackendTest, ParseErrorSurfacesInBothBackends) {
 TEST_F(WasmInterfaceBackendTest, ErrorJsonKeepsShapeReadByWeb) {
     WasmInterface w;
     EXPECT_EQ(w.Execute("출력(\"앞\")\n정수 x = 1 / 0\n"), R"({"success":false,"output":"앞\n","error":{"type":"RuntimeError","typeCode":1,"message":"[줄 2] 0으로 나눌 수 없습니다.","location":{"line":0,"column":0,"endLine":0,"endColumn":0}}})");
-    EXPECT_EQ(w.Execute("정수 = 5\n"), R"({"success":false,"output":"","error":{"type":"RuntimeError","typeCode":1,"message":"[줄 1] 해당 토큰 타입 '정수' 에 대한 prefix 파서 함수가 정의되어 있지 않습니다.","location":{"line":0,"column":0,"endLine":0,"endColumn":0}}})");
+    EXPECT_EQ(w.Execute("정수 = 5\n"),
+        R"({"success":false,"output":"","error":{"type":"RuntimeError","typeCode":1,"message":"[줄 1] 값이나 식이 와야 할 자리에 '정수'가 있습니다.","location":{"line":0,"column":0,"endLine":0,"endColumn":0}}})");
+}
+
+TEST(WasmInterfaceTest, ReportsTypeWarningsWithTheResult) {
+    WasmInterface w;
+    EXPECT_EQ(w.Execute("출력(1)\n정수 x = \"가\"\n"),
+        R"({"success":false,"output":"1\n","error":{"type":"RuntimeError","typeCode":1,"message":"[줄 2] 선언에서 자료형과 값의 타입이 일치하지 않습니다.","location":{"line":0,"column":0,"endLine":0,"endColumn":0}},"warnings":[{"line":2,"code":"TC001","message":"'정수' 타입 변수 'x'에 '문자' 값을 대입할 수 없습니다."}]})");
+    EXPECT_EQ(w.Execute("출력(1)\n").find("warnings"), std::string::npos);
+}
+
+TEST(WasmInterfaceTest, ImportsFromTheMemoryFileSystemOnBothBackends) {
+    for (const char* backend : {"vm", "evaluator"}) {
+        WasmInterface w;
+        w.SetBackend(backend);
+        w.WriteFile("수학.hik", "함수 제곱(정수 x) -> 정수:\n    리턴 x * x\n");
+        EXPECT_NE(w.Execute("가져오기 \"수학.hik\"\n출력(제곱(5))\n").find(R"("success":true,"output":"25\n")"),
+            std::string::npos)
+            << backend;
+        EXPECT_NE(w.Execute("가져오기 \"없음.hik\"\n").find("파일을 열 수 없습니다: 없음.hik"), std::string::npos)
+            << backend;
+    }
+}
+
+TEST(WasmInterfaceTest, LoopsAfterAnImportSeeTheirOwnVariables) {
+    for (const char* backend : {"vm", "evaluator"}) {
+        WasmInterface w;
+        w.SetBackend(backend);
+        w.WriteFile("수.hik", "정수 하나 = 1\n");
+        const auto result = w.Execute("가져오기 \"수.hik\"\n가져오기 \"수.hik\"\n각각 정수 d [7] 에서:\n    출력(d + "
+                                      "하나)\n반복 정수 i = 5 부터 7 까지:\n    정수 k = i\n    출력(k)\n");
+        EXPECT_NE(result.find(R"("output":"8\n5\n6\n")"), std::string::npos) << backend << result;
+    }
+}
+
+TEST(WasmInterfaceTest, ErrorsInImportedCodeNameTheFile) {
+    for (const char* backend : {"vm", "evaluator"}) {
+        WasmInterface w;
+        w.SetBackend(backend);
+        w.WriteFile(
+            "수.hik", "함수 역수(정수 x) -> 정수:\n    리턴 10 / x\n함수 적용(함수 f) -> 정수:\n    리턴 f(0)\n");
+        const std::string import = "가져오기 \"수.hik\"\n";
+        EXPECT_NE(w.Execute(import + "출력(역수(0))\n").find("[수.hik 줄 2] 0으로"), std::string::npos) << backend;
+        EXPECT_NE(w.Execute(import + "출력(적용(함수(정수 x) 1 / x))\n").find("\"[줄 2] 0으로"), std::string::npos)
+            << backend;
+        EXPECT_NE(w.Execute(import + "출력(1 / 0)\n").find("\"[줄 2] 0으로"), std::string::npos) << backend;
+    }
+}
+
+TEST(WasmInterfaceTest, InputReadsThePreparedLines) {
+    const std::string code = "문자 이름 = 입력(\"이름: \")\n출력(이름 + \"님\")\n출력(입력() == \"\")\n";
+    for (const char* backend : {"vm", "evaluator"}) {
+        WasmInterface w;
+        w.SetBackend(backend);
+        w.SetInput("세종\r\n");
+        const std::string expected = R"("output":"이름: 세종\n세종님\n\ntrue\n")";
+        EXPECT_NE(w.Execute(code).find(expected), std::string::npos) << backend;
+        EXPECT_NE(w.Execute(code).find(expected), std::string::npos)
+            << "다시 실행하면 처음부터 읽어야 한다: " << backend;
+        w.Reset();
+        EXPECT_NE(w.Execute("출력(입력())\n").find(R"("output":"\n\n")"), std::string::npos) << backend;
+    }
 }

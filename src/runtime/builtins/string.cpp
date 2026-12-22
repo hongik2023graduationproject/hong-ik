@@ -122,21 +122,21 @@ std::shared_ptr<Object> EndsWith::function(const std::vector<std::shared_ptr<Obj
 
 std::shared_ptr<Object> Repeat::function(const std::vector<std::shared_ptr<Object>>& parameters) {
     if (parameters.size() != 2) {
-        throw runtime_error("반복 함수는 인자를 2개 받습니다 (문자열, 횟수).");
+        throw runtime_error("되풀이 함수는 인자를 2개 받습니다 (문자열, 횟수).");
     }
     auto* str = dynamic_cast<String*>(parameters[0].get());
     auto* count = dynamic_cast<Integer*>(parameters[1].get());
     if (!str) {
-        throw runtime_error("반복 함수의 첫 번째 인자는 문자열이어야 합니다.");
+        throw runtime_error("되풀이 함수의 첫 번째 인자는 문자열이어야 합니다.");
     }
     if (!count) {
-        throw runtime_error("반복 함수의 두 번째 인자는 정수이어야 합니다.");
+        throw runtime_error("되풀이 함수의 두 번째 인자는 정수이어야 합니다.");
     }
     if (count->value < 0) {
-        throw runtime_error("반복 횟수는 0 이상이어야 합니다.");
+        throw runtime_error("되풀이 횟수는 0 이상이어야 합니다.");
     }
     if (count->value > 100000) {
-        throw runtime_error("반복 횟수는 100000 이하여야 합니다.");
+        throw runtime_error("되풀이 횟수는 100000 이하여야 합니다.");
     }
     string result;
     for (long long i = 0; i < count->value; i++) {

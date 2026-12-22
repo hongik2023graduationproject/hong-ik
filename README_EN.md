@@ -181,11 +181,10 @@ Any expression works inside `{...}` — indexing, member access, arithmetic, cal
     출력(n)    // 0, 1, 2
 ```
 
-> The static type checker currently emits a TC302 warning when iterating a generator; execution is unaffected.
 
 ### Higher-Order Functions (Lambda/Map/Filter/Reduce)
 
-`매핑` (map), `걸러내기` (filter), `줄이기` (reduce). These currently work **only in the tree-walking interpreter (`--eval`)**; the default VM reports them as unknown identifiers.
+`매핑` (map), `걸러내기` (filter), `줄이기` (reduce). They also work as array methods: `목록.걸러내기(양수).매핑(두배)`.
 
 ```
 함수 두배(정수 x) -> 정수:       // function double(int x) -> int:
@@ -269,7 +268,7 @@ Continuing from the `동물` class above:
 뽀삐.소리()    // "멍멍" ("woof")
 ```
 
-Inside a method, `부모` (parent/super) calls the parent class's method. This currently works **only with `--eval`**; the default VM reports `부모` as an unknown identifier.
+Inside a method, `부모` (parent/super) calls the parent class's method.
 
 ```
 클래스 동물:
@@ -343,9 +342,9 @@ true || false    // true
 
 > `~` is not bitwise NOT -- it is only used for range patterns in `비교` (`경우 1~5:`). `...` is recognized by the lexer, but variadic parameters are not implemented yet.
 
-## Built-in Functions (45 + 3 higher-order)
+## Built-in Functions (49 + 3 higher-order)
 
-There are 45 regular built-ins (registered in `src/runtime/builtin_registry.cpp`) plus 3 higher-order functions (`매핑`, `걸러내기`, `줄이기`) handled specially by the interpreter (currently `--eval` only). The registry also contains `반복` (string repeat), but it cannot be called because `반복` is the loop keyword, so it is not counted.
+There are 49 regular built-ins (registered in `src/runtime/builtin_registry.cpp`) plus 3 higher-order functions (`매핑`, `걸러내기`, `줄이기`) executed directly by each backend.
 
 ### I/O (4)
 
@@ -385,7 +384,7 @@ There are 45 regular built-ins (registered in `src/runtime/builtin_registry.cpp`
 | `뒤집기(array/string)` | Reverse | `뒤집기([1,2,3])` -> `[3,2,1]` |
 | `조각(array, start, end)` | Slice subarray | `조각([1,2,3,4], 1, 3)` -> `[2,3]` |
 
-### Higher-Order Functions (3, `--eval` only)
+### Higher-Order Functions (3)
 
 | Function | Description | Example |
 |----------|-------------|---------|
@@ -444,7 +443,7 @@ The bytecode VM is the **default backend**. Use `--eval` to run programs on the 
 ./cmake-build-debug/HongIk --eval filename.hik   # tree-walking interpreter
 ```
 
-The VM compiles source code into bytecode instructions, then executes them on a stack-based virtual machine. It supports most language features including variables, functions, classes, exception handling, closures, and constant folding optimizations. Higher-order functions (`매핑`/`걸러내기`/`줄이기`) and `부모` calls currently work only with `--eval`.
+The VM compiles source code into bytecode instructions, then executes them on a stack-based virtual machine. It supports most language features including variables, functions, classes, exception handling, closures, and constant folding optimizations.
 
 ## Editor Support (LSP)
 

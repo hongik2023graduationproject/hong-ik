@@ -1,7 +1,8 @@
 #include "syntax/lexer.h"
-#include "syntax/keywords.h"
 
+#include "syntax/keywords.h"
 #include "syntax/parse_error.h"
+#include <algorithm>
 #include <stdexcept>
 #include <unordered_map>
 
@@ -62,6 +63,7 @@ std::vector<std::shared_ptr<Token>> Lexer::Tokenize(const std::vector<std::strin
     }
     line_start_pos = 0;
     tokens.clear();
+    openBrackets.clear();
 
     if (characters.empty()) {
         for (int i = indent; i >= 0; i--) {
@@ -78,7 +80,25 @@ std::vector<std::shared_ptr<Token>> Lexer::Tokenize(const std::vector<std::strin
             readToken();
         }
     }
+    requireBracketsClosed();
     return tokens;
+}
+
+void Lexer::trackBracket(const string& character) {
+    if (character == "(" || character == "[" || character == "{") {
+        openBrackets.push_back({character, line, token_start - line_start_pos});
+    } else if ((character == ")" || character == "]" || character == "}") && !openBrackets.empty()) {
+        openBrackets.pop_back();
+    }
+}
+
+void Lexer::requireBracketsClosed() const {
+    if (openBrackets.empty()) {
+        return;
+    }
+    const auto& open = openBrackets.back();
+    throw ParseError("[줄 " + to_string(open.line) + "] 여는 괄호 '" + open.text + "'의 짝이 없습니다.", open.line,
+        open.column, open.column + 1);
 }
 
 void Lexer::readIndentation() {
@@ -114,14 +134,14 @@ int Lexer::skipIndentSpaces() {
 }
 
 void Lexer::skipBlankLine() {
-    while (characters[current_read_position] != "\n") {
-        current_read_position++;
-        next_read_position++;
+    const long long end = blankLineEnd(current_read_position);
+    for (; current_read_position <= end; current_read_position++) {
+        if (characters[current_read_position] == "\n") {
+            line++;
+            line_start_pos = current_read_position + 1;
+        }
     }
-    current_read_position++;
-    next_read_position++;
-    line++;
-    line_start_pos = current_read_position;
+    next_read_position = current_read_position + 1;
 }
 
 void Lexer::changeIndent(int current_indent) {
@@ -145,7 +165,7 @@ void Lexer::readToken() {
     string current_character = characters[current_read_position];
     string next_character    = (next_read_position < static_cast<long long>(characters.size())) ? characters[next_read_position] : "";
 
-    if (current_character == " ") {
+    if (current_character == " " || current_character == "\t") {
         current_read_position++;
         next_read_position++;
         return;
@@ -161,10 +181,12 @@ void Lexer::readToken() {
     if (current_character == "\n") {
         current_read_position++;
         next_read_position++;
-        addToken(TokenType::NEW_LINE, "\n");
+        if (openBrackets.empty()) {
+            addToken(TokenType::NEW_LINE, "\n");
+            at_line_start = true;
+        }
         line++;
         line_start_pos = current_read_position;
-        at_line_start = true;
         return;
     }
 
@@ -194,6 +216,7 @@ void Lexer::readToken() {
         current_read_position++;
         next_read_position++;
         addToken(iterator->second, current_character);
+        trackBracket(current_character);
         return;
     }
 
@@ -201,6 +224,13 @@ void Lexer::readToken() {
     if (current_character == "\"") {
         string string_value = readString();
         addToken(TokenType::STRING, string_value);
+        // 여러 줄 문자열 토큰은 시작한 줄에 두고, 그 뒤의 줄 번호는 문자열 안의 줄바꿈만큼 옮긴다.
+        for (long long i = token_start; i < current_read_position; i++) {
+            if (characters[i] == "\n") {
+                line++;
+                line_start_pos = i + 1;
+            }
+        }
         return;
     }
 
@@ -245,28 +275,45 @@ void Lexer::readToken() {
 
 // pos부터 줄 끝까지가 비어 있는지(공백·탭·\r·한 줄 주석뿐인지) 확인한다.
 bool Lexer::isBlankLine(long long pos) const {
+    return blankLineEnd(pos) >= 0;
+}
+
+// pos부터 줄 끝까지 공백과 주석뿐이면 그 줄바꿈의 위치(입력 끝이면 크기), 코드가 있으면 -1.
+// 여러 줄 주석은 주석이 끝나는 줄까지 한 줄로 본다.
+long long Lexer::blankLineEnd(long long pos) const {
     const auto size = static_cast<long long>(characters.size());
-    while (pos < size && (characters[pos] == " " || characters[pos] == "\t" || characters[pos] == "\r")) {
-        pos++;
+    const auto startsWith = [&](const char* first, const char* second) {
+        return pos + 1 < size && characters[pos] == first && characters[pos + 1] == second;
+    };
+    while (pos < size && characters[pos] != "\n") {
+        if (characters[pos] == " " || characters[pos] == "\t" || characters[pos] == "\r") {
+            pos++;
+        } else if (startsWith("/", "/")) {
+            while (pos < size && characters[pos] != "\n") {
+                pos++;
+            }
+        } else if (startsWith("/", "*")) {
+            pos += 2;
+            while (pos < size && !startsWith("*", "/")) {
+                pos++;
+            }
+            pos = std::min(pos + 2, size);
+        } else {
+            return -1;
+        }
     }
-    return pos >= size || characters[pos] == "\n"
-        || (characters[pos] == "/" && pos + 1 < size && characters[pos + 1] == "/");
+    return pos;
 }
 
 // pos가 속한 빈 줄 뒤로 빈 줄이 아닌 줄이 남아 있는지 확인한다.
 bool Lexer::hasCodeAfterBlankLines(long long pos) const {
     const auto size = static_cast<long long>(characters.size());
     while (pos < size) {
-        while (pos < size && characters[pos] != "\n") {
-            pos++;
-        }
-        if (pos >= size) {
-            return false;
-        }
-        pos++; // '\n' 다음 줄의 시작
-        if (!isBlankLine(pos)) {
+        const long long end = blankLineEnd(pos);
+        if (end < 0) {
             return true;
         }
+        pos = end + 1;
     }
     return false;
 }
@@ -277,30 +324,32 @@ bool Lexer::isNumber(const std::string& s) {
 }
 
 string Lexer::readNumber(bool& isFloat) {
+    const auto isDigitAt = [this](long long position) {
+        return position < static_cast<long long>(characters.size()) && isNumber(characters[position]);
+    };
     string number_string;
-    isFloat = false;
-
-    while (current_read_position < static_cast<long long>(characters.size()) && isNumber(characters[current_read_position])) {
-        number_string += characters[current_read_position];
-        current_read_position++;
-        next_read_position++;
-    }
-
-    // 소수점 처리
-    if (current_read_position < static_cast<long long>(characters.size()) && characters[current_read_position] == "."
-        && next_read_position < static_cast<long long>(characters.size()) && isNumber(characters[next_read_position])) {
-        isFloat = true;
-        number_string += ".";
-        current_read_position++;
-        next_read_position++;
-
-        while (current_read_position < static_cast<long long>(characters.size()) && isNumber(characters[current_read_position])) {
-            number_string += characters[current_read_position];
+    // 숫자 사이의 '_'는 자릿수 구분용이라 버린다 (1_000_000).
+    const auto readDigits = [&] {
+        while (isDigitAt(current_read_position)
+               || (current_read_position < static_cast<long long>(characters.size())
+                   && characters[current_read_position] == "_" && isDigitAt(next_read_position))) {
+            if (characters[current_read_position] != "_") {
+                number_string += characters[current_read_position];
+            }
             current_read_position++;
             next_read_position++;
         }
-    }
+    };
 
+    readDigits();
+    isFloat = current_read_position < static_cast<long long>(characters.size())
+           && characters[current_read_position] == "." && isDigitAt(next_read_position);
+    if (isFloat) {
+        number_string += ".";
+        current_read_position++;
+        next_read_position++;
+        readDigits();
+    }
     return number_string;
 }
 
@@ -321,9 +370,74 @@ std::string Lexer::readLetter() {
     return identifier;
 }
 
+// [begin, end)가 공백을 뺀 앞뒤 모두 +인지
+bool Lexer::isConcatenation(long long begin, long long end) const {
+    const long long closing = end;
+    while (begin < end && characters[begin] == " ") {
+        begin++;
+    }
+    while (end > begin && characters[end - 1] == " ") {
+        end--;
+    }
+    if (begin >= end || characters[begin] != "+" || characters[end - 1] != "+") {
+        return false;
+    }
+    // `+` 하나뿐이면 진짜 인자 {f(" + ")}일 수도 있다. 닫는 따옴표에 글자가 바로 이어질 때만 다음 문자열의 시작으로
+    // 본다.
+    static const string kEndsArgument = " )]},.:+-*/%<>=!&|?\"\n";
+    return end - begin >= 2
+        || (closing + 1 < static_cast<long long>(characters.size())
+            && kEndsArgument.find(characters[closing + 1]) == string::npos);
+}
+
+// characters[open]의 '{'가 여는 보간 식의 끝('}') 위치. 식 안에 이스케이프하지 않은 따옴표가 없으면 -1이고,
+// 그때는 문자열을 평소처럼 읽는다. "{" + 값 + "}"처럼 나눠 쓴 코드와 헷갈리지 않도록, 따옴표는 식 안의 괄호가
+// 열린 자리에서만 문자열의 시작으로 본다: {학생["이름"]}, {치환(글, "가", "나")}.
+long long Lexer::rawInterpolationEnd(long long open) const {
+    const auto size   = static_cast<long long>(characters.size());
+    int brackets      = 0;
+    bool hasRawQuotes = false;
+    for (long long i = open + 1; i < size && characters[i] != "\n"; i++) {
+        const string& c = characters[i];
+        if (c == "\\") {
+            i++;
+        } else if (c == "\"") {
+            if (brackets == 0) {
+                return -1;
+            }
+            hasRawQuotes            = true;
+            const long long opening = i;
+            for (i++; i < size && characters[i] != "\""; i++) {
+                if (characters[i] == "\n") {
+                    return -1;
+                }
+                if (characters[i] == "\\") {
+                    i++;
+                }
+            }
+            // 괄호 바로 뒤에서 닫히고 열린 따옴표 사이가 ` + 값 + ` 꼴이면 문자열을 이어 붙인 것이다: "{[" + 값 + "]}"
+            const string& before = characters[opening - 1];
+            if ((before == "[" || before == "(" || before == "{") && i < size && isConcatenation(opening + 1, i)) {
+                return -1;
+            }
+        } else if (c == "(" || c == "[" || c == "{") {
+            brackets++;
+        } else if (c == ")" || c == "]") {
+            brackets--;
+        } else if (c == "}") {
+            if (brackets == 0) {
+                return hasRawQuotes ? i : -1;
+            }
+            brackets--;
+        }
+    }
+    return -1;
+}
+
 string Lexer::readString() {
     string string_value;
-    bool escape_mode = false;
+    bool escape_mode           = false;
+    long long interpolationEnd = -1; // 이 위치까지는 따옴표가 문자열을 끝내지 않는다
 
     // characters[current_read_position]은 "\""인 상황, 다음 토큰으로 넘겨서 문자열만 추출하기
     current_read_position++;
@@ -363,10 +477,34 @@ string Lexer::readString() {
             continue;
         }
 
+        if (current_character == "\"" && current_read_position < interpolationEnd) {
+            // 보간 식 안의 문자열은 이스케이프까지 그대로 넘긴다. 식을 파싱할 때 다시 읽는다.
+            do {
+                if (characters[current_read_position] == "\\") {
+                    string_value += characters[current_read_position++];
+                }
+                string_value += characters[current_read_position++];
+            } while (characters[current_read_position] != "\"");
+            string_value += characters[current_read_position++];
+            next_read_position = current_read_position + 1;
+            continue;
+        }
+
         if (current_character == "\"") {
             current_read_position++;
             next_read_position++;
             return string_value;
+        }
+
+        if (current_character == "{" && current_read_position > interpolationEnd) {
+            if (next_read_position < static_cast<long long>(characters.size())
+                && characters[next_read_position] == "{") {
+                string_value += "{{";
+                current_read_position += 2;
+                next_read_position += 2;
+                continue;
+            }
+            interpolationEnd = rawInterpolationEnd(current_read_position);
         }
 
         // 일반 문자 처리

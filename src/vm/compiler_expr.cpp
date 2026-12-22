@@ -11,6 +11,17 @@ using namespace std;
 
 
 void Compiler::compileExpression(Expression* expr) {
+    auto& function           = chunk();
+    const long long previous = function.currentLine;
+    if (expr->line > 0) {
+        function.currentLine = expr->line;
+    }
+    compileExpressionNode(expr);
+    function.currentLine = previous;
+}
+
+
+void Compiler::compileExpressionNode(Expression* expr) {
     if (auto* e = dynamic_cast<IntegerLiteral*>(expr)) {
         long long line = e->token ? e->token->line : 0;
         emitConstant(make_shared<Integer>(e->value), line);
@@ -61,7 +72,9 @@ void Compiler::compileExpression(Expression* expr) {
         for (auto& elem : e->elements) {
             compileExpression(elem.get());
         }
-        chunk().emitOpAndUint16(OpCode::OP_BUILD_ARRAY, static_cast<uint16_t>(e->elements.size()), line);
+        chunk().emitOpAndUint16(OpCode::OP_BUILD_ARRAY,
+            CompiledFunction::checkedOperand(e->elements.size(), "배열 하나에 적을 수 있는 원소는 65535개까지입니다."),
+            line);
         return;
     }
     if (auto* e = dynamic_cast<HashMapLiteral*>(expr)) {
@@ -69,14 +82,17 @@ void Compiler::compileExpression(Expression* expr) {
             compileExpression(e->keys[i].get());
             compileExpression(e->values[i].get());
         }
-        chunk().emitOpAndUint16(OpCode::OP_BUILD_HASHMAP, static_cast<uint16_t>(e->keys.size()), 0);
+        chunk().emitOpAndUint16(OpCode::OP_BUILD_HASHMAP,
+            CompiledFunction::checkedOperand(e->keys.size(), "사전 하나에 적을 수 있는 항목은 65535개까지입니다."), 0);
         return;
     }
     if (auto* e = dynamic_cast<TupleLiteral*>(expr)) {
         for (auto& elem : e->elements) {
             compileExpression(elem.get());
         }
-        chunk().emitOpAndUint16(OpCode::OP_BUILD_TUPLE, static_cast<uint16_t>(e->elements.size()), 0);
+        chunk().emitOpAndUint16(OpCode::OP_BUILD_TUPLE,
+            CompiledFunction::checkedOperand(e->elements.size(), "튜플 하나에 적을 수 있는 원소는 65535개까지입니다."),
+            0);
         return;
     }
     if (auto* e = dynamic_cast<InfixExpression*>(expr)) {
@@ -147,40 +163,16 @@ void Compiler::compileExpression(Expression* expr) {
         return;
     }
     if (auto* e = dynamic_cast<LambdaExpression*>(expr)) {
-        CompilerState funcState;
-        funcState.function = make_shared<CompiledFunction>();
-        funcState.function->name = "<람다>";
-        funcState.function->arity = static_cast<int>(e->parameters.size());
-        funcState.scopeDepth = 1;
-        funcState.enclosing = current;
-
         CompilerState* enclosing = current;
-        current = &funcState;
-
-        for (auto& param : e->parameters) {
-            declareLocal(param->name);
-        }
-
-        // Compile the body expression and return it
+        CompilerState state      = beginFunction("<람다>", enclosing);
+        current                  = &state;
+        declareParameters(e->parameters, e->parameterTypes, {});
+        setReturnType(e->returnType, false);
         compileExpression(e->body.get());
         chunk().emitOp(OpCode::OP_RETURN, 0);
-
-        current->function->localCount = static_cast<int>(current->locals.size());
-        auto upvalues = current->upvalues;
-        current = enclosing;
-
-        uint16_t constIdx = chunk().addConstant(funcState.function);
-        if (!upvalues.empty()) {
-            chunk().emitOpAndUint16(OpCode::OP_CLOSURE, constIdx, 0);
-            chunk().emitByte(static_cast<uint8_t>(upvalues.size()), 0);
-            for (auto& uv : upvalues) {
-                chunk().emitByte(uv.isLocal ? 1 : 0, 0);
-                chunk().emitByte(static_cast<uint8_t>((uv.index >> 8) & 0xff), 0);
-                chunk().emitByte(static_cast<uint8_t>(uv.index & 0xff), 0);
-            }
-        } else {
-            chunk().emitOpAndUint16(OpCode::OP_CONSTANT, constIdx, 0);
-        }
+        chunk().localCount = static_cast<int>(current->locals.size());
+        current            = enclosing;
+        emitFunctionValue(state);
         return;
     }
 }
@@ -192,6 +184,11 @@ void Compiler::compileIdentifier(IdentifierExpression* expr) {
 
 
 void Compiler::compileIdentifier(const string& name, long long line) {
+    if (name == "부모" && currentClass) {
+        // 필드는 부모와 한 몸이라 자기와 같은 인스턴스다. 메서드 호출은 compileMethodCall이 따로 다룬다.
+        compileIdentifier("자기", line);
+        return;
+    }
     int slot = resolveLocal(current, name);
     if (slot != -1) {
         chunk().emitOpAndUint16(OpCode::OP_GET_LOCAL, static_cast<uint16_t>(slot), line);
@@ -488,8 +485,13 @@ void Compiler::compileMethodCall(MethodCallExpression* expr) {
     for (auto& arg : expr->arguments) {
         compileExpression(arg.get());
     }
-    uint16_t nameIdx = identifierConstant(expr->method);
-    chunk().emitOpAndUint16(OpCode::OP_INVOKE, nameIdx, 0);
+    auto* target          = dynamic_cast<IdentifierExpression*>(expr->object.get());
+    const bool callParent = currentClass && target && target->name == "부모";
+    if (expr->arguments.size() > 255) {
+        throw RuntimeException("함수 호출의 인자 개수가 255개를 초과했습니다.", expr->line);
+    }
+    uint16_t nameIdx      = identifierConstant(expr->method);
+    chunk().emitOpAndUint16(callParent ? OpCode::OP_INVOKE_PARENT : OpCode::OP_INVOKE, nameIdx, 0);
     chunk().emitByte(static_cast<uint8_t>(expr->arguments.size()), 0);
 }
 

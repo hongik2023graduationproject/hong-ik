@@ -55,11 +55,17 @@ private:
 
     std::shared_ptr<InitializationStatement> parseInitializationStatement();
 
-    std::shared_ptr<AssignmentStatement> parseAssignmentStatement();
+    std::shared_ptr<Statement> parseExpressionStatement();
+    std::shared_ptr<Statement> parseAssignment(const std::shared_ptr<Expression>& target, long long line);
+    static std::shared_ptr<Statement> makeAssignment(const std::shared_ptr<Expression>& target,
+        const std::shared_ptr<Token>& op, const std::shared_ptr<Expression>& value);
+    static std::shared_ptr<Statement> increment(const std::shared_ptr<Expression>& expression);
 
-    std::shared_ptr<CompoundAssignmentStatement> parseCompoundAssignmentStatement();
-
-    std::shared_ptr<ExpressionStatement> parseExpressionStatement();
+    void parseParameters(std::vector<std::shared_ptr<Token>>& types,
+        std::vector<std::shared_ptr<IdentifierExpression>>& names, std::vector<bool>& optionals,
+        std::vector<std::shared_ptr<Expression>>& defaults);
+    bool skipOptionalMark();
+    bool anotherItemFollows(TokenType closing);
 
     std::shared_ptr<ReturnStatement> parseReturnStatement();
 
@@ -77,8 +83,6 @@ private:
     std::shared_ptr<FunctionStatement> parseFunctionStatement();
 
     std::shared_ptr<ImportStatement> parseImportStatement();
-
-    std::shared_ptr<IndexAssignmentStatement> parseIndexAssignmentStatement();
 
     std::shared_ptr<MatchStatement> parseMatchStatement();
 

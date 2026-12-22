@@ -27,7 +27,9 @@ inline ObjectType vmValueToObjectType(const VMValue& val) {
     case ValueTag::INT: return ObjectType::INTEGER;
     case ValueTag::FLOAT: return ObjectType::FLOAT;
     case ValueTag::BOOL: return ObjectType::BOOLEAN;
-    case ValueTag::NULL_V: return ObjectType::NULL_OBJ;
+    case ValueTag::NULL_V:
+    case ValueTag::MISSING:
+        return ObjectType::NULL_OBJ;
     case ValueTag::OBJECT:
         if (val.asObject()) return val.asObject()->type;
         return ObjectType::NULL_OBJ;

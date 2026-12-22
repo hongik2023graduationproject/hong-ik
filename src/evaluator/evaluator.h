@@ -1,18 +1,18 @@
 #ifndef EVALUATOR_H
 #define EVALUATOR_H
 
+#include "runtime/built_in.h"
+#include "runtime/environment.h"
+#include "runtime/execution_limiter.h"
+#include "runtime/io_interface.h"
+#include "runtime/object.h"
 #include "syntax/ast/literals.h"
 #include "syntax/ast/program.h"
-#include "runtime/environment.h"
-#include "runtime/built_in.h"
-#include "runtime/object.h"
-#include "runtime/io_interface.h"
-#include "runtime/execution_limiter.h"
+#include <functional>
 #include <memory>
 #include <set>
 #include <string>
 #include <unordered_map>
-#include <vector>
 #include <vector>
 
 class Evaluator {
@@ -39,7 +39,15 @@ private:
 
     std::shared_ptr<Object> evalStatement(Statement* statement, Environment* environment);
     std::shared_ptr<Object> evalInitializationStatement(InitializationStatement* initialization_statement, Environment* environment);
+    void checkDeclaredType(
+        const Object& value, const std::string& typeName, bool optional, const char* mismatchMessage) const;
+    std::shared_ptr<Object> assignVariable(
+        const std::string& name, std::shared_ptr<Object> value, Environment* environment);
     std::shared_ptr<Object> evalAssignmentStatement(AssignmentStatement* assignment_statement, Environment* environment);
+    std::shared_ptr<Object> evalMemberAssignmentStatement(
+        MemberAssignmentStatement* statement, Environment* environment);
+    std::shared_ptr<Object> applyCompoundOperator(
+        const Token& op, const std::shared_ptr<Object>& before, const std::shared_ptr<Object>& value);
     std::shared_ptr<Object> evalIndexAssignmentStatement(IndexAssignmentStatement* idx_assign, Environment* environment);
     std::shared_ptr<Object> evalCompoundAssignmentStatement(CompoundAssignmentStatement* compound_statement, Environment* environment);
     std::shared_ptr<Object> evalIfStatement(IfStatement* if_statement, Environment* environment);
@@ -95,6 +103,9 @@ private:
 
     std::shared_ptr<Object> evalSliceExpression(std::shared_ptr<Object> object, std::shared_ptr<Object> start, std::shared_ptr<Object> end);
 
+    Array* activeGenerator = nullptr; // 지금 '생산'한 값이 들어갈 곳. 제너레이터 밖에서는 nullptr
+    std::shared_ptr<Object> callBuiltin(Builtin& builtin, const std::vector<std::shared_ptr<Object>>& arguments);
+    std::shared_ptr<Object> runFunctionBody(Function* fn, Environment* environment);
     std::shared_ptr<Object> applyFunction(std::shared_ptr<Object> function, std::vector<std::shared_ptr<Object>> arguments);
 
     std::shared_ptr<Environment> extendFunctionEnvironment(Function* function, std::vector<std::shared_ptr<Object>> arguments);
@@ -109,13 +120,14 @@ private:
 
     // 현재 실행 중인 줄 번호 (에러 메시지용)
     long long current_line = 0;
+    std::string current_source; // 실행 중인 코드를 가져온 파일. 실행한 파일이면 빈 문자열
+    std::shared_ptr<Object> runInSource(const std::string& source, const std::function<std::shared_ptr<Object>()>& run);
 
     // 재귀 깊이 제한 (무한 재귀 방지)
     int recursionDepth = 0;
     static constexpr int MAX_RECURSION_DEPTH = 1000;
 
     // 노드에서 줄 번호를 추출
-    long long getLineFromNode(Node* node);
 
     std::set<std::string> importedFiles;
 
@@ -133,13 +145,19 @@ private:
                                             std::vector<std::shared_ptr<Object>> arguments, Environment* environment);
 
     // 고차 함수
-    std::shared_ptr<Object> evalHigherOrderCall(const std::string& name,
-                                                 std::vector<std::shared_ptr<Object>> arguments, Environment* environment);
+    std::shared_ptr<Object> evalHigherOrderCall(
+        const std::string& name, std::vector<std::shared_ptr<Object>> arguments);
+    static bool isHigherOrderCall(const std::string& name, size_t argumentCount);
+    static void bindParent(
+        Environment* environment, const std::shared_ptr<Instance>& self, const ClassDef* definingClass);
+    void runConstructor(const ClassDef& classDef, const std::shared_ptr<Instance>& self,
+        std::vector<std::shared_ptr<Object>> arguments);
+    void checkArguments(const std::string& callee, const std::vector<std::shared_ptr<Token>>& types,
+        const std::vector<std::shared_ptr<IdentifierExpression>>& names, const std::vector<bool>& optionals,
+        const std::vector<std::shared_ptr<Expression>>& defaults, Environment* definitionEnv,
+        std::vector<std::shared_ptr<Object>>& arguments);
 
     // 제너레이터 관련
-    bool containsYield(BlockStatement* block);
-    std::shared_ptr<Object> evalGeneratorBody(Node* node, Environment* environment, std::vector<std::shared_ptr<Object>>& yieldValues);
-    std::shared_ptr<Object> evalGeneratorBlockStatement(const std::vector<std::shared_ptr<Statement>>& statements, Environment* environment, std::vector<std::shared_ptr<Object>>& yieldValues);
 
     // 샌드박스 제한 체크 (시간 초과)
     void checkLimits();

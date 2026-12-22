@@ -13,29 +13,7 @@ using namespace std;
 std::shared_ptr<Object> Print::function(const std::vector<std::shared_ptr<Object>>& parameters) {
     string output;
     for (size_t i = 0; i < parameters.size(); i++) {
-        if (auto str = dynamic_cast<String*>(parameters[i].get())) {
-            output += str->value;
-        } else if (auto integer = dynamic_cast<Integer*>(parameters[i].get())) {
-            output += to_string(integer->value);
-        } else if (auto float_obj = dynamic_cast<Float*>(parameters[i].get())) {
-            output += float_obj->ToString();
-        } else if (auto boolean = dynamic_cast<Boolean*>(parameters[i].get())) {
-            output += (boolean->value ? "true" : "false");
-        } else if (auto array = dynamic_cast<Array*>(parameters[i].get())) {
-            output += array->ToString();
-        } else if (auto hashmap = dynamic_cast<HashMap*>(parameters[i].get())) {
-            output += hashmap->ToString();
-        } else if (auto func = dynamic_cast<Function*>(parameters[i].get())) {
-            output += func->ToString();
-        } else if (dynamic_cast<Null*>(parameters[i].get())) {
-            output += "없음";
-        } else if (auto tuple = dynamic_cast<Tuple*>(parameters[i].get())) {
-            output += tuple->ToString();
-        } else if (auto inst = dynamic_cast<Instance*>(parameters[i].get())) {
-            output += inst->ToString();
-        } else {
-            throw runtime_error("출력 함수에서 지원하지 않는 타입입니다.");
-        }
+        output += parameters[i]->ToString();
 
         if (i < parameters.size() - 1) {
             output += " ";

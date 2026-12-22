@@ -23,4 +23,8 @@ public:
 
 std::string TokenTypeToString(TokenType type);
 
+// 오류 문장에 넣을 우리말 이름: 콜론(:), 닫는 괄호 ')', '라면'
+std::string describeTokenType(TokenType type);
+std::string describeToken(const Token& token);
+
 #endif // TOKEN_H

@@ -47,6 +47,7 @@ enum class OpCode : uint8_t {
     // 제어 흐름
     OP_JUMP, // [uint16 offset]
     OP_JUMP_IF_FALSE, // [uint16 offset]
+    OP_JUMP_IF_PASSED, // [uint16 slot] [uint16 offset] 매개변수를 넘겨받았으면 기본값 계산을 건너뛴다
     OP_LOOP, // [uint16 offset] (뒤로 점프)
 
     // 함수 및 호출
@@ -55,6 +56,7 @@ enum class OpCode : uint8_t {
     OP_CLOSURE, // [uint16 constIdx] [upvalue count * (uint8 isLocal, uint16 index)]
     OP_GET_UPVALUE, // [uint16 slot]
     OP_SET_UPVALUE, // [uint16 slot]
+    OP_CLOSE_UPVALUES, // [uint16 slot] slot부터의 지역 변수를 잡은 업밸류에 값을 옮긴다. 스택은 그대로 둔다
 
     // 자료 구조
     OP_BUILD_ARRAY, // [uint16 count]
@@ -66,8 +68,9 @@ enum class OpCode : uint8_t {
 
     // 클래스 및 인스턴스
     OP_GET_MEMBER, // [uint16 nameIdx]
-    OP_SET_MEMBER, // [uint16 nameIdx]
+    OP_SET_MEMBER, // [uint16 nameIdx] pop value, pop instance, push value
     OP_INVOKE, // [uint16 nameIdx] [uint8 argCount]
+    OP_INVOKE_PARENT, // [uint16 nameIdx] [uint8 argCount] 메서드를 정의한 클래스의 부모에서 찾는다
 
     // 예외 처리
     OP_TRY_BEGIN, // [uint16 catchOffset]
@@ -81,17 +84,21 @@ enum class OpCode : uint8_t {
     // 스택
     OP_POP,
     OP_DUP,
+    OP_DUP2, // 위의 두 값을 순서대로 복사 (배열[번호] += 값)
 
     // 문자열 보간
     OP_INTERPOLATE, // [uint16 segmentCount]
 
     // 패턴 매칭
+    OP_RANGE_CONTINUES, // [uint16 slot] slot의 변수, 다음 slot의 끝, 그다음 slot의 간격으로 반복을 이어 갈지 push
+    OP_CASE_EQUAL, // pop value, pop subject → push bool. OP_EQUAL과 달리 종류가 다르면 오류 없이 false
     OP_RANGE_CHECK, // pop end, pop start, pop subject → push bool (start <= subject <= end)
     OP_TYPE_CHECK, // [uint16 typeIdx] pop subject → push bool (subject의 타입이 typeIdx와 일치)
     OP_DECL_CHECK, // [uint16 typeIdx] peek 값이 선언 타입과 호환되는지 검사, 불일치 시 예외 (런타임 일관성 D1)
+    OP_ASSIGN_CHECK, // [uint16 typeIdx] OP_DECL_CHECK와 같은 검사를 재대입에 쓴다 (오류 문구가 다르다)
     OP_ASSERT_BOOL, // peek 값이 논리가 아니면 예외 — &&/|| 피연산자 검사 (런타임 일관성 D4)
 
-    OP_IMPORT, // [uint16 nameIdx] import and execute file
+    OP_IMPORT, // [uint16 nameIdx] 파일을 가져와 실행하고 그 결과(이미 가져왔으면 없음)를 push
 
     OP_YIELD, // pop value, add to frame's yield buffer
 

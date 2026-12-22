@@ -1,12 +1,18 @@
-#include "syntax/parser.h"
-
+#include "syntax/ast/literals.h"
+#include "syntax/keywords.h"
 #include "syntax/parse_error.h"
+#include "syntax/parser.h"
 #include <stdexcept>
 
 using namespace std;
 
 // statement 파싱의 마지막에는 setNextToken()이 실행된다.
 shared_ptr<Statement> Parser::parseStatement() {
+    // 키워드를 이름으로 쓴 선언: 정수 계속 = 1
+    if (isTypeKeyword(current_token->type) && next_next_token != nullptr && next_next_token->type == TokenType::ASSIGN
+        && keywords().contains(next_token->text)) {
+        throw KeywordAsNameException(*next_token);
+    }
     // Optional 변수 선언: 정수? x = 없음
     if (isTypeKeyword(current_token->type) && next_token != nullptr
         && next_token->type == TokenType::QUESTION) {
@@ -28,64 +34,6 @@ shared_ptr<Statement> Parser::parseStatement() {
         && next_token->type == TokenType::IDENTIFIER && next_next_token != nullptr
         && next_next_token->type == TokenType::ASSIGN) {
         return parseInitializationStatement();
-    }
-    // 멤버 대입: 자기.필드 = 값
-    if (current_token->type == TokenType::자기 && next_token != nullptr
-        && next_token->type == TokenType::DOT) {
-        // 멤버 대입인지 확인: 자기.필드 = 값 또는 자기.필드 += 값
-        // 이 경우는 expression statement로 처리하되, 특별한 대입 처리는 evaluator에서 함
-        // 여기서는 parseExpressionStatement로 넘김
-        // 하지만 대입문인지 확인 필요
-        // tokens[pos]=자기, pos+1=DOT, pos+2=IDENTIFIER, pos+3=ASSIGN?
-        auto pos = current_read_position;
-        if (pos + 3 < static_cast<long long>(tokens.size())
-            && tokens[pos + 1]->type == TokenType::DOT
-            && tokens[pos + 2]->type == TokenType::IDENTIFIER
-            && tokens[pos + 3]->type == TokenType::ASSIGN) {
-            // 멤버 대입문: 자기.필드 = 값
-            auto stmt = make_shared<AssignmentStatement>();
-            stmt->line = current_token->line;
-            skipToken(TokenType::자기);
-            skipToken(TokenType::DOT);
-            stmt->name = "자기." + current_token->text;
-            skipToken(TokenType::IDENTIFIER);
-            skipToken(TokenType::ASSIGN);
-            stmt->value = parseExpression(Precedence::LOWEST);
-            setNextToken();
-            skipToken(TokenType::NEW_LINE);
-            return stmt;
-        }
-    }
-    // Index assignment: 변수[인덱스] = 값
-    if (current_token->type == TokenType::IDENTIFIER && next_token != nullptr
-        && next_token->type == TokenType::LBRACKET) {
-        auto pos = current_read_position;
-        int bracketDepth = 0;
-        bool isIndexAssign = false;
-        // Start at pos + 2 to skip the IDENTIFIER and opening LBRACKET
-        for (auto p = pos + 2; p < static_cast<long long>(tokens.size()); p++) {
-            if (tokens[p]->type == TokenType::LBRACKET) bracketDepth++;
-            else if (tokens[p]->type == TokenType::RBRACKET) {
-                if (bracketDepth == 0) {
-                    if (p + 1 < static_cast<long long>(tokens.size()) && tokens[p + 1]->type == TokenType::ASSIGN) {
-                        isIndexAssign = true;
-                    }
-                    break;
-                }
-                bracketDepth--;
-            }
-        }
-        if (isIndexAssign) {
-            return parseIndexAssignmentStatement();
-        }
-    }
-    if (current_token->type == TokenType::IDENTIFIER && next_token != nullptr
-        && next_token->type == TokenType::ASSIGN) {
-        return parseAssignmentStatement();
-    }
-    if (current_token->type == TokenType::IDENTIFIER && next_token != nullptr
-        && isCompoundAssignToken(next_token->type)) {
-        return parseCompoundAssignmentStatement();
     }
     if (current_token->type == TokenType::리턴) {
         return parseReturnStatement();
@@ -172,73 +120,101 @@ shared_ptr<InitializationStatement> Parser::parseInitializationStatement() {
     return statement;
 }
 
-shared_ptr<AssignmentStatement> Parser::parseAssignmentStatement() {
-    auto statement = make_shared<AssignmentStatement>();
-    statement->line = current_token ? current_token->line : 0;
+// 식 하나, 또는 '식 = 값'·'식 += 값' 꼴의 대입
+shared_ptr<Statement> Parser::parseExpressionStatement() {
+    const long long line = current_token->line;
+    auto expression      = parseExpression(Precedence::LOWEST);
 
-    checkToken(TokenType::IDENTIFIER);
-    statement->name = current_token->text;
-    skipToken(TokenType::IDENTIFIER);
+    if (next_token != nullptr && (next_token->type == TokenType::ASSIGN || isCompoundAssignToken(next_token->type))) {
+        setNextToken();
+        return parseAssignment(expression, line);
+    }
 
-    skipToken(TokenType::ASSIGN);
-
-    statement->value = parseExpression(Precedence::LOWEST);
+    shared_ptr<Statement> statement = increment(expression);
+    if (!statement) {
+        statement = make_shared<ExpressionStatement>(expression);
+    }
+    statement->line = line;
     setNextToken();
     skipToken(TokenType::NEW_LINE);
     return statement;
 }
 
-shared_ptr<IndexAssignmentStatement> Parser::parseIndexAssignmentStatement() {
-    auto stmt = make_shared<IndexAssignmentStatement>();
-    stmt->line = current_token ? current_token->line : 0;
+// current_token은 대입 연산자
+shared_ptr<Statement> Parser::parseAssignment(const shared_ptr<Expression>& target, long long line) {
+    auto op                    = current_token;
+    const auto rejectingTarget = [&] {
+        return ParseError(
+            "[줄 " + to_string(op->line) + "] '" + op->text + "'의 왼쪽에는 변수, 인덱스, 필드만 올 수 있습니다.",
+            op->line, op->column, op->endColumn);
+    };
+    auto* variable = dynamic_cast<IdentifierExpression*>(target.get());
+    if (variable && (variable->name == "자기" || variable->name == "부모")) {
+        throw rejectingTarget();
+    }
+    if (!variable && !dynamic_cast<MemberAccessExpression*>(target.get())
+        && !dynamic_cast<IndexExpression*>(target.get())) {
+        throw rejectingTarget();
+    }
 
-    // Parse collection (identifier)
-    auto ident = make_shared<IdentifierExpression>();
-    ident->line = stmt->line;
-    ident->name = current_token->text;
-    ident->token = current_token;
-    stmt->collection = ident;
-    skipToken(TokenType::IDENTIFIER);
-
-    // Parse [index]
-    skipToken(TokenType::LBRACKET);
-    stmt->index = parseExpression(Precedence::LOWEST);
     setNextToken();
-    skipToken(TokenType::RBRACKET);
-
-    // Parse = value
-    skipToken(TokenType::ASSIGN);
-    stmt->value = parseExpression(Precedence::LOWEST);
-    setNextToken();
-    skipToken(TokenType::NEW_LINE);
-
-    return stmt;
-}
-
-shared_ptr<CompoundAssignmentStatement> Parser::parseCompoundAssignmentStatement() {
-    auto statement = make_shared<CompoundAssignmentStatement>();
-    statement->line = current_token ? current_token->line : 0;
-
-    checkToken(TokenType::IDENTIFIER);
-    statement->name = current_token->text;
-    skipToken(TokenType::IDENTIFIER);
-
-    statement->op = current_token;
-    setNextToken();
-
-    statement->value = parseExpression(Precedence::LOWEST);
+    auto value      = parseExpression(Precedence::LOWEST);
+    auto statement  = makeAssignment(target, op->type == TokenType::ASSIGN ? nullptr : op, value);
+    statement->line = line;
     setNextToken();
     skipToken(TokenType::NEW_LINE);
     return statement;
 }
 
-shared_ptr<ExpressionStatement> Parser::parseExpressionStatement() {
-    auto expressionStatement       = make_shared<ExpressionStatement>();
-    expressionStatement->line       = current_token ? current_token->line : 0;
-    expressionStatement->expression = parseExpression(Precedence::LOWEST);
-    setNextToken();
-    skipToken(TokenType::NEW_LINE);
-    return expressionStatement;
+shared_ptr<Statement> Parser::makeAssignment(
+    const shared_ptr<Expression>& target, const shared_ptr<Token>& op, const shared_ptr<Expression>& value) {
+    if (auto* member = dynamic_cast<MemberAccessExpression*>(target.get())) {
+        auto statement    = make_shared<MemberAssignmentStatement>();
+        statement->object = member->object;
+        statement->member = member->member;
+        statement->op     = op;
+        statement->value  = value;
+        return statement;
+    }
+    if (auto* element = dynamic_cast<IndexExpression*>(target.get())) {
+        auto statement        = make_shared<IndexAssignmentStatement>();
+        statement->collection = element->name;
+        statement->index      = element->index;
+        statement->op         = op;
+        statement->value      = value;
+        return statement;
+    }
+    const string& name = dynamic_cast<IdentifierExpression&>(*target).name;
+    if (op) {
+        auto statement   = make_shared<CompoundAssignmentStatement>();
+        statement->name  = name;
+        statement->op    = op;
+        statement->value = value;
+        return statement;
+    }
+    auto statement   = make_shared<AssignmentStatement>();
+    statement->name  = name;
+    statement->value = value;
+    return statement;
+}
+
+// 한 문장으로 쓴 '필드++'와 '배열[0]++'는 '+= 1'과 같다. 그 밖의 식이면 nullptr
+shared_ptr<Statement> Parser::increment(const shared_ptr<Expression>& expression) {
+    auto* postfix = dynamic_cast<PostfixExpression*>(expression.get());
+    if (!postfix
+        || (!dynamic_cast<MemberAccessExpression*>(postfix->left.get())
+            && !dynamic_cast<IndexExpression*>(postfix->left.get()))) {
+        return nullptr;
+    }
+    const bool increasing = postfix->token->type == TokenType::INCREMENT;
+    auto op               = make_shared<Token>(*postfix->token);
+    op->type              = increasing ? TokenType::PLUS_ASSIGN : TokenType::MINUS_ASSIGN;
+    op->text              = increasing ? "+=" : "-=";
+    auto one              = make_shared<IntegerLiteral>();
+    one->token            = postfix->token;
+    one->line             = postfix->line;
+    one->value            = 1;
+    return makeAssignment(postfix->left, op, one);
 }
 
 shared_ptr<ReturnStatement> Parser::parseReturnStatement() {
@@ -246,6 +222,14 @@ shared_ptr<ReturnStatement> Parser::parseReturnStatement() {
     skipToken(TokenType::리턴);
     auto statement       = make_shared<ReturnStatement>();
     statement->line      = startLine;
+    if (current_token != nullptr && current_token->type == TokenType::NEW_LINE) {
+        auto nothing          = make_shared<NullLiteral>();
+        nothing->line         = startLine;
+        nothing->token        = current_token;
+        statement->expression = nothing;
+        skipToken(TokenType::NEW_LINE);
+        return statement;
+    }
     statement->expression = parseExpression(Precedence::LOWEST);
     setNextToken();
     skipToken(TokenType::NEW_LINE);
@@ -358,6 +342,7 @@ shared_ptr<ForEachStatement> Parser::parseForEachStatement() {
     // 타입 원소명
     statement->elementType = current_token;
     setNextToken();
+    statement->elementOptional = skipOptionalMark();
 
     checkToken(TokenType::IDENTIFIER);
     statement->elementName = current_token->text;
@@ -402,6 +387,46 @@ shared_ptr<TryCatchStatement> Parser::parseTryCatchStatement() {
     return statement;
 }
 
+// (타입 이름, 타입? 이름, 타입 이름 = 기본값)
+void Parser::parseParameters(vector<shared_ptr<Token>>& types, vector<shared_ptr<IdentifierExpression>>& names,
+    vector<bool>& optionals, vector<shared_ptr<Expression>>& defaults) {
+    skipToken(TokenType::LPAREN);
+    while (current_token != nullptr && current_token->type != TokenType::RPAREN) {
+        types.push_back(current_token);
+        setNextToken();
+        optionals.push_back(skipOptionalMark());
+
+        checkToken(TokenType::IDENTIFIER);
+        auto name   = make_shared<IdentifierExpression>();
+        name->line  = current_token->line;
+        name->name  = current_token->text;
+        name->token = current_token;
+        names.push_back(name);
+        skipToken(TokenType::IDENTIFIER);
+
+        defaults.push_back(nullptr);
+        if (current_token != nullptr && current_token->type == TokenType::ASSIGN) {
+            skipToken(TokenType::ASSIGN);
+            defaults.back() = parseExpression(Precedence::LOWEST);
+            setNextToken();
+        }
+        if (current_token == nullptr || current_token->type != TokenType::COMMA) {
+            break;
+        }
+        skipToken(TokenType::COMMA);
+    }
+    skipToken(TokenType::RPAREN);
+}
+
+// 타입 뒤의 '?'가 있으면 건너뛰고 true
+bool Parser::skipOptionalMark() {
+    if (current_token == nullptr || current_token->type != TokenType::QUESTION) {
+        return false;
+    }
+    skipToken(TokenType::QUESTION);
+    return true;
+}
+
 // 함수 이름(타입 파라미터, 타입 파라미터2) -> 리턴타입:
 shared_ptr<FunctionStatement> Parser::parseFunctionStatement() {
     auto statement = make_shared<FunctionStatement>();
@@ -413,43 +438,8 @@ shared_ptr<FunctionStatement> Parser::parseFunctionStatement() {
     statement->nameToken = current_token;
     skipToken(TokenType::IDENTIFIER);
 
-    skipToken(TokenType::LPAREN);
-
-    // 파라미터 파싱
-    if (current_token->type != TokenType::RPAREN) {
-        do {
-            // 타입 키워드
-            statement->parameterTypes.push_back(current_token);
-            setNextToken();
-
-            // Optional 파라미터: 타입? 형태
-            bool paramOptional = false;
-            if (current_token != nullptr && current_token->type == TokenType::QUESTION) {
-                paramOptional = true;
-                skipToken(TokenType::QUESTION);
-            }
-            statement->parameterOptionals.push_back(paramOptional);
-
-            // 파라미터 이름
-            checkToken(TokenType::IDENTIFIER);
-            auto ident = make_shared<IdentifierExpression>();
-            ident->line = current_token->line;
-            ident->name = current_token->text;
-            ident->token = current_token;
-            statement->parameters.push_back(ident);
-            skipToken(TokenType::IDENTIFIER);
-
-            // 기본값 (선택): = 표현식
-            if (current_token != nullptr && current_token->type == TokenType::ASSIGN) {
-                skipToken(TokenType::ASSIGN);
-                statement->defaultValues.push_back(parseExpression(Precedence::LOWEST));
-                setNextToken();
-            } else {
-                statement->defaultValues.push_back(nullptr);
-            }
-        } while (current_token->type == TokenType::COMMA && (skipToken(TokenType::COMMA), true));
-    }
-    skipToken(TokenType::RPAREN);
+    parseParameters(
+        statement->parameterTypes, statement->parameters, statement->parameterOptionals, statement->defaultValues);
 
     // 리턴 타입 (선택)
     if (current_token->type == TokenType::RIGHT_ARROW) {
@@ -590,37 +580,27 @@ shared_ptr<ClassStatement> Parser::parseClassStatement() {
             continue;
         }
 
-        // 필드 선언: 타입 필드명
-        if (isTypeKeyword(current_token->type) && next_token != nullptr
-            && next_token->type == TokenType::IDENTIFIER
-            && (next_next_token == nullptr || next_next_token->type == TokenType::NEW_LINE)) {
-            statement->fieldTypes.push_back(current_token);
-            setNextToken();
-            statement->fieldNames.push_back(current_token->text);
-            statement->fieldNameTokens.push_back(current_token);
-            skipToken(TokenType::IDENTIFIER);
-            skipToken(TokenType::NEW_LINE);
-            continue;
+        // 필드 선언: 타입 필드명, 타입? 필드명
+        if (isTypeKeyword(current_token->type) || current_token->type == TokenType::IDENTIFIER) {
+            if (current_token->type != TokenType::함수 || next_next_token == nullptr
+                || next_next_token->type != TokenType::LPAREN) {
+                statement->fieldTypes.push_back(current_token);
+                setNextToken();
+                statement->fieldOptionals.push_back(skipOptionalMark());
+                checkToken(TokenType::IDENTIFIER);
+                statement->fieldNames.push_back(current_token->text);
+                statement->fieldNameTokens.push_back(current_token);
+                skipToken(TokenType::IDENTIFIER);
+                skipToken(TokenType::NEW_LINE);
+                continue;
+            }
         }
 
         // 생성자: 생성(타입 파라미터):
         if (current_token->type == TokenType::생성) {
             skipToken(TokenType::생성);
-            skipToken(TokenType::LPAREN);
-            if (current_token->type != TokenType::RPAREN) {
-                do {
-                    statement->constructorParamTypes.push_back(current_token);
-                    setNextToken();
-                    checkToken(TokenType::IDENTIFIER);
-                    auto ident = make_shared<IdentifierExpression>();
-                    ident->line = current_token->line;
-                    ident->name = current_token->text;
-                    ident->token = current_token;
-                    statement->constructorParams.push_back(ident);
-                    skipToken(TokenType::IDENTIFIER);
-                } while (current_token->type == TokenType::COMMA && (skipToken(TokenType::COMMA), true));
-            }
-            skipToken(TokenType::RPAREN);
+            parseParameters(statement->constructorParamTypes, statement->constructorParams,
+                statement->constructorParamOptionals, statement->constructorDefaults);
             skipToken(TokenType::COLON);
             skipToken(TokenType::NEW_LINE);
             statement->constructorBody = parseBlockStatement();
@@ -665,6 +645,17 @@ shared_ptr<ForRangeStatement> Parser::parseForRangeStatement() {
     setNextToken();
 
     skipToken(TokenType::까지);
+    if (current_token != nullptr && current_token->type != TokenType::COLON) {
+        statement->stepExpr = parseExpression(Precedence::LOWEST);
+        setNextToken();
+        // '씩'은 이 자리에서만 뜻이 있어 키워드로 잡지 않는다.
+        if (current_token == nullptr || current_token->text != "씩") {
+            throw ParseError(
+                "[줄 " + to_string(statement->line) + "] 반복 간격 뒤에는 '씩'이 와야 합니다. (예: 0 부터 10 까지 2씩)",
+                statement->line, 0, 0);
+        }
+        setNextToken();
+    }
     skipToken(TokenType::COLON);
     skipToken(TokenType::NEW_LINE);
 

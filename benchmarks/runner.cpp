@@ -78,11 +78,12 @@ namespace bench {
                                           "        자기.값 = 초기\n"
                                           "    함수 읽기() -> 정수:\n"
                                           "        리턴 자기.값\n"
-                                          "정수 누적 = 0\n"
-                                          "정수 n = 0\n"
-                                          "반복 n < 10 동안:\n"
-                                          "    누적 += 계산기(n, n + 1)\n"
-                                          "    n += 1\n";
+                                          "함수 실행():\n"
+                                          "    정수 누적 = 0\n"
+                                          "    정수 n = 0\n"
+                                          "    반복 n < 10 동안:\n"
+                                          "        누적 += 계산기(n, n + 1)\n"
+                                          "        n += 1\n";
         std::string out;
         out.reserve(kBlock.size() * repeats);
         for (int i = 0; i < repeats; i++) {
