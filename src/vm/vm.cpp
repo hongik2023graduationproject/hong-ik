@@ -4,6 +4,7 @@
 #include "runtime/builtin_registry.h"
 #include "runtime/checked_int.h"
 #include "runtime/environment.h"
+#include "runtime/equality.h"
 #include "runtime/runtime_exception.h"
 #include "runtime/type_match.h"
 #include "syntax/lexer.h"
@@ -59,6 +60,23 @@ bool VM::tryLengthOf(const VMValue& arg, long long& out) {
         return true;
     }
     return false;
+}
+
+VM::~VM() {
+    for (const auto& weak : closedUpvalues_) {
+        if (auto upvalue = weak.lock()) {
+            upvalue->closed = VMValue::Null();
+        }
+    }
+}
+
+// 오류를 시도 블록의 실패 쪽으로 넘긴다.
+void VM::unwindTo(const ExceptionHandler& handler, const string& message) {
+    closeUpvaluesFrom(handler.stackDepth);
+    stack.resize(handler.stackDepth);
+    frames.resize(static_cast<size_t>(handler.frameDepth));
+    push(VMValue::Obj(make_shared<String>(message)));
+    currentFrame().ip = handler.catchIp;
 }
 
 void VM::push(VMValue value) {
@@ -121,6 +139,12 @@ long long VM::currentLine() {
 }
 
 shared_ptr<Object> VM::Execute(shared_ptr<CompiledFunction> topLevel) {
+    // REPL은 VM 하나로 여러 번 실행한다. 앞 입력이 오류로 끝났으면 남은 것을 치운다.
+    closeUpvaluesFrom(0);
+    stack.clear();
+    frames.clear();
+    exceptionHandlers.clear();
+    importedModules.push_back(topLevel); // 앞 입력에서 만든 함수의 코드가 살아 있게 한다
     topLevelFn = topLevel;
     CallFrame frame;
     frame.function   = topLevel.get();
@@ -293,6 +317,10 @@ VMValue VM::binaryOp(OpCode op, const VMValue& left, const VMValue& right, long 
 
     // String path -- need to convert to Object for complex operations
     if (left.isObject() && right.isObject()) {
+        if ((op == OpCode::OP_EQUAL || op == OpCode::OP_NOT_EQUAL)
+            && isComparableByEquality(*left.asObject(), *right.asObject())) {
+            return VMValue::Bool(valuesEqual(*left.asObject(), *right.asObject()) == (op == OpCode::OP_EQUAL));
+        }
         auto* ls = dynamic_cast<String*>(left.asObject().get());
         auto* rs = dynamic_cast<String*>(right.asObject().get());
         if (ls && rs) {
@@ -490,6 +518,9 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
             case OpCode::OP_GET_UPVALUE:
                 opGetUpvalue();
                 break;
+            case OpCode::OP_CLOSE_UPVALUES:
+                closeUpvaluesFrom(frame.slotOffset + readUint16());
+                break;
             case OpCode::OP_SET_UPVALUE:
                 opSetUpvalue();
                 break;
@@ -533,6 +564,13 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
                 pop();
                 break;
 
+            case OpCode::OP_CASE_EQUAL:
+                {
+                    const auto value   = pop();
+                    const auto subject = pop();
+                    push(VMValue::Bool(valuesEqual(*subject.toObject(), *value.toObject())));
+                    break;
+                }
             case OpCode::OP_RANGE_CHECK:
                 opRangeCheck();
                 break;
@@ -565,16 +603,9 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
         } catch (const RuntimeException& e) {
             // 이 run()이 시작되기 전에 열린 시도 블록은 바깥 run()이 처리한다.
             if (!exceptionHandlers.empty() && exceptionHandlers.back().frameDepth > static_cast<int>(stopDepth)) {
-                auto handler = exceptionHandlers.back();
+                const auto handler = exceptionHandlers.back();
                 exceptionHandlers.pop_back();
-                while (stack.size() > handler.stackDepth) {
-                    stack.pop_back();
-                }
-                while (frames.size() > static_cast<size_t>(handler.frameDepth)) {
-                    frames.pop_back();
-                }
-                push(VMValue::Obj(make_shared<String>(string(e.what()))));
-                currentFrame().ip = handler.catchIp;
+                unwindTo(handler, e.what());
                 continue;
             }
             throw;
@@ -583,16 +614,9 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
             const string message = RuntimeException(e.what(), line).what();
             // 이 run()이 시작되기 전에 열린 시도 블록은 바깥 run()이 처리한다.
             if (!exceptionHandlers.empty() && exceptionHandlers.back().frameDepth > static_cast<int>(stopDepth)) {
-                auto handler = exceptionHandlers.back();
+                const auto handler = exceptionHandlers.back();
                 exceptionHandlers.pop_back();
-                while (stack.size() > handler.stackDepth) {
-                    stack.pop_back();
-                }
-                while (frames.size() > static_cast<size_t>(handler.frameDepth)) {
-                    frames.pop_back();
-                }
-                push(VMValue::Obj(make_shared<String>(message)));
-                currentFrame().ip = handler.catchIp;
+                unwindTo(handler, message);
                 continue;
             }
             throw RuntimeException(e.what(), line);

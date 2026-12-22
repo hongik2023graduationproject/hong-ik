@@ -1,7 +1,7 @@
 // TypeChecker — 클래스 등록·본문 검사·멤버 lookup (spec D5, 부록 C 실측).
 #include "analysis/type_checker.h"
 #include "analysis/type_checker_util.h"
-
+#include "syntax/ast/generator.h"
 #include <algorithm>
 
 // spec D5: 이름·생성자 arity 등록 + ClassInfo(필드/메서드 시그니처) 구성 후 본문 검사.
@@ -44,8 +44,10 @@ void TypeChecker::checkClassStatement(ClassStatement& cls) {
                                       && method->defaultValues[i] != nullptr);
             paramNames.push_back(method->parameters[i] ? method->parameters[i]->name : "");
         }
-        auto funcType = std::make_shared<FunctionType>(
-            params, typeFromToken(method->returnType, method->returnTypeOptional), paramHasDefault);
+        auto funcType              = std::make_shared<FunctionType>(params,
+            containsYield(method->body.get()) ? makeAny()
+                                              : typeFromToken(method->returnType, method->returnTypeOptional),
+            paramHasDefault);
         funcType->paramNames = paramNames;
         info.methods[method->name] = funcType;
     }
@@ -82,7 +84,9 @@ void TypeChecker::checkClassBody(ClassStatement& cls) {
         for (const auto& defaultValue : cls.constructorDefaults) {
             inferExpression(defaultValue);
         }
+        functionDepth_++;
         checkStatement(cls.constructorBody);
+        functionDepth_--;
         popScope();
     }
 

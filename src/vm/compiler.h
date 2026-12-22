@@ -57,6 +57,7 @@ private:
     std::unordered_set<std::string> declaredGlobals;
 
     void compileStatement(Statement* stmt);
+    void compileStatements(const std::vector<std::shared_ptr<Statement>>& statements);
     void compileExpression(Expression* expr);
     void compileExpressionNode(Expression* expr);
 
@@ -113,6 +114,8 @@ private:
     // Scope
     void beginScope();
     void endScope(long long line);
+    void emitDiscardLocals(size_t keep, long long line);
+    bool isDeclaredInScope(const std::string& name) const;
     uint16_t declareLocal(const std::string& name, const std::string& typeName = "");
     int resolveLocal(CompilerState* state, const std::string& name);
     int resolveUpvalue(CompilerState* state, const std::string& name);

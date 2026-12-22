@@ -3,6 +3,7 @@
 
 #include "runtime/object.h"
 #include "vm/opcode.h"
+#include "vm/vm_value.h"
 #include <cstdint>
 #include <memory>
 #include <stdexcept>
@@ -36,7 +37,11 @@ struct CompiledFunction : public Object {
     CompiledFunction() { type = ObjectType::FUNCTION; }
 
     std::string ToString() override {
-        return name.empty() ? "<스크립트>" : "함수: " + name;
+        return displayName();
+    }
+
+    std::string displayName() const {
+        return name.empty() || name.starts_with("<") ? "<함수>" : "<함수 " + name + ">";
     }
 
     size_t emitByte(uint8_t byte, long long line) {
@@ -88,9 +93,12 @@ struct CompiledFunction : public Object {
     }
 };
 
-// 업밸류: 클로저가 캡처한 변수
+// 클로저가 잡은 변수. 변수가 살아 있는 동안은 스택 자리를 가리키고(열림), 변수가 사라질 때 값을 옮겨 받는다(닫힘).
+// 같은 변수를 잡은 클로저들은 업밸류 하나를 나눠 쓴다.
 struct Upvalue {
-    std::shared_ptr<Object> value;    // 캡처된 값
+    size_t stackIndex = 0;
+    bool isOpen       = true;
+    VMValue closed;
 };
 
 // 클로저: 함수 + 캡처된 업밸류
@@ -104,7 +112,7 @@ struct Closure : public Object {
         type = ObjectType::FUNCTION;
     }
     std::string ToString() override {
-        return function->name.empty() ? "<클로저>" : "함수: " + function->name;
+        return function->displayName();
     }
 };
 

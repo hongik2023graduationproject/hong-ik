@@ -48,8 +48,8 @@ void Repl::Run() {
 
     vector<shared_ptr<Token>> tokens;
     int indent = 0;
-    // VM REPL 세션 전역 상태 유지
-    map<string, shared_ptr<Object>> vmGlobals;
+    // 입력이 바뀌어도 전역 변수와 클로저가 이어지도록 VM 하나를 계속 쓴다.
+    VM vm;
 
     bool reachedEof = false;
     while (!reachedEof) {
@@ -107,10 +107,7 @@ void Repl::Run() {
             if (useVM) {
                 Compiler compiler;
                 auto bytecode = compiler.Compile(program);
-                VM vm;
-                vm.setGlobals(vmGlobals);
                 auto object = vm.Execute(bytecode);
-                vmGlobals = vm.getGlobals();
                 if (object != nullptr && !dynamic_cast<Null*>(object.get())) {
                     cout << object->ToString() << endl;
                 }

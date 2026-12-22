@@ -19,6 +19,7 @@ namespace {
         case OpCode::OP_LOOP:
         case OpCode::OP_GET_UPVALUE:
         case OpCode::OP_SET_UPVALUE:
+        case OpCode::OP_CLOSE_UPVALUES:
         case OpCode::OP_BUILD_ARRAY:
         case OpCode::OP_BUILD_HASHMAP:
         case OpCode::OP_BUILD_TUPLE:
@@ -77,6 +78,7 @@ namespace {
         case OpCode::OP_DUP2:
         case OpCode::OP_RANGE_CHECK: // opRangeCheck는 read* 호출 없음 — 피연산자 0
         case OpCode::OP_ASSERT_BOOL:
+        case OpCode::OP_CASE_EQUAL:
         case OpCode::OP_YIELD:
             return 0;
         }

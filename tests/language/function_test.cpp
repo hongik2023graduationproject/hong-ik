@@ -113,3 +113,36 @@ TEST(FunctionTest, EndlessRecursionThroughCallbackStopsWithAnError) {
         EXPECT_NE(run.output.find("깊"), std::string::npos) << run.output;
     }
 }
+
+TEST(FunctionTest, FunctionStoredInAFieldCanBeCalled) {
+    expectSameOutputOnBoth(R"(클래스 단추:
+    함수 할일
+    생성(함수 할일):
+        자기.할일 = 할일
+단추 b = 단추(함수(정수 x) x * 2)
+출력(b.할일(4))
+)",
+        "8\n");
+}
+
+TEST(FunctionTest, FunctionsCanBePrinted) {
+    expectSameOutputOnBoth(R"(함수 두배(정수 x) -> 정수:
+    리턴 x * 2
+출력(두배)
+출력([두배, 함수(정수 x) x])
+출력(길이)
+)",
+        "<함수 두배>\n[<함수 두배>, <함수>]\n<내장함수>\n");
+}
+
+TEST(FunctionTest, GeneratorMethodResultWorksLikeAnArray) {
+    expectSameOutputOnBoth(R"(클래스 상자:
+    함수 훑기() -> 정수:
+        생산 1
+        생산 2
+각각 정수 x 상자().훑기() 에서:
+    출력(x)
+출력(매핑(상자().훑기(), 함수(정수 q) q + 1))
+)",
+        "1\n2\n[2, 3]\n");
+}

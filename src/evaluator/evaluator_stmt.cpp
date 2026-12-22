@@ -3,6 +3,7 @@
 #include "evaluator/evaluator.h"
 #include "runtime/checked_int.h"
 #include "runtime/environment.h"
+#include "runtime/equality.h"
 #include "runtime/runtime_exception.h"
 #include "runtime/type_match.h"
 #include "syntax/ast/expressions.h"
@@ -65,7 +66,7 @@ shared_ptr<Object> Evaluator::evalStatement(Statement* statement, Environment* e
         if (!activeGenerator) {
             throw RuntimeException("'생산'은 제너레이터 함수 내에서만 사용할 수 있습니다.", current_line);
         }
-        activeGenerator->values.push_back(eval(yield->expression.get(), environment));
+        activeGenerator->elements.push_back(eval(yield->expression.get(), environment));
         return nullptr;
     }
     if (auto* function_statement = dynamic_cast<FunctionStatement*>(statement)) {
@@ -281,20 +282,6 @@ shared_ptr<Object> Evaluator::evalForEachStatement(ForEachStatement* foreach_sta
             if (dynamic_cast<BreakSignal*>(result.get())) return nullptr;
             if (dynamic_cast<ReturnValue*>(result.get())) return result;
         }
-    } else if (auto* gen = dynamic_cast<GeneratorObject*>(iterable.get())) {
-        while (gen->hasNext()) {
-            if (limiter) limiter->incrementLoopCounter();
-            auto element = gen->next();
-            if (!typeCheck(foreach_statement->elementType.get(), element)) {
-                throw RuntimeException("각각 반복문에서 원소의 타입이 일치하지 않습니다.", current_line);
-            }
-            auto loopEnv = make_shared<Environment>(environment->shared_from_this());
-            loopEnv->Declare(foreach_statement->elementName, element, foreach_statement->elementType->text, true);
-            result = eval(foreach_statement->body.get(), loopEnv.get());
-            if (dynamic_cast<ContinueSignal*>(result.get())) continue;
-            if (dynamic_cast<BreakSignal*>(result.get())) return nullptr;
-            if (dynamic_cast<ReturnValue*>(result.get())) return result;
-        }
     } else {
         throw RuntimeException(kNotIterableMessage, current_line);
     }
@@ -364,6 +351,7 @@ shared_ptr<Object> Evaluator::evalReturnStatement(ReturnStatement* return_statem
 
 shared_ptr<Object> Evaluator::evalFunctionStatement(FunctionStatement* function_statement, Environment* environment) {
     auto function = make_shared<Function>();
+    function->name               = function_statement->name;
     function->body = function_statement->body;
     function->parameterTypes = function_statement->parameterTypes;
     function->parameters     = function_statement->parameters;
@@ -379,7 +367,6 @@ shared_ptr<Object> Evaluator::evalFunctionStatement(FunctionStatement* function_
 
 shared_ptr<Object> Evaluator::evalMatchStatement(MatchStatement* match_statement, Environment* environment) {
     auto subject = eval(match_statement->subject.get(), environment);
-    string subjectStr = subject->ToString();
 
     for (size_t i = 0; i < match_statement->caseValues.size(); i++) {
         bool matched = false;
@@ -427,7 +414,7 @@ shared_ptr<Object> Evaluator::evalMatchStatement(MatchStatement* match_statement
         // 일반 값 매칭
         else {
             auto caseVal = eval(caseExpr, environment);
-            matched = (caseVal->ToString() == subjectStr && caseVal->type == subject->type);
+            matched      = valuesEqual(*subject, *caseVal);
         }
 
         // 조건 가드 확인
@@ -524,6 +511,7 @@ shared_ptr<Object> Evaluator::evalClassStatement(ClassStatement* class_statement
     // 자식 메서드 추가/오버라이드
     for (auto& methodStmt : class_statement->methods) {
         auto fn = make_shared<Function>();
+        fn->name               = methodStmt->name;
         fn->parameterTypes = methodStmt->parameterTypes;
         fn->parameters = methodStmt->parameters;
         fn->defaultValues = methodStmt->defaultValues;

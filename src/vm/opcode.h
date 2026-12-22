@@ -55,6 +55,7 @@ enum class OpCode : uint8_t {
     OP_CLOSURE, // [uint16 constIdx] [upvalue count * (uint8 isLocal, uint16 index)]
     OP_GET_UPVALUE, // [uint16 slot]
     OP_SET_UPVALUE, // [uint16 slot]
+    OP_CLOSE_UPVALUES, // [uint16 slot] slot부터의 지역 변수를 잡은 업밸류에 값을 옮긴다. 스택은 그대로 둔다
 
     // 자료 구조
     OP_BUILD_ARRAY, // [uint16 count]
@@ -89,6 +90,7 @@ enum class OpCode : uint8_t {
 
     // 패턴 매칭
     OP_RANGE_CONTINUES, // [uint16 slot] slot의 변수, 다음 slot의 끝, 그다음 slot의 간격으로 반복을 이어 갈지 push
+    OP_CASE_EQUAL, // pop value, pop subject → push bool. OP_EQUAL과 달리 종류가 다르면 오류 없이 false
     OP_RANGE_CHECK, // pop end, pop start, pop subject → push bool (start <= subject <= end)
     OP_TYPE_CHECK, // [uint16 typeIdx] pop subject → push bool (subject의 타입이 typeIdx와 일치)
     OP_DECL_CHECK, // [uint16 typeIdx] peek 값이 선언 타입과 호환되는지 검사, 불일치 시 예외 (런타임 일관성 D1)

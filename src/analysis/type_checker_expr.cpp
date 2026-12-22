@@ -54,7 +54,7 @@ std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Express
             return found;
         }
         warnUnknownName(ident->name);
-        if (hasImports_) {
+        if (hasImports_ || isDeclaredLater(ident->name)) {
             return makeAny();
         }
         return makeNever();  // cascade 진단 차단 (spec 1.1.2)
@@ -96,6 +96,9 @@ std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Express
         }
         auto method = lookupMethod(inst->className, methodCall->method);
         if (!method) {
+            if (lookupField(inst->className, methodCall->method)) {
+                return makeAny(); // 함수를 담은 필드
+            }
             warnUnknownMember(inst->className, methodCall->method);
             return makeNever();
         }
@@ -166,7 +169,10 @@ std::shared_ptr<Type> TypeChecker::inferInfixExpression(InfixExpression& infix) 
         if (bothPrim) {
             const bool nullSide = isPrimKind(*left, ObjectType::NULL_OBJ)
                                   || isPrimKind(*right, ObjectType::NULL_OBJ);
-            if (!nullSide && !numPair && !strPair && !boolPair) {
+            const bool collectionPair = left->equals(*right)
+                                     && (isPrimKind(*left, ObjectType::ARRAY) || isPrimKind(*left, ObjectType::TUPLE)
+                                         || isPrimKind(*left, ObjectType::HASH_MAP));
+            if (!nullSide && !numPair && !strPair && !boolPair && !collectionPair) {
                 warnBinaryIncompatible(opText, *left, *right);
             }
         }

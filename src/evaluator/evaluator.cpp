@@ -151,11 +151,11 @@ shared_ptr<Object> Evaluator::callBuiltin(Builtin& builtin, const vector<shared_
 
 // 함수와 메서드의 본문을 실행하고 반환 타입을 확인한다.
 shared_ptr<Object> Evaluator::runFunctionBody(Function* fn, Environment* environment) {
-    auto generator = containsYield(fn->body.get()) ? make_shared<GeneratorObject>() : nullptr;
+    auto generator = containsYield(fn->body.get()) ? make_shared<Array>() : nullptr;
     struct YieldScope {
-        GeneratorObject*& active;
-        GeneratorObject* outer;
-        YieldScope(GeneratorObject*& active, GeneratorObject* inner) : active(active), outer(active) {
+        Array*& active;
+        Array* outer;
+        YieldScope(Array*& active, Array* inner) : active(active), outer(active) {
             active = inner;
         }
         ~YieldScope() {
@@ -318,9 +318,9 @@ void Evaluator::runConstructor(
     }
 
     struct YieldPause {
-        GeneratorObject*& active;
-        GeneratorObject* outer;
-        explicit YieldPause(GeneratorObject*& active) : active(active), outer(active) {
+        Array*& active;
+        Array* outer;
+        explicit YieldPause(Array*& active) : active(active), outer(active) {
             active = nullptr;
         }
         ~YieldPause() {

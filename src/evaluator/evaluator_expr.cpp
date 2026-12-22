@@ -3,6 +3,7 @@
 #include "runtime/builtin_registry.h"
 #include "runtime/checked_int.h"
 #include "runtime/environment.h"
+#include "runtime/equality.h"
 #include "runtime/name_error.h"
 #include "runtime/runtime_exception.h"
 #include "runtime/slice_utils.h"
@@ -332,6 +333,11 @@ shared_ptr<Object> Evaluator::evalInfixExpression(Token* token, shared_ptr<Objec
         return evalStringInfixExpression(token, left, right);
     }
 
+    if ((token->type == TokenType::EQUAL || token->type == TokenType::NOT_EQUAL)
+        && isComparableByEquality(*left, *right)) {
+        return make_shared<Boolean>(valuesEqual(*left, *right) == (token->type == TokenType::EQUAL));
+    }
+
     throw RuntimeException(typeToKorean(left->type) + " " + token->text + " " + typeToKorean(right->type)
                                + ": 좌항과 우항의 타입을 연산할 수 없습니다.",
         token->line);
@@ -623,6 +629,10 @@ shared_ptr<Object> Evaluator::evalMethodCall(shared_ptr<Object> obj, const strin
 
                 return runFunctionBody(fn, methodEnv.get());
             }
+        }
+        // 메서드가 없으면 함수를 담은 필드인지 본다: 단추.할일(…)
+        if (auto field = instance->fields->Get(method); field && field->type != ObjectType::NULL_OBJ) {
+            return applyFunction(field, arguments);
         }
         throw RuntimeException("인스턴스에 '" + method + "' 메서드가 존재하지 않습니다.", current_line);
     }

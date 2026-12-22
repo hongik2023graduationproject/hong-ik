@@ -23,11 +23,34 @@ TypeChecker::TypeChecker() {
 TypeChecker::Result TypeChecker::check(const std::shared_ptr<Program>& program) {
     diagnostics_.clear();
     if (program) {
-        for (const auto& stmt : program->statements) {
-            checkStatement(stmt);
-        }
+        checkStatements(program->statements);
     }
     return Result{diagnostics_};
+}
+
+void TypeChecker::checkStatements(const std::vector<std::shared_ptr<Statement>>& statements) {
+    std::set<std::string> names;
+    for (const auto& statement : statements) {
+        if (auto* function = dynamic_cast<FunctionStatement*>(statement.get())) {
+            names.insert(function->name);
+        } else if (auto* cls = dynamic_cast<ClassStatement*>(statement.get())) {
+            names.insert(cls->name);
+        } else if (auto* variable = dynamic_cast<InitializationStatement*>(statement.get())) {
+            names.insert(variable->name);
+        }
+    }
+    namesInBlocks_.push_back(std::move(names));
+    for (const auto& statement : statements) {
+        checkStatement(statement);
+    }
+    namesInBlocks_.pop_back();
+}
+
+// 함수 본문은 나중에 실행되므로, 본문보다 아래에서 선언한 이름도 쓸 수 있다 (서로 부르는 함수).
+bool TypeChecker::isDeclaredLater(const std::string& name) const {
+    return functionDepth_ > 0 && std::any_of(namesInBlocks_.begin(), namesInBlocks_.end(), [&](const auto& names) {
+        return names.contains(name);
+    });
 }
 
 void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
@@ -86,9 +109,7 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
     }
 
     if (auto* block = dynamic_cast<BlockStatement*>(stmt.get())) {
-        for (const auto& inner : block->statements) {
-            checkStatement(inner);
-        }
+        checkStatements(block->statements);
         return;
     }
 
@@ -299,7 +320,9 @@ void TypeChecker::checkFunctionLike(FunctionStatement& fn, bool declareName) {
     auto prevFunctionName = currentFunctionName_;
     currentReturnType_ = ret;
     currentFunctionName_ = fn.name;
+    functionDepth_++;
     checkStatement(fn.body);
+    functionDepth_--;
     currentReturnType_ = prevReturnType;
     currentFunctionName_ = prevFunctionName;
     popScope();
@@ -349,7 +372,7 @@ std::shared_ptr<Type> TypeChecker::lookup(const std::string& name) {
 }
 
 void TypeChecker::warnUnknownName(const std::string& name) {
-    if (!hasImports_) {
+    if (!hasImports_ && !isDeclaredLater(name)) {
         warn(currentLine_, "TC006", withJosa("'" + name + "'", "을", "를") + " 찾을 수 없습니다.");
     }
 }

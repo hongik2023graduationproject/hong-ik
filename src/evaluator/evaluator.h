@@ -103,7 +103,7 @@ private:
 
     std::shared_ptr<Object> evalSliceExpression(std::shared_ptr<Object> object, std::shared_ptr<Object> start, std::shared_ptr<Object> end);
 
-    GeneratorObject* activeGenerator = nullptr; // 지금 '생산'한 값이 들어갈 곳. 제너레이터 밖에서는 nullptr
+    Array* activeGenerator = nullptr; // 지금 '생산'한 값이 들어갈 곳. 제너레이터 밖에서는 nullptr
     std::shared_ptr<Object> callBuiltin(Builtin& builtin, const std::vector<std::shared_ptr<Object>>& arguments);
     std::shared_ptr<Object> runFunctionBody(Function* fn, Environment* environment);
     std::shared_ptr<Object> applyFunction(std::shared_ptr<Object> function, std::vector<std::shared_ptr<Object>> arguments);

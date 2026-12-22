@@ -115,7 +115,7 @@ TEST_F(ReplTest, functionTest) {
 
     string output = runRepl(user_input);
 
-    EXPECT_NE(output.find("함수:"), std::string::npos);
+    EXPECT_NE(output.find("<함수 피보나치>"), std::string::npos);
     EXPECT_NE(output.find("55"), std::string::npos);
 }
 

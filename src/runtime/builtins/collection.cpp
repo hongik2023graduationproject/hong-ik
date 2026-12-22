@@ -1,7 +1,6 @@
-#include "runtime/built_in.h"
-
 #include "common/utf8.h"
-
+#include "runtime/built_in.h"
+#include "runtime/equality.h"
 #include <stdexcept>
 
 using namespace std;
@@ -75,7 +74,7 @@ std::shared_ptr<Object> Contains::function(const std::vector<std::shared_ptr<Obj
     auto* tuple = dynamic_cast<Tuple*>(parameters[0].get());
     if (array || tuple) {
         for (auto& elem : array ? array->elements : tuple->elements) {
-            if (elem->ToString() == parameters[1]->ToString() && elem->type == parameters[1]->type) {
+            if (valuesEqual(*elem, *parameters[1])) {
                 return make_shared<Boolean>(true);
             }
         }

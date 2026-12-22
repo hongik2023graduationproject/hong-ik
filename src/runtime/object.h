@@ -110,6 +110,7 @@ public:
 
 class Function final : public Object {
 public:
+    std::string name; // 람다면 빈 문자열
     std::vector<std::shared_ptr<Token>> parameterTypes;
     std::vector<std::shared_ptr<IdentifierExpression>> parameters;
     std::vector<std::shared_ptr<Expression>> defaultValues;
@@ -124,8 +125,7 @@ public:
     }
 
     std::string ToString() override {
-        std::string s = "함수: ";
-        return s;
+        return name.empty() ? "<함수>" : "<함수 " + name + ">";
     }
 };
 
@@ -180,7 +180,7 @@ public:
     }
 
     std::string ToString() override {
-        return "";
+        return "<내장함수>";
     }
 };
 
@@ -293,44 +293,6 @@ public:
 
     std::string ToString() override {
         return classDef->name + " 인스턴스";
-    }
-};
-
-class YieldSignal final : public Object {
-public:
-    std::shared_ptr<Object> value;
-
-    YieldSignal(std::shared_ptr<Object> value) : value(std::move(value)) {
-        type = ObjectType::GENERATOR;
-    }
-
-    std::string ToString() override {
-        return value ? value->ToString() : "";
-    }
-};
-
-class GeneratorObject final : public Object {
-public:
-    std::vector<std::shared_ptr<Object>> values;
-    size_t index = 0;
-
-    GeneratorObject() {
-        type = ObjectType::GENERATOR;
-    }
-
-    bool hasNext() const {
-        return index < values.size();
-    }
-
-    std::shared_ptr<Object> next() {
-        if (index < values.size()) {
-            return values[index++];
-        }
-        return nullptr;
-    }
-
-    std::string ToString() override {
-        return "제너레이터";
     }
 };
 

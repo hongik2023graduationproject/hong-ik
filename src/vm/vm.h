@@ -63,23 +63,11 @@ public:
     // ioCtx와 limiter 둘 다 옵션이며 nullptr이면 각각 기본 stdio / 제한 없음.
     // 인자 순서는 Evaluator(IOContext*, ExecutionLimiter*)와 동일하다.
     explicit VM(IOContext* ioCtx = nullptr, ExecutionLimiter* limiter = nullptr);
+    ~VM();
+    VM(const VM&)            = delete;
+    VM& operator=(const VM&) = delete;
 
     std::shared_ptr<Object> Execute(std::shared_ptr<CompiledFunction> topLevel);
-
-    // REPL 세션용: 전역 상태 접근 (external interface stays shared_ptr based)
-    std::map<std::string, std::shared_ptr<Object>> getGlobals() {
-        std::map<std::string, std::shared_ptr<Object>> result;
-        for (auto& [k, v] : globals) {
-            result[k] = v.toObject();
-        }
-        return result;
-    }
-    void setGlobals(const std::map<std::string, std::shared_ptr<Object>>& g) {
-        globals.clear();
-        for (auto& [k, v] : g) {
-            globals[k] = VMValue::fromObject(v);
-        }
-    }
 
 private:
     static constexpr size_t STACK_MAX  = 65536;
@@ -104,6 +92,11 @@ private:
     ExecutionLimiter* limiter = nullptr;
 
     int nestedRuns_ = 0;
+    std::vector<std::shared_ptr<Upvalue>> openUpvalues_; // stackIndex 오름차순
+    // 자기 자신을 부르는 안쪽 함수는 클로저와 업밸류가 서로를 잡아 참조 카운트로 풀리지 않는다. 닫힌 업밸류를
+    // 기억해 두었다가 소멸자에서 비운다 (평가기의 capturedEnvs와 같은 방식).
+    std::vector<std::weak_ptr<Upvalue>> closedUpvalues_;
+    size_t closedUpvaluesPruneAt_ = 64;
 
     // 실행 루프. 프레임 수가 stopDepth로 돌아오면 반환값을 스택에 둔 채 멈춘다 (0이면 프로그램 끝까지).
     std::shared_ptr<Object> run(size_t stopDepth = 0);
@@ -170,6 +163,9 @@ private:
     void opClosure();
     void opGetUpvalue();
     void opSetUpvalue();
+    std::shared_ptr<Upvalue> captureUpvalue(size_t stackIndex);
+    void closeUpvaluesFrom(size_t stackIndex);
+    void unwindTo(const ExceptionHandler& handler, const std::string& message);
     void opRangeCheck();
     void opRangeContinues();
     void opTypeCheck();

@@ -1,12 +1,12 @@
 #ifndef TYPE_CHECKER_H
 #define TYPE_CHECKER_H
 
+#include "analysis/type.h"
 #include "syntax/ast/program.h"
 #include "syntax/token.h"
-#include "analysis/type.h"
-
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -71,9 +71,13 @@ private:
     std::shared_ptr<Type> currentReturnType_;
     std::string currentFunctionName_;  // TC103 진단 메시지용
     bool hasImports_       = false;
+    int functionDepth_     = 0;
+    std::vector<std::set<std::string>> namesInBlocks_; // 지금 검사 중인 블록들에서 선언하는 이름
     long long currentLine_ = 0;  // 토큰 보유 노드 방문 시 갱신 (evaluator current_line 준용)
 
     void checkStatement(const std::shared_ptr<Statement>& stmt);
+    void checkStatements(const std::vector<std::shared_ptr<Statement>>& statements);
+    bool isDeclaredLater(const std::string& name) const;
     void checkMemberAssignment(MemberAssignmentStatement& assign);
     void checkFunctionStatement(FunctionStatement& fn);
     // declareName=false: 클래스 메서드 — 이름을 스코프에 올리지 않는다 (직접 호출은 양 런타임 거부, 부록 C)

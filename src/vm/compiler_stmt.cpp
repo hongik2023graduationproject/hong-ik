@@ -3,6 +3,7 @@
 #include "runtime/type_match.h"
 #include "syntax/ast/generator.h"
 #include "vm/compiler.h"
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -255,12 +256,32 @@ string Compiler::declaredTypeOf(CompilerState* state, const string& name) {
 
 
 void Compiler::rejectRedeclaration(const string& name, long long line) {
-    bool declared = current->scopeDepth == 0 && declaredGlobals.contains(name);
-    for (const auto& local : current->locals) {
-        declared = declared || (local.depth == current->scopeDepth && local.name == name);
-    }
-    if (declared) {
+    if (isDeclaredInScope(name)) {
         throw RuntimeException(assignment_error::kRedeclared + name, line);
+    }
+}
+
+
+bool Compiler::isDeclaredInScope(const string& name) const {
+    if (current->scopeDepth == 0) {
+        return declaredGlobals.contains(name);
+    }
+    return any_of(current->locals.begin(), current->locals.end(),
+        [&](const Local& local) { return local.depth == current->scopeDepth && local.name == name; });
+}
+
+
+// 블록 안에 선언한 함수는 그 블록의 지역 변수다. 서로를, 그리고 자기 자신을 부를 수 있도록 자리를 먼저 잡아 둔다.
+void Compiler::compileStatements(const vector<shared_ptr<Statement>>& statements) {
+    for (const auto& statement : statements) {
+        auto* function = dynamic_cast<FunctionStatement*>(statement.get());
+        if (function && !isDeclaredInScope(function->name)) {
+            chunk().emitOp(OpCode::OP_NULL, 0);
+            declareLocal(function->name);
+        }
+    }
+    for (const auto& statement : statements) {
+        compileStatement(statement.get());
     }
 }
 
@@ -268,9 +289,7 @@ void Compiler::rejectRedeclaration(const string& name, long long line) {
 void Compiler::compileBlock(BlockStatement* stmt) {
     beginScope();
     current->isUnreachable = false;
-    for (auto& s : stmt->statements) {
-        compileStatement(s.get());
-    }
+    compileStatements(stmt->statements);
     endScope(0);
 }
 
@@ -303,9 +322,7 @@ void Compiler::compileWhile(WhileStatement* stmt) {
 
     beginScope();
     current->isUnreachable = false;
-    for (auto& s : stmt->body->statements) {
-        compileStatement(s.get());
-    }
+    compileStatements(stmt->body->statements);
     endScope(0);
     current->isUnreachable = false;
 
@@ -346,9 +363,7 @@ void Compiler::compileForEach(ForEachStatement* stmt) {
     declareLocal(stmt->elementName, declaredTypeName(stmt->elementType, false));
 
     current->isUnreachable = false;
-    for (auto& s : stmt->body->statements) {
-        compileStatement(s.get());
-    }
+    compileStatements(stmt->body->statements);
     endScope(0);
     current->isUnreachable = false;
 
@@ -403,9 +418,7 @@ void Compiler::compileForRange(ForRangeStatement* stmt) {
     // 본문
     beginScope();
     current->isUnreachable = false;
-    for (auto& s : stmt->body->statements) {
-        compileStatement(s.get());
-    }
+    compileStatements(stmt->body->statements);
     endScope(0);
     current->isUnreachable = false;
 
@@ -413,6 +426,11 @@ void Compiler::compileForRange(ForRangeStatement* stmt) {
     auto& loop = current->loops.back();
     for (auto offset : loop.continueJumps) {
         chunk().patchJump(offset);
+    }
+
+    // 이번 바퀴에서 만든 클로저가 반복 변수를 잡았으면 값을 떼어 준다. 다음 바퀴가 바꾸는 변수와 따로 논다.
+    if (current->locals[varSlot].isCaptured) {
+        chunk().emitOpAndUint16(OpCode::OP_CLOSE_UPVALUES, varSlot, 0);
     }
 
     // i += 간격
@@ -534,9 +552,7 @@ void Compiler::compileFunctionBody(FunctionStatement* stmt) {
     compileDefaultValues(stmt->defaultValues);
     setReturnType(stmt->returnType, stmt->returnTypeOptional);
     chunk().hasYield = containsYield(stmt->body.get());
-    for (auto& s : stmt->body->statements) {
-        compileStatement(s.get());
-    }
+    compileStatements(stmt->body->statements);
     chunk().emitOp(OpCode::OP_NULL, 0);
     chunk().emitOp(OpCode::OP_RETURN, 0);
     chunk().localCount = static_cast<int>(current->locals.size());
@@ -570,6 +586,11 @@ void Compiler::compileFunction(FunctionStatement* stmt) {
     current = enclosing;
 
     emitFunctionValue(state);
+    if (current->scopeDepth > 0) {
+        chunk().emitOpAndUint16(OpCode::OP_SET_LOCAL, static_cast<uint16_t>(resolveLocal(current, stmt->name)), 0);
+        chunk().emitOp(OpCode::OP_POP, 0);
+        return;
+    }
     chunk().emitOpAndUint16(OpCode::OP_DEFINE_GLOBAL, identifierConstant(stmt->name), 0);
 }
 
@@ -582,9 +603,7 @@ shared_ptr<CompiledFunction> Compiler::compileConstructor(ClassStatement* stmt) 
     declareLocal("자기");
     declareParameters(stmt->constructorParams, stmt->constructorParamTypes, stmt->constructorParamOptionals);
     compileDefaultValues(stmt->constructorDefaults);
-    for (auto& s : stmt->constructorBody->statements) {
-        compileStatement(s.get());
-    }
+    compileStatements(stmt->constructorBody->statements);
     compileIdentifier("자기", 0);
     chunk().emitOp(OpCode::OP_RETURN, 0);
     chunk().localCount = static_cast<int>(current->locals.size());
@@ -656,7 +675,7 @@ void Compiler::compileMatch(MatchStatement* stmt) {
         else {
             chunk().emitOp(OpCode::OP_DUP, 0); // subject 복사
             compileExpression(caseExpr);
-            chunk().emitOp(OpCode::OP_EQUAL, 0);
+            chunk().emitOp(OpCode::OP_CASE_EQUAL, 0);
         }
 
         // 조건 가드: 만약 조건
@@ -720,9 +739,7 @@ void Compiler::emitLeaveToLoop(const LoopContext& loop) {
     for (int i = loop.tryDepth; i < current->tryDepth; i++) {
         chunk().emitOp(OpCode::OP_TRY_END, 0);
     }
-    for (size_t i = loop.localCount; i < current->locals.size(); i++) {
-        chunk().emitOp(OpCode::OP_POP, 0);
-    }
+    emitDiscardLocals(loop.localCount, 0);
 }
 
 
@@ -731,9 +748,7 @@ void Compiler::compileTryCatch(TryCatchStatement* stmt) {
 
     beginScope();
     current->tryDepth++;
-    for (auto& s : stmt->tryBody->statements) {
-        compileStatement(s.get());
-    }
+    compileStatements(stmt->tryBody->statements);
     current->tryDepth--;
     endScope(0);
     // 시도 블록이 리턴/중단/계속으로 끝나도 실패 블록은 예외 경로로 도달하므로 컴파일해야 한다.
@@ -747,9 +762,7 @@ void Compiler::compileTryCatch(TryCatchStatement* stmt) {
     // catch 블록: 에러가 스택에 있음
     beginScope();
     declareLocal(stmt->errorName);
-    for (auto& s : stmt->catchBody->statements) {
-        compileStatement(s.get());
-    }
+    compileStatements(stmt->catchBody->statements);
     endScope(0);
 
     chunk().patchJump(skipCatch);

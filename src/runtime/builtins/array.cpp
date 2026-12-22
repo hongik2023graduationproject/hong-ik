@@ -1,6 +1,7 @@
 #include "common/utf8.h"
 #include "runtime/built_in.h"
 #include "runtime/checked_int.h"
+#include "runtime/equality.h"
 #include <algorithm>
 #include <numeric>
 #include <optional>
@@ -152,8 +153,7 @@ std::shared_ptr<Object> Find::function(const std::vector<std::shared_ptr<Object>
     }
 
     for (size_t i = 0; i < arr->elements.size(); i++) {
-        if (arr->elements[i]->ToString() == parameters[1]->ToString()
-            && arr->elements[i]->type == parameters[1]->type) {
+        if (valuesEqual(*arr->elements[i], *parameters[1])) {
             return make_shared<Integer>(static_cast<long long>(i));
         }
     }

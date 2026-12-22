@@ -408,6 +408,7 @@ std::optional<std::shared_ptr<Object>> VM::opReturn() {
     }
 
     // 현재 프레임의 로컬 스택 정리
+    closeUpvaluesFrom(slotOffset);
     while (stack.size() > slotOffset) {
         stack.pop_back();
     }
@@ -702,6 +703,15 @@ void VM::opInvoke() {
         if (auto* inst = dynamic_cast<Instance*>(obj.asObject().get())) {
             auto* ccd = dynamic_cast<CompiledClassDef*>(inst->classDef.get());
             if (ccd) {
+                // 메서드가 없으면 함수를 담은 필드인지 본다: 단추.할일(…)
+                if (!ccd->compiledMethods.contains(methodName->value)) {
+                    if (auto field = inst->fields->Get(methodName->value);
+                        field && field->type != ObjectType::NULL_OBJ) {
+                        obj = VMValue::fromObject(field);
+                        call(argCount);
+                        return;
+                    }
+                }
                 callMethod(ccd, methodName->value, argCount);
                 return;
             }
@@ -855,9 +865,7 @@ void VM::opClosure() {
         uint16_t index  = readUint16();
         if (isLocal) {
             // enclosing 함수의 로컬 변수를 캡처
-            auto uv              = make_shared<Upvalue>();
-            uv->value            = stack[frame.slotOffset + index].toObject();
-            closure->upvalues[i] = uv;
+            closure->upvalues[i] = captureUpvalue(frame.slotOffset + index);
         } else {
             // enclosing 함수의 업밸류를 체이닝
             if (frame.closure) {
@@ -868,22 +876,42 @@ void VM::opClosure() {
     push(VMValue::Obj(closure));
 }
 
-void VM::opGetUpvalue() {
-    auto& frame   = currentFrame();
-    uint16_t slot = readUint16();
-    if (frame.closure && slot < frame.closure->upvalues.size()) {
-        push(VMValue::fromObject(frame.closure->upvalues[slot]->value));
-    } else {
-        push(VMValue::Null());
+shared_ptr<Upvalue> VM::captureUpvalue(size_t stackIndex) {
+    auto position = lower_bound(openUpvalues_.begin(), openUpvalues_.end(), stackIndex,
+        [](const shared_ptr<Upvalue>& upvalue, size_t index) { return upvalue->stackIndex < index; });
+    if (position != openUpvalues_.end() && (*position)->stackIndex == stackIndex) {
+        return *position;
+    }
+    auto upvalue        = make_shared<Upvalue>();
+    upvalue->stackIndex = stackIndex;
+    openUpvalues_.insert(position, upvalue);
+    return upvalue;
+}
+
+void VM::closeUpvaluesFrom(size_t stackIndex) {
+    while (!openUpvalues_.empty() && openUpvalues_.back()->stackIndex >= stackIndex) {
+        auto upvalue = std::move(openUpvalues_.back());
+        openUpvalues_.pop_back();
+        if (upvalue->stackIndex < stack.size()) {
+            upvalue->closed = stack[upvalue->stackIndex];
+        }
+        upvalue->isOpen = false;
+        if (closedUpvalues_.size() >= closedUpvaluesPruneAt_) {
+            std::erase_if(closedUpvalues_, [](const weak_ptr<Upvalue>& weak) { return weak.expired(); });
+            closedUpvaluesPruneAt_ = std::max<size_t>(64, closedUpvalues_.size() * 2);
+        }
+        closedUpvalues_.push_back(upvalue);
     }
 }
 
+void VM::opGetUpvalue() {
+    const auto& upvalue = currentFrame().closure->upvalues.at(readUint16());
+    push(upvalue->isOpen ? stack.at(upvalue->stackIndex) : upvalue->closed);
+}
+
 void VM::opSetUpvalue() {
-    auto& frame   = currentFrame();
-    uint16_t slot = readUint16();
-    if (frame.closure && slot < frame.closure->upvalues.size()) {
-        frame.closure->upvalues[slot]->value = peek(0).toObject();
-    }
+    const auto& upvalue = currentFrame().closure->upvalues.at(readUint16());
+    (upvalue->isOpen ? stack.at(upvalue->stackIndex) : upvalue->closed) = peek(0);
 }
 
 void VM::opRangeContinues() {
