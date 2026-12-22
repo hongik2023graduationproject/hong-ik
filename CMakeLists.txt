@@ -98,12 +98,13 @@ set(HONGIK_WASM_SOURCES
 
 if(EMSCRIPTEN)
     set(CMAKE_CXX_STANDARD 20)
-    add_compile_options(-fexceptions)
+    # 브라우저의 WASM 예외를 쓴다. -fexceptions는 호출마다 JS를 거쳐 느리고 워커의 호출 스택을 먼저 채운다.
+    add_compile_options(-fwasm-exceptions)
 
     add_library(HongIkCore STATIC ${HONGIK_CORE_SOURCES})
     target_include_directories(HongIkCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
     # 정적 라이브러리 컴파일에도 링크와 같은 최적화를 줘 LTO·devirtualization 기회를 늘린다.
-    target_compile_options(HongIkCore PRIVATE -fexceptions -O3 -flto)
+    target_compile_options(HongIkCore PRIVATE -O3 -flto)
 
     add_executable(hongik-wasm ${HONGIK_WASM_SOURCES} apps/wasm/bindings.cpp)
     target_include_directories(hongik-wasm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/apps)
@@ -119,7 +120,7 @@ if(EMSCRIPTEN)
         "-sEXPORT_NAME=HongIkModule"
         "-sENVIRONMENT=web,worker"
         "-sNO_EXIT_RUNTIME=1"
-        "-sDISABLE_EXCEPTION_CATCHING=0"
+        "-fwasm-exceptions"
         "-O3"
         "-flto"
     )

@@ -70,6 +70,7 @@ private:
     std::vector<TypeDiagnostic> diagnostics_;
     std::shared_ptr<Type> currentReturnType_;
     std::string currentFunctionName_;  // TC103 진단 메시지용
+    bool hasImports_       = false;
     long long currentLine_ = 0;  // 토큰 보유 노드 방문 시 갱신 (evaluator current_line 준용)
 
     void checkStatement(const std::shared_ptr<Statement>& stmt);
@@ -101,6 +102,7 @@ private:
 
     void error(long long line, const std::string& code, const std::string& msg);
     void warn(long long line, const std::string& code, const std::string& msg);
+    void warnUnknownName(const std::string& name); // TC006
     void warnUnresolvedOptional(const OptionalType& opt);  // TC501 공통 발화
     void warnBinaryIncompatible(const std::string& opText, const Type& left, const Type& right);  // TC601
     void warnUnknownMember(const std::string& className, const std::string& member);  // TC201

@@ -868,3 +868,13 @@ TEST(TypeCheckerTest, ScopePopAfterForEach) {
         "문자 원소 = \"바깥\"\n");
     EXPECT_TRUE(result.diagnostics.empty());
 }
+
+TEST(TypeCheckerTest, NamesThatMayComeFromAnImportAreNotReported) {
+    TypeChecker tc;
+    auto result = checkSource(tc, "가져오기 \"수학.hik\"\n"
+                                  "정수 x = 제곱(5)\n"
+                                  "클래스 개 < 동물:\n"
+                                  "    정수 나이\n"
+                                  "출력(개().이름)\n");
+    EXPECT_TRUE(result.diagnostics.empty());
+}

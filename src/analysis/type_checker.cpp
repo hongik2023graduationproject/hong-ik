@@ -3,6 +3,7 @@
 #include "analysis/type_checker.h"
 
 #include "analysis/type_checker_util.h"
+#include "common/josa.h"
 #include "runtime/builtin_signatures.h"
 #include "syntax/ast/generator.h"
 #include <algorithm>
@@ -60,7 +61,7 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
         }
         auto existing = lookup(assign->name);
         if (!existing) {
-            warn(currentLine_, "TC006", "식별자 '" + assign->name + "'를 찾을 수 없습니다.");
+            warnUnknownName(assign->name);
         } else if (!existing->isAssignableFrom(*valueType)) {
             warn(currentLine_, "TC002",
                  "'" + existing->toKorean() + "' 타입 변수 '" + assign->name + "'에 '"
@@ -74,7 +75,7 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
         auto valueType = inferExpression(compound->value);
         (void)valueType;
         if (!lookup(compound->name)) {
-            warn(currentLine_, "TC006", "식별자 '" + compound->name + "'를 찾을 수 없습니다.");
+            warnUnknownName(compound->name);
         }
         return;
     }
@@ -229,7 +230,13 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
         return;
     }
 
-    // 그 외 (Import/Break/Continue 등): 검사 대상 없음.
+    if (dynamic_cast<ImportStatement*>(stmt.get())) {
+        // 가져온 파일의 이름은 여기서 알 수 없다. 이후의 모르는 이름은 그 파일에 있을 수 있으므로 경고하지 않는다.
+        hasImports_ = true;
+        return;
+    }
+
+    // 그 외 (Break/Continue 등): 검사 대상 없음.
 }
 
 void TypeChecker::checkMemberAssignment(MemberAssignmentStatement& assign) {
@@ -339,6 +346,12 @@ std::shared_ptr<Type> TypeChecker::lookup(const std::string& name) {
         return global->second;
     }
     return nullptr;
+}
+
+void TypeChecker::warnUnknownName(const std::string& name) {
+    if (!hasImports_) {
+        warn(currentLine_, "TC006", withJosa("'" + name + "'", "을", "를") + " 찾을 수 없습니다.");
+    }
 }
 
 void TypeChecker::error(long long line, const std::string& code, const std::string& msg) {

@@ -19,7 +19,7 @@ void TypeChecker::checkClassStatement(ClassStatement& cls) {
     classTypes_[cls.name] = classType;
     declare(cls.name, classType);
     if (!cls.parentName.empty() && parent == classTypes_.end()) {
-        warn(currentLine_, "TC006", "식별자 '" + cls.parentName + "'를 찾을 수 없습니다.");
+        warnUnknownName(cls.parentName);
     }
 
     ClassInfo info;
@@ -151,5 +151,12 @@ std::shared_ptr<FunctionType> TypeChecker::lookupMethod(const std::string& class
 }
 
 void TypeChecker::warnUnknownMember(const std::string& className, const std::string& member) {
+    // 조상 중에 정의를 모르는 클래스(가져온 파일 등)가 있으면 거기 있는 멤버일 수 있다.
+    for (const ClassInfo* info = findClassInfo(className); info && !info->parentName.empty();) {
+        info = findClassInfo(info->parentName);
+        if (!info) {
+            return;
+        }
+    }
     warn(currentLine_, "TC201", "클래스 '" + className + "'에 '" + member + "' 멤버가 없습니다.");
 }

@@ -53,7 +53,10 @@ std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Express
         if (auto found = lookup(ident->name)) {
             return found;
         }
-        warn(currentLine_, "TC006", "식별자 '" + ident->name + "'를 찾을 수 없습니다.");
+        warnUnknownName(ident->name);
+        if (hasImports_) {
+            return makeAny();
+        }
         return makeNever();  // cascade 진단 차단 (spec 1.1.2)
     }
 
