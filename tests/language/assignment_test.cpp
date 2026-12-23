@@ -39,7 +39,8 @@ TEST(AssignmentTest, ClassVariableAcceptsOnlyThatClassAndItsChildren) {
 }
 
 TEST(AssignmentTest, AssigningToAnUndeclaredNameIsAnError) {
-    expectErrorOnBoth("y = 5\n출력(y)\n", "선언되지 않은 변수명입니다: y");
+    expectErrorOnBoth("y = 5\n출력(y)\n",
+        "'y'은(는) 선언한 적이 없는 변수입니다. 처음 쓸 때는 '정수 y = …'처럼 타입을 앞에 적습니다.");
 }
 
 TEST(AssignmentTest, RedeclaringInTheSameScopeIsAnErrorButShadowingIsNot) {

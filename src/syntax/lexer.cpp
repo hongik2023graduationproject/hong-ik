@@ -435,6 +435,7 @@ long long Lexer::rawInterpolationEnd(long long open) const {
 }
 
 string Lexer::readString() {
+    const long long openedLine = line;
     string string_value;
     bool escape_mode           = false;
     long long interpolationEnd = -1; // 이 위치까지는 따옴표가 문자열을 끝내지 않는다
@@ -513,7 +514,7 @@ string Lexer::readString() {
         next_read_position++;
     }
 
-    throw UnterminatedStringException(string_value, line);
+    throw UnterminatedStringException(openedLine);
 }
 
 void Lexer::skipLineComment() {

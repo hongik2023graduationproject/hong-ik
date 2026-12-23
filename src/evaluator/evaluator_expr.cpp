@@ -4,7 +4,7 @@
 #include "runtime/checked_int.h"
 #include "runtime/environment.h"
 #include "runtime/equality.h"
-#include "runtime/name_error.h"
+#include "runtime/error_message.h"
 #include "runtime/runtime_exception.h"
 #include "runtime/slice_utils.h"
 #include "runtime/type_names.h"
@@ -142,6 +142,24 @@ shared_ptr<Object> Evaluator::evalInfixExpression(InfixExpression* infix_express
 
 }
 
+vector<string> Evaluator::variableNames(const Environment* environment) {
+    vector<string> names;
+    for (; environment; environment = environment->outer.get()) {
+        for (const auto& [name, value] : environment->store) {
+            names.push_back(name);
+        }
+    }
+    return names;
+}
+
+vector<string> Evaluator::knownNames(const Environment* environment) const {
+    vector<string> names = variableNames(environment);
+    for (const auto& [name, builtin] : builtins) {
+        names.push_back(name);
+    }
+    return names;
+}
+
 shared_ptr<Object> Evaluator::evalIdentifierExpression(IdentifierExpression* identifier_expression, Environment* environment) {
     auto value = environment->Get(identifier_expression->name);
     if (value != nullptr) return value;
@@ -150,7 +168,7 @@ shared_ptr<Object> Evaluator::evalIdentifierExpression(IdentifierExpression* ide
         return builtins[identifier_expression->name];
     }
 
-    throw RuntimeException(unknownNameMessage(identifier_expression->name), current_line);
+    throw RuntimeException(unknownNameMessage(identifier_expression->name, knownNames(environment)), current_line);
 }
 
 shared_ptr<Object> Evaluator::evalCallExpression(CallExpression* call_expression, Environment* environment) {
@@ -221,7 +239,7 @@ shared_ptr<Object> Evaluator::evalPostfixExpression(PostfixExpression* postfix_e
     }
     auto before = environment->Get(ident->name);
     if (!before) {
-        throw RuntimeException("선언되지 않은 변수명입니다: " + ident->name, current_line);
+        throw RuntimeException(unknownNameMessage(ident->name, knownNames(environment)), current_line);
     }
     const bool increasing = postfix_expression->token->type == TokenType::INCREMENT;
     Token arithmetic      = *postfix_expression->token;
@@ -336,9 +354,7 @@ shared_ptr<Object> Evaluator::evalInfixExpression(Token* token, shared_ptr<Objec
         return make_shared<Boolean>(valuesEqual(*left, *right) == (token->type == TokenType::EQUAL));
     }
 
-    throw RuntimeException(typeToKorean(left->type) + " " + token->text + " " + typeToKorean(right->type)
-                               + ": 좌항과 우항의 타입을 연산할 수 없습니다.",
-        token->line);
+    throw RuntimeException(operandTypeMessage(left->type, token->text, right->type), token->line);
 }
 
 shared_ptr<Object> Evaluator::evalIntegerInfixExpression(Token* token, shared_ptr<Object> left, shared_ptr<Object> right) {
@@ -605,8 +621,8 @@ shared_ptr<Object> Evaluator::evalMethodCall(shared_ptr<Object> obj, const strin
             if (instance->classDef->methodNames[i] == method) {
                 auto* fn = instance->classDef->methods[i].get();
 
-                checkArguments("메서드 '" + method + "'", fn->parameterTypes, fn->parameters, fn->parameterOptionals,
-                    fn->defaultValues, fn->env.get(), arguments);
+                checkArguments("메서드 '" + method + "'", "메서드 '" + method + "'", fn->parameterTypes, fn->parameters,
+                    fn->parameterOptionals, fn->defaultValues, fn->env.get(), arguments);
 
                 auto methodEnv = make_shared<Environment>(fn->env);
                 methodEnv->Set("자기", self);

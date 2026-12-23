@@ -93,6 +93,10 @@ class Min : public Builtin {
     std::shared_ptr<Object> function(const std::vector<std::shared_ptr<Object>>& parameters) override;
 };
 
+class Sum : public Builtin {
+    std::shared_ptr<Object> function(const std::vector<std::shared_ptr<Object>>& parameters) override;
+};
+
 class Random : public Builtin {
     std::shared_ptr<Object> function(const std::vector<std::shared_ptr<Object>>& parameters) override;
 };

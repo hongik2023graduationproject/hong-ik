@@ -59,6 +59,9 @@ void Compiler::emitDiscardLocals(size_t keep, long long line) {
 
 uint16_t Compiler::declareLocal(const string& name, const string& typeName) {
     current->locals.push_back({name, current->scopeDepth, false, typeName});
+    if (!name.empty() && !name.starts_with("__")) {
+        current->function->localNames.push_back(name);
+    }
     return static_cast<uint16_t>(current->locals.size() - 1);
 }
 

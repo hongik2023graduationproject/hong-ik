@@ -1,5 +1,6 @@
 #include "syntax/parser.h"
 
+#include "syntax/keywords.h"
 #include "syntax/parse_error.h"
 #include <stdexcept>
 
@@ -70,9 +71,53 @@ void Parser::skipToken(const TokenType type) {
         throw NoTokenException(*tokens[current_read_position - 1], type);
     }
     if (current_token->type != type) {
-        throw UnexpectedTokenException(type, *current_token);
+        throw UnexpectedTokenException(type, *current_token, hintFor(type));
     }
     setNextToken();
+}
+
+// 어긋난 토큰과 그 줄의 첫 낱말을 보고, 쓰려던 문장을 짐작해 알려 준다.
+string Parser::hintFor(TokenType expected) const {
+    if (current_token->type == TokenType::ASSIGN && (expected == TokenType::라면 || expected == TokenType::동안)) {
+        return " 같은지 견줄 때는 '=='를 씁니다.";
+    }
+    if (expected != TokenType::NEW_LINE) {
+        return "";
+    }
+
+    auto first = current_read_position;
+    while (first > 0 && tokens[first - 1]->line == current_token->line && !isLayoutToken(tokens[first - 1]->type)) {
+        first--;
+    }
+    const Token& word = *tokens[first];
+    if (word.type != TokenType::IDENTIFIER) {
+        return "";
+    }
+    if (const string keyword = intendedKeyword(word.text); !keyword.empty()) {
+        return " " + withJosa("'" + keyword + "'", "을", "를") + " 쓰려던 건가요?";
+    }
+    const bool startsValue = current_token->type == TokenType::STRING || current_token->type == TokenType::INTEGER
+                          || current_token->type == TokenType::FLOAT || current_token->type == TokenType::IDENTIFIER;
+    if (startsValue && first + 1 == current_read_position) {
+        const string korean = similar_name::koreanName(word.text);
+        return " 함수에 넘길 값은 괄호로 감쌉니다: " + (korean.empty() ? word.text : korean) + "(…)";
+    }
+    return "";
+}
+
+string Parser::intendedKeyword(const string& word) {
+    if (const string korean = similar_name::koreanKeyword(word); !korean.empty()) {
+        return korean;
+    }
+    vector<string> names;
+    for (const auto& [text, type] : keywords()) {
+        names.push_back(text);
+    }
+    return similar_name::closest(word, names);
+}
+
+bool Parser::isLayoutToken(TokenType type) {
+    return type == TokenType::NEW_LINE || type == TokenType::START_BLOCK || type == TokenType::END_BLOCK;
 }
 
 void Parser::checkToken(TokenType type) {
@@ -80,7 +125,7 @@ void Parser::checkToken(TokenType type) {
         throw NoTokenException(*tokens[current_read_position - 1], type);
     }
     if (current_token->type != type) {
-        throw UnexpectedTokenException(type, *current_token);
+        throw UnexpectedTokenException(type, *current_token, hintFor(type));
     }
 }
 

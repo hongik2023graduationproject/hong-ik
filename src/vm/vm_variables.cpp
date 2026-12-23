@@ -1,5 +1,5 @@
 // VM: 전역 변수, 업밸류, 가져오기 명령
-#include "runtime/name_error.h"
+#include "runtime/error_message.h"
 #include "runtime/path_utils.h"
 #include "runtime/runtime_exception.h"
 #include "syntax/source.h"
@@ -13,6 +13,7 @@
 
 using namespace std;
 using vm_internal::checkedConstant;
+using vm_internal::vmValueToObjectType;
 
 void VM::opGetGlobal() {
     auto& frame      = currentFrame();
@@ -30,7 +31,23 @@ void VM::opGetGlobal() {
         push(VMValue::Obj(bit->second));
         return;
     }
-    throw RuntimeException(unknownNameMessage(name->value), currentLine());
+    throw RuntimeException(unknownNameMessage(name->value, knownNames()), currentLine());
+}
+
+vector<string> VM::variableNames() {
+    vector<string> names = currentFrame().function->localNames;
+    for (const auto& [name, value] : globals) {
+        names.push_back(name);
+    }
+    return names;
+}
+
+vector<string> VM::knownNames() {
+    vector<string> names = variableNames();
+    for (const auto& [name, builtin] : builtins) {
+        names.push_back(name);
+    }
+    return names;
 }
 
 void VM::opSetGlobal() {
@@ -39,7 +56,8 @@ void VM::opSetGlobal() {
     auto* name       = static_cast<String*>(checkedConstant(frame.function->constants, nameIdx, currentLine()).get());
     auto it          = globals.find(name->value);
     if (it == globals.end()) {
-        throw RuntimeException(assignment_error::kUndeclared + name->value, currentLine());
+        throw RuntimeException(
+            undeclaredAssignmentMessage(name->value, vmValueToObjectType(peek(0)), variableNames()), currentLine());
     }
     if (!importedTypes_.empty()) {
         if (auto type = importedTypes_.find(name->value); type != importedTypes_.end()) {

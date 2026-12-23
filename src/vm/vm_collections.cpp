@@ -1,6 +1,6 @@
 // VM: 배열·사전·튜플 만들기와 인덱스, 슬라이스
 #include "common/utf8.h"
-#include "runtime/name_error.h"
+#include "runtime/error_message.h"
 #include "runtime/runtime_exception.h"
 #include "runtime/slice_utils.h"
 #include "vm/vm.h"

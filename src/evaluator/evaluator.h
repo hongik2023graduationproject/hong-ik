@@ -152,7 +152,10 @@ private:
         Environment* environment, const std::shared_ptr<Instance>& self, const ClassDef* definingClass);
     void runConstructor(const ClassDef& classDef, const std::shared_ptr<Instance>& self,
         std::vector<std::shared_ptr<Object>> arguments);
-    void checkArguments(const std::string& callee, const std::vector<std::shared_ptr<Token>>& types,
+    static std::vector<std::string> variableNames(const Environment* environment);
+    std::vector<std::string> knownNames(const Environment* environment) const;
+    void checkArguments(const std::string& callee, const std::string& label,
+        const std::vector<std::shared_ptr<Token>>& types,
         const std::vector<std::shared_ptr<IdentifierExpression>>& names, const std::vector<bool>& optionals,
         const std::vector<std::shared_ptr<Expression>>& defaults, Environment* definitionEnv,
         std::vector<std::shared_ptr<Object>>& arguments);

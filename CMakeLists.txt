@@ -252,6 +252,7 @@ else()
             tests/language/syntax_test.cpp
             tests/language/review_regression_test.cpp
             tests/language/robustness_test.cpp
+            tests/language/suggestion_test.cpp
             tests/language/closure_test.cpp
             tests/language/equality_test.cpp
             tests/language/parse_message_test.cpp

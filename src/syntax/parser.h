@@ -49,6 +49,12 @@ private:
 
     void checkToken(TokenType type);
 
+    std::string hintFor(TokenType expected) const;
+
+    static std::string intendedKeyword(const std::string& word);
+
+    static bool isLayoutToken(TokenType type);
+
     bool isTypeKeyword(TokenType type);
 
     std::shared_ptr<Statement> parseStatement();
