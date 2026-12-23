@@ -13,7 +13,7 @@ TEST(ValueTest, TupleReadsLikeAnArray) {
     합 += i
 출력(합)
 )",
-        "3\n3\n3\ntrue\n6\n");
+        "3\n3\n3\n참\n6\n");
 }
 
 TEST(ValueTest, FloatsPrintTheShortestExactForm) {
@@ -83,6 +83,6 @@ TEST(ValueTest, DictionaryKeepsInsertionOrder) {
 각각 문자 키 학생 에서:
     출력(학생[키])
 )",
-        "{\"이름\": 지연, \"나이\": 20, \"가입\": true, \"새것\": 1}\n[이름, 가입, 새것, 나이]\n[지연, true, 1, 21]\n"
-        "{\"z\":1,\"a\":2}\n지연\ntrue\n1\n21\n");
+        "{\"이름\": 지연, \"나이\": 20, \"가입\": 참, \"새것\": 1}\n[이름, 가입, 새것, 나이]\n[지연, 참, 1, 21]\n"
+        "{\"z\":1,\"a\":2}\n지연\n참\n1\n21\n");
 }

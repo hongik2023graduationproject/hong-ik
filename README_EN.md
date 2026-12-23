@@ -58,7 +58,7 @@ Korean type keywords: `정수` (integer), `실수` (float), `문자` (string), `
 정수 x = 10           // int x = 10
 실수 pi = 3.14        // float pi = 3.14
 문자 이름 = "홍길동"    // string name = "Hong Gil-dong"
-논리 참 = true         // bool flag = true
+논리 회원 = 참         // bool member = true (true/false also work)
 배열 목록 = [1, 2, 3]  // array list = [1, 2, 3]
 사전 정보 = {"이름": "홍길동", "나이": "25"}  // dict info = {...}
 ```
@@ -333,9 +333,9 @@ Other integer arithmetic (`+`, `-`, `*`, ...) raises a runtime error ("정수 �
 ### Logical / Bitwise Operators
 
 ```
-true && false    // false
-true || false    // true
-!true            // false
+참 && 거짓    // 거짓 (false)
+참 || 거짓    // 참 (true)
+!참          // 거짓 (false)
 6 & 3            // 2 (bitwise AND)
 6 | 3            // 7 (bitwise OR)
 ```
@@ -371,7 +371,7 @@ There are 49 regular built-ins (registered in `src/runtime/builtin_registry.cpp`
 | `길이(value)` | Length of string/array/dict | `길이("abc")` -> `3` |
 | `추가(array, value)` | Push to array | `추가(목록, 4)` |
 | `키목록(dict)` | Get keys as array | `키목록(정보)` |
-| `포함(collection, value)` | Check membership | `포함("hello", "ell")` -> `true` |
+| `포함(collection, value)` | Check membership | `포함("hello", "ell")` -> `참` |
 | `설정(dict, key, value)` | Set dict entry | `설정(정보, "키", "값")` |
 | `삭제(collection, key)` | Remove element | `삭제(목록, 0)` |
 | `찾기(array, value)` | Find index | `찾기([10,20], 20)` -> `1` |
@@ -401,8 +401,8 @@ There are 49 regular built-ins (registered in `src/runtime/builtin_registry.cpp`
 | `소문자(string)` | To lowercase | `소문자("HELLO")` -> `"hello"` |
 | `치환(original, target, replacement)` | Replace | `치환("hello", "l", "r")` -> `"herro"` |
 | `자르기(string)` | Trim whitespace | `자르기("  hi  ")` -> `"hi"` |
-| `시작확인(string, prefix)` | Starts with | `시작확인("hello", "he")` -> `true` |
-| `끝확인(string, suffix)` | Ends with | `끝확인("hello", "lo")` -> `true` |
+| `시작확인(string, prefix)` | Starts with | `시작확인("hello", "he")` -> `참` |
+| `끝확인(string, suffix)` | Ends with | `끝확인("hello", "lo")` -> `참` |
 | `채우기(string, length, char)` | Pad string (right) | `채우기("hi", 5, " ")` -> `"hi   "` |
 | `부분문자(string, start, end)` | Substring | `부분문자("hello", 1, 3)` -> `"el"` (end exclusive) |
 

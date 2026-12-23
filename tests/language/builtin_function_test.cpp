@@ -8,7 +8,7 @@ TEST(BuiltinFunctionTest, JoinIsTheInverseOfSplit) {
 출력(합치기([], ","))
 출력(분리("a,b", ",").합치기("+"))
 )",
-        "가-나-다\n1, 2.5, true\n\na+b\n");
+        "가-나-다\n1, 2.5, 참\n\na+b\n");
 }
 
 TEST(BuiltinFunctionTest, RoundToDigits) {
