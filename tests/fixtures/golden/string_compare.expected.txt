@@ -1,4 +1,4 @@
-true
-true
-true
-false
+참
+참
+참
+거짓

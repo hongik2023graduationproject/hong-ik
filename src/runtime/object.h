@@ -68,7 +68,7 @@ public:
     bool value;
 
     std::string ToString() override {
-        return value ? "true" : "false";
+        return value ? "참" : "거짓";
     }
 };
 

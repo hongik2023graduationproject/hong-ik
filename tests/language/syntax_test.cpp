@@ -180,7 +180,7 @@ TEST(SyntaxTest, KoreanLogicalOperators) {
 출력(회원 또는 나이 < 10)
 출력(true 또는 false 그리고 false)
 )",
-        "가입\nfalse\ntrue\n");
+        "가입\n거짓\n참\n");
 }
 
 TEST(SyntaxTest, RangeStep) {
@@ -242,4 +242,30 @@ TEST(CommentTest, BlockCommentDoesNotAffectBlocks) {
         "1\n2\n3\n4\n");
     auto run = test_helper::runSourceFile("/* 가\n나 */\n출력(1 / 0)\n", true, TypeCheckMode::Off);
     EXPECT_EQ(run.output.substr(0, run.output.find(']') + 1), "[3행]");
+}
+
+TEST(BooleanTest, KoreanAndEnglishWordsAreTheSameValue) {
+    expectSameOutputOnBoth(R"HIK(논리 회원 = 참
+출력(회원, !회원, 참 == true, 거짓 == false)
+출력("{회원}", 문자변환(1 > 2), [참, false])
+비교 회원:
+    경우 거짓:
+        출력("손님")
+    경우 참:
+        출력("회원")
+문자 참값 = "낱말 안의 참"
+출력(참값)
+)HIK",
+        "참 거짓 참 참\n참 거짓 [참, 거짓]\n회원\n낱말 안의 참\n");
+}
+
+TEST(BooleanTest, JsonKeepsItsOwnWords) {
+    expectSameOutputOnBoth("출력(JSON_직렬화({\"가\": 참, \"나\": 거짓}))\n출력(JSON_파싱(\"[true, false]\"))\n",
+        "{\"가\":true,\"나\":false}\n[참, 거짓]\n");
+}
+
+TEST(BooleanTest, WordsCannotBeNames) {
+    auto run = test_helper::runSourceFile("논리 참 = true\n", true, TypeCheckMode::Off);
+    EXPECT_EQ(run.output.substr(0, run.output.find('\n')),
+        "[1행] 에러: '참'은 문법에 쓰는 낱말이라 이름으로 쓸 수 없습니다. 다른 이름을 쓰세요.");
 }

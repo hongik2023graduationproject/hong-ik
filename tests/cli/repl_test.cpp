@@ -214,8 +214,8 @@ TEST_F(ReplTest, bangOperatorTest) {
 
     string output = runRepl(user_input);
 
-    EXPECT_NE(output.find("false"), std::string::npos);
-    EXPECT_NE(output.find("true"), std::string::npos);
+    EXPECT_NE(output.find("거짓"), std::string::npos);
+    EXPECT_NE(output.find("참"), std::string::npos);
 }
 
 
@@ -343,7 +343,7 @@ TEST_F(ReplTest, containsTest) {
 
     string output = runRepl(user_input);
 
-    EXPECT_NE(output.find("true"), std::string::npos);
+    EXPECT_NE(output.find("참"), std::string::npos);
 }
 
 
@@ -388,15 +388,17 @@ TEST_F(ReplTest, builtinCallTest) {
 
 TEST_F(ReplTest, booleanTypeTest) {
     std::string user_input;
-    user_input += "논리 참 = true\n";
-    user_input += "논리 거짓 = false\n";
-    user_input += "참 && 거짓\n";
+    user_input += "논리 회원 = 참\n";
+    user_input += "논리 손님 = 거짓\n";
+    user_input += "회원 && 손님\n";
+    user_input += "회원 || 손님\n";
     user_input += "종료하기\n";
 
     string output = runRepl(user_input);
 
-    EXPECT_NE(output.find("true"), std::string::npos);
-    EXPECT_NE(output.find("false"), std::string::npos);
+    EXPECT_EQ(output.find("에러"), std::string::npos) << output;
+    EXPECT_NE(output.find("거짓"), std::string::npos);
+    EXPECT_NE(output.find("참"), std::string::npos);
 }
 
 
@@ -485,7 +487,7 @@ TEST_F(ReplTest, nullTest) {
     user_input += "x == 없음\n";
     user_input += "종료하기\n";
     string output = runRepl(user_input);
-    EXPECT_NE(output.find("true"), std::string::npos);
+    EXPECT_NE(output.find("참"), std::string::npos);
 }
 
 TEST_F(ReplTest, stringInterpolationTest) {
@@ -1068,7 +1070,7 @@ TEST_F(ReplTest, stringMethodContainsTest) {
     user_input += "\"hello world\".포함(\"world\")\n";
     user_input += "종료하기\n";
     string output = runRepl(user_input);
-    EXPECT_NE(output.find("true"), std::string::npos);
+    EXPECT_NE(output.find("참"), std::string::npos);
 }
 
 TEST_F(ReplTest, stringMethodReplaceTest) {
@@ -1409,7 +1411,7 @@ TEST_F(ReplTest, optionalTypeDeclarationWithNull) {
     user_input += "x == 없음\n";
     user_input += "종료하기\n";
     string output = runRepl(user_input);
-    EXPECT_NE(output.find("true"), std::string::npos);
+    EXPECT_NE(output.find("참"), std::string::npos);
 }
 
 TEST_F(ReplTest, optionalTypeDeclarationWithValue) {
@@ -1438,7 +1440,7 @@ TEST_F(ReplTest, optionalTypeReassignValueToNull) {
     user_input += "x == 없음\n";
     user_input += "종료하기\n";
     string output = runRepl(user_input);
-    EXPECT_NE(output.find("true"), std::string::npos);
+    EXPECT_NE(output.find("참"), std::string::npos);
 }
 
 TEST_F(ReplTest, nonOptionalRejectsNull) {
@@ -1475,7 +1477,7 @@ TEST_F(ReplTest, optionalFunctionParameter) {
     user_input += "테스트(없음)\n";
     user_input += "종료하기\n";
     string output = runRepl(user_input);
-    EXPECT_NE(output.find("true"), std::string::npos);
+    EXPECT_NE(output.find("참"), std::string::npos);
 }
 
 TEST_F(ReplTest, optionalFunctionParameterWithValue) {

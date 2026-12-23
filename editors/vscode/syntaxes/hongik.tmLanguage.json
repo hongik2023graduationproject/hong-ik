@@ -238,7 +238,7 @@
             "patterns": [
                 {
                     "name": "constant.language.boolean.hongik",
-                    "match": "\\b(true|false)\\b"
+                    "match": "\\b(참|거짓|true|false)\\b"
                 },
                 {
                     "name": "constant.language.null.hongik",

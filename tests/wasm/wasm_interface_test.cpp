@@ -169,7 +169,7 @@ TEST(WasmInterfaceTest, InputReadsThePreparedLines) {
         WasmInterface w;
         w.SetBackend(backend);
         w.SetInput("세종\r\n");
-        const std::string expected = R"("output":"이름: 세종\n세종님\n\ntrue\n")";
+        const std::string expected = R"("output":"이름: 세종\n세종님\n\n참\n")";
         EXPECT_NE(w.Execute(code).find(expected), std::string::npos) << backend;
         EXPECT_NE(w.Execute(code).find(expected), std::string::npos)
             << "다시 실행하면 처음부터 읽어야 한다: " << backend;

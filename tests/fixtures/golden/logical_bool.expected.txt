@@ -1,6 +1,6 @@
-false
-true
-true
+거짓
+참
+참
 거부1
 거부2
-false
+거짓

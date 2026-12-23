@@ -35,6 +35,8 @@ const std::unordered_map<std::string, TokenType>& keywords() {
         {"생산", TokenType::생산},
         {"그리고", TokenType::LOGICAL_AND},
         {"또는", TokenType::LOGICAL_OR},
+        {"참", TokenType::TRUE},
+        {"거짓", TokenType::FALSE},
         {"true", TokenType::TRUE},
         {"false", TokenType::FALSE},
     };

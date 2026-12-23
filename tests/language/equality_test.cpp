@@ -10,7 +10,7 @@ TEST(EqualityTest, CollectionsCompareByContent) {
 출력({"가": 1, "나": [2]} == {"나": [2], "가": 1})
 출력({"가": 1} != {"가": 2})
 )",
-        "true\nfalse\ntrue\ntrue\ntrue\ntrue\n");
+        "참\n거짓\n참\n참\n참\n참\n");
 }
 
 TEST(EqualityTest, InstancesCompareByIdentity) {
@@ -22,7 +22,7 @@ TEST(EqualityTest, InstancesCompareByIdentity) {
 출력(p == 점())
 출력(포함([점(), p], q))
 )",
-        "true\nfalse\ntrue\n");
+        "참\n거짓\n참\n");
 }
 
 TEST(EqualityTest, MatchCasesOfAnotherTypeDoNotMatch) {
@@ -48,5 +48,5 @@ TEST(EqualityTest, MatchCasesOfAnotherTypeDoNotMatch) {
 }
 
 TEST(EqualityTest, SearchDoesNotConfuseTextAndNumbers) {
-    expectSameOutputOnBoth("출력(포함([[\"1\"]], [1]))\n출력(찾기([[2], [1]], [1]))\n", "false\n1\n");
+    expectSameOutputOnBoth("출력(포함([[\"1\"]], [1]))\n출력(찾기([[2], [1]], [1]))\n", "거짓\n1\n");
 }

@@ -94,7 +94,7 @@ TEST(ClosureTest, NestedFunctionsStayInsideAndMayCallEachOther) {
 출력(짝수인가(10))
 출력(짝수인가(7))
 )",
-        "true\nfalse\n");
+        "참\n거짓\n");
     for (bool useVM : {true, false}) {
         auto run = runSourceFile(
             "함수 밖():\n    함수 안():\n        출력(1)\n    안()\n밖()\n안()\n", useVM, TypeCheckMode::Off);
