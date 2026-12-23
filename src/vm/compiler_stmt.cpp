@@ -27,6 +27,10 @@ void Compiler::compileStatement(Statement* stmt) {
         compileInitialization(s);
         return;
     }
+    if (auto* s = dynamic_cast<UnpackStatement*>(stmt)) {
+        compileUnpack(s);
+        return;
+    }
     if (auto* s = dynamic_cast<AssignmentStatement*>(stmt)) {
         compileAssignment(s);
         return;
@@ -135,6 +139,24 @@ void Compiler::compileInitialization(InitializationStatement* stmt) {
         declaredGlobals.insert(stmt->name);
         uint16_t nameIdx = identifierConstant(stmt->name);
         chunk().emitOpAndUint16(OpCode::OP_DEFINE_GLOBAL, nameIdx, line);
+    }
+}
+
+
+// 값을 이름 없는 지역 변수에 두고 원소를 하나씩 꺼내 담는다.
+void Compiler::compileUnpack(UnpackStatement* stmt) {
+    compileExpression(stmt->value.get());
+    chunk().emitOpAndUint16(OpCode::OP_UNPACK,
+        CompiledFunction::checkedOperand(stmt->targets.size(), "한 번에 담을 수 있는 자리는 65535개까지입니다."), 0);
+    current->unpackedSlot   = declareLocal("");
+    const auto localsBefore = current->locals.size();
+    for (const auto& target : stmt->targets) {
+        compileStatement(target.get());
+    }
+    // 뒤에 새 지역 변수가 쌓였으면 블록이 끝날 때 함께 치운다.
+    if (current->locals.size() == localsBefore) {
+        emitDiscardLocals(localsBefore - 1, 0);
+        current->locals.pop_back();
     }
 }
 
@@ -413,10 +435,11 @@ void Compiler::compileForRange(ForRangeStatement* stmt) {
 
     if (stmt->stepExpr) {
         chunk().emitOpAndUint16(OpCode::OP_RANGE_CONTINUES, varSlot, 0);
+        chunk().emitByte(stmt->includesEnd ? 1 : 0, 0);
     } else {
         chunk().emitOpAndUint16(OpCode::OP_GET_LOCAL, varSlot, 0);
         chunk().emitOpAndUint16(OpCode::OP_GET_LOCAL, static_cast<uint16_t>(varSlot + 1), 0);
-        chunk().emitOp(OpCode::OP_LESS, 0);
+        chunk().emitOp(stmt->includesEnd ? OpCode::OP_LESS_EQUAL : OpCode::OP_LESS, 0);
     }
     size_t exitJump = chunk().emitJump(OpCode::OP_JUMP_IF_FALSE, 0);
 
@@ -445,7 +468,7 @@ void Compiler::compileForRange(ForRangeStatement* stmt) {
     } else {
         emitConstant(make_shared<Integer>(1), 0);
     }
-    chunk().emitOp(OpCode::OP_ADD, 0);
+    chunk().emitOp(OpCode::OP_ADD, stmt->line);
     chunk().emitOpAndUint16(OpCode::OP_SET_LOCAL, varSlot, 0);
     chunk().emitOp(OpCode::OP_POP, 0); // SET_LOCAL이 남긴 값 정리
 

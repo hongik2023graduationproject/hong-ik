@@ -93,6 +93,10 @@ void SymbolCollector::walkStatement(
             typeText += "?";
         }
         out.push_back(makeInfo(init->name, DocSymbolKind::Variable, typeText, container, init->nameToken, init->line));
+    } else if (auto unpack = std::dynamic_pointer_cast<UnpackStatement>(stmt)) {
+        for (const auto& target : unpack->targets) {
+            walkStatement(target, container, out);
+        }
     } else if (auto fn = std::dynamic_pointer_cast<FunctionStatement>(stmt)) {
         addFunction(fn, container, DocSymbolKind::Function, out);
     } else if (auto cls = std::dynamic_pointer_cast<ClassStatement>(stmt)) {

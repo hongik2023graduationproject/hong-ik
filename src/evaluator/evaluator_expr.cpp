@@ -92,6 +92,9 @@ shared_ptr<Object> Evaluator::evalExpression(Expression* expression, Environment
     if (dynamic_cast<NullLiteral*>(expression)) {
         return make_shared<Null>();
     }
+    if (auto* unpacked = dynamic_cast<UnpackedElement*>(expression)) {
+        return unpackedElements->at(unpacked->index);
+    }
     if (auto* tuple_literal = dynamic_cast<TupleLiteral*>(expression)) {
         return evalTupleLiteral(tuple_literal, environment);
     }

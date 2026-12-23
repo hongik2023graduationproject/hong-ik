@@ -63,4 +63,10 @@ inline std::string missingKeyMessage(const std::string& key) {
     return "사전에 키 " + withJosa("'" + key + "'", "이", "가") + " 없습니다.";
 }
 
+inline constexpr const char* kNotUnpackableMessage = "여러 자리에 나눠 담을 수 있는 값은 튜플과 배열입니다.";
+
+inline std::string unpackCountMessage(size_t values, size_t targets) {
+    return "값은 " + std::to_string(values) + "개인데 받을 자리는 " + std::to_string(targets) + "개입니다.";
+}
+
 #endif // ERROR_MESSAGE_H

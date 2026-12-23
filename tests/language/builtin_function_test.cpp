@@ -48,3 +48,12 @@ TEST(BuiltinFunctionTest, SortMixesNumbersAndTakesAKey) {
 )",
         "[2.5, 9, 10]\n[가, 나, 다]\n나\n가\n다\n[a, bb, ccc]\n");
 }
+
+TEST(BuiltinFunctionTest, CurrentTime) {
+    expectSameOutputOnBoth(R"(사전 지금 = 현재시각()
+출력(키목록(지금))
+출력(지금["년"] >= 2024, 지금["월"] >= 1 && 지금["월"] <= 12, 지금["일"] >= 1 && 지금["일"] <= 31)
+출력(지금["시"] >= 0 && 지금["시"] < 24, 지금["분"] < 60, 지금["초"] <= 60, 끝확인(지금["요일"], "요일"))
+)",
+        "[년, 월, 일, 요일, 시, 분, 초]\n참 참 참\n참 참 참 참\n");
+}

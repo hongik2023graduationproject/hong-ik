@@ -187,6 +187,7 @@ private:
     void opBuildArray();
     void opBuildHashMap();
     void opBuildTuple();
+    void opUnpack();
     void opIndexGet();
     void opIndexSet();
     void opSlice();

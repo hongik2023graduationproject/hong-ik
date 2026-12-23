@@ -52,6 +52,28 @@ void VM::opBuildTuple() {
     push(VMValue::Obj(tuple));
 }
 
+void VM::opUnpack() {
+    const uint16_t count = readUint16();
+    const auto value     = pop().toObject();
+    auto* tuple          = dynamic_cast<Tuple*>(value.get());
+    auto* array          = dynamic_cast<Array*>(value.get());
+    if (!tuple && !array) {
+        throw RuntimeException(kNotUnpackableMessage, currentLine());
+    }
+    const auto& elements = tuple ? tuple->elements : array->elements;
+    if (elements.size() != count) {
+        throw RuntimeException(unpackCountMessage(elements.size(), count), currentLine());
+    }
+    if (tuple) {
+        push(VMValue::Obj(value));
+        return;
+    }
+    // 배열의 원소를 그 배열에 도로 담을 수 있으므로 먼저 옮겨 적는다.
+    auto snapshot      = make_shared<Tuple>();
+    snapshot->elements = elements;
+    push(VMValue::Obj(snapshot));
+}
+
 namespace {
     // VMValue 인덱스에서 정수 추출 — INT 태그 직접, OBJECT 태그의 Integer도 수용(방어적; 정상 경로에선 안 나타남)
     bool vmIndexAsInt(const VMValue& v, long long& out) {

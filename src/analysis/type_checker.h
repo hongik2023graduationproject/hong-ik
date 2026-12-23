@@ -72,6 +72,7 @@ private:
     std::string currentFunctionName_;  // TC103 진단 메시지용
     bool hasImports_       = false;
     int functionDepth_     = 0;
+    std::vector<std::shared_ptr<Type>> unpackedTypes_; // 지금 여러 자리에 나눠 담는 값들의 타입
     std::vector<std::set<std::string>> namesInBlocks_; // 지금 검사 중인 블록들에서 선언하는 이름
     long long currentLine_ = 0;  // 토큰 보유 노드 방문 시 갱신 (evaluator current_line 준용)
 

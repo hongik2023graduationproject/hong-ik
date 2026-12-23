@@ -2,6 +2,7 @@
 
 #include "runtime/runtime_exception.h"
 #include "runtime/type_names.h"
+#include "syntax/ast/declarations.h"
 #include "vm/peephole.h"
 #include <algorithm>
 #include <cmath>
@@ -121,7 +122,7 @@ shared_ptr<CompiledFunction> Compiler::Compile(shared_ptr<Program> program) {
     current              = &state;
 
     for (const auto& stmt : program->statements) {
-        if (auto* declaration = dynamic_cast<InitializationStatement*>(stmt.get())) {
+        for (const auto* declaration : declarationsIn(*stmt)) {
             globalTypes[declaration->name] = declaredTypeName(declaration->type, declaration->isOptional);
         }
     }

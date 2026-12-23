@@ -74,6 +74,7 @@ set(HONGIK_CORE_SOURCES
         src/runtime/io_interface.cpp
         src/runtime/builtin_registry.cpp
         src/runtime/builtins/math.cpp
+        src/runtime/builtins/time.cpp
         src/runtime/builtins/string.cpp
         src/runtime/builtins/array.cpp
         src/runtime/builtins/collection.cpp
@@ -253,6 +254,7 @@ else()
             tests/language/review_regression_test.cpp
             tests/language/robustness_test.cpp
             tests/language/suggestion_test.cpp
+            tests/language/unpack_test.cpp
             tests/language/closure_test.cpp
             tests/language/equality_test.cpp
             tests/language/parse_message_test.cpp

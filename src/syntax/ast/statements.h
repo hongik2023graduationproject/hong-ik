@@ -220,12 +220,13 @@ public:
     std::shared_ptr<Token> nameToken;  // 이름 토큰 (LSP 위치용, 없으면 nullptr)
     std::shared_ptr<Expression> startExpr;
     std::shared_ptr<Expression> endExpr;
+    bool includesEnd = false; // '까지 포함'
     std::shared_ptr<Expression> stepExpr; // '3씩'. 없으면 1
     std::shared_ptr<BlockStatement> body;
 
     std::string String() override {
         std::string s = "반복 " + varType->text + " " + varName + " = ";
-        s += startExpr->String() + " 부터 " + endExpr->String() + " 까지:\n";
+        s += startExpr->String() + " 부터 " + endExpr->String() + " 까지" + (includesEnd ? " 포함" : "") + ":\n";
         s += body->String();
         return s;
     }
@@ -287,6 +288,21 @@ public:
 
     std::string String() override {
         return collection->String() + "[" + index->String() + "] " + (op ? op->text : "=") + " " + value->String();
+    }
+};
+
+// a, b = 값, 정수 a, 정수 b = 값
+class UnpackStatement : public Statement {
+public:
+    std::shared_ptr<Expression> value;
+    std::vector<std::shared_ptr<Statement>> targets; // 값이 UnpackedElement인 선언이나 대입
+
+    std::string String() override {
+        std::string s;
+        for (const auto& target : targets) {
+            s += (s.empty() ? "" : "; ") + target->String();
+        }
+        return s + " <- " + value->String();
     }
 };
 

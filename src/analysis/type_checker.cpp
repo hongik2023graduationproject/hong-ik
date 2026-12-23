@@ -5,6 +5,7 @@
 #include "analysis/type_checker_util.h"
 #include "common/josa.h"
 #include "runtime/builtin_signatures.h"
+#include "syntax/ast/declarations.h"
 #include "syntax/ast/generator.h"
 #include <algorithm>
 
@@ -35,8 +36,10 @@ void TypeChecker::checkStatements(const std::vector<std::shared_ptr<Statement>>&
             names.insert(function->name);
         } else if (auto* cls = dynamic_cast<ClassStatement*>(statement.get())) {
             names.insert(cls->name);
-        } else if (auto* variable = dynamic_cast<InitializationStatement*>(statement.get())) {
-            names.insert(variable->name);
+        } else if (statement) {
+            for (const auto* variable : declarationsIn(*statement)) {
+                names.insert(variable->name);
+            }
         }
     }
     namesInBlocks_.push_back(std::move(names));
@@ -72,6 +75,24 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
         }
         // 검사 통과/실패 무관하게 표기 타입으로 등록 (spec 2.1)
         declare(init->name, declared);
+        return;
+    }
+
+    if (auto* unpack = dynamic_cast<UnpackStatement*>(stmt.get())) {
+        // 값을 늘어놓았으면 자리마다 타입을 알 수 있다.
+        std::vector<std::shared_ptr<Type>> types;
+        if (auto* values = dynamic_cast<TupleLiteral*>(unpack->value.get())) {
+            for (const auto& element : values->elements) {
+                types.push_back(inferExpression(element));
+            }
+        } else {
+            inferExpression(unpack->value);
+        }
+        types.resize(std::max(types.size(), unpack->targets.size()), makeAny());
+        unpackedTypes_ = std::move(types);
+        for (const auto& target : unpack->targets) {
+            checkStatement(target);
+        }
         return;
     }
 

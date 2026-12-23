@@ -18,10 +18,8 @@ shared_ptr<Statement> Parser::parseStatement() {
         && next_token->type == TokenType::QUESTION) {
         return parseInitializationStatement();
     }
-    // 변수 선언: 정수 x = 10
-    if (isTypeKeyword(current_token->type) && next_token != nullptr
-        && next_token->type == TokenType::IDENTIFIER && next_next_token != nullptr
-        && next_next_token->type == TokenType::ASSIGN) {
+    // 변수 선언: 정수 x = 10, 정수 x, 정수 y = 1, 2
+    if (isTypeKeyword(current_token->type) && startsDeclaration()) {
         return parseInitializationStatement();
     }
     // 클래스 타입 Optional 변수 선언: 클래스명? x = 없음
@@ -30,9 +28,7 @@ shared_ptr<Statement> Parser::parseStatement() {
         return parseInitializationStatement();
     }
     // 클래스 타입 변수 선언: 클래스명 변수명 = 값
-    if (current_token->type == TokenType::IDENTIFIER && next_token != nullptr
-        && next_token->type == TokenType::IDENTIFIER && next_next_token != nullptr
-        && next_next_token->type == TokenType::ASSIGN) {
+    if (current_token->type == TokenType::IDENTIFIER && startsDeclaration()) {
         if (const string korean = similar_name::koreanKeyword(current_token->text); !korean.empty()) {
             throw ForeignKeywordException(*current_token, korean);
         }
@@ -98,8 +94,27 @@ shared_ptr<Statement> Parser::parseStatement() {
     return parseExpressionStatement();
 }
 
+// 타입 뒤에 '이름 =' 또는 '이름,'이 오는지
+bool Parser::startsDeclaration() const {
+    return next_token != nullptr && next_token->type == TokenType::IDENTIFIER && next_next_token != nullptr
+        && (next_next_token->type == TokenType::ASSIGN || next_next_token->type == TokenType::COMMA);
+}
+
 // 정수 x = 10 또는 정수? x = 없음
-shared_ptr<InitializationStatement> Parser::parseInitializationStatement() {
+shared_ptr<Statement> Parser::parseInitializationStatement() {
+    auto statement = parseDeclaredName();
+    if (current_token != nullptr && current_token->type == TokenType::COMMA) {
+        return parseUnpackedDeclarations(statement);
+    }
+    skipToken(TokenType::ASSIGN);
+    statement->value = parseExpression(Precedence::LOWEST);
+    setNextToken();
+    skipToken(TokenType::NEW_LINE);
+    return statement;
+}
+
+// 선언의 '=' 앞부분: 정수 x, 정수? x
+shared_ptr<InitializationStatement> Parser::parseDeclaredName() {
     auto statement = make_shared<InitializationStatement>();
     statement->line = current_token ? current_token->line : 0;
 
@@ -116,11 +131,81 @@ shared_ptr<InitializationStatement> Parser::parseInitializationStatement() {
     statement->name = current_token->text;
     statement->nameToken = current_token;
     skipToken(TokenType::IDENTIFIER);
-    skipToken(TokenType::ASSIGN);
-    statement->value = parseExpression(Precedence::LOWEST);
-    setNextToken();
-    skipToken(TokenType::NEW_LINE);
     return statement;
+}
+
+// 정수 몫, 정수 나머지 = 나누기(17, 5)
+shared_ptr<UnpackStatement> Parser::parseUnpackedDeclarations(shared_ptr<InitializationStatement> first) {
+    auto statement  = make_shared<UnpackStatement>();
+    statement->line = first->line;
+    vector<shared_ptr<InitializationStatement>> declarations{std::move(first)};
+
+    while (current_token != nullptr && current_token->type == TokenType::COMMA) {
+        skipToken(TokenType::COMMA);
+        const bool untyped = current_token != nullptr && current_token->type == TokenType::IDENTIFIER
+                          && next_token != nullptr
+                          && (next_token->type == TokenType::ASSIGN || next_token->type == TokenType::COMMA);
+        if (untyped) {
+            throw ParseError(
+                "[줄 " + to_string(current_token->line)
+                    + "] 여러 변수를 한 번에 선언할 때는 이름마다 타입을 적습니다. (예: 정수 가, 정수 나 = 1, 2)",
+                current_token->line, current_token->column, current_token->endColumn);
+        }
+        declarations.push_back(parseDeclaredName());
+    }
+    for (size_t i = 0; i < declarations.size(); i++) {
+        declarations[i]->value = make_shared<UnpackedElement>(i);
+        statement->targets.push_back(declarations[i]);
+    }
+
+    skipToken(TokenType::ASSIGN);
+    statement->value = parseUnpackedValue();
+    return statement;
+}
+
+// a, 배열[0] = 배열[0], a. current_token은 첫 대상의 마지막 토큰
+shared_ptr<UnpackStatement> Parser::parseUnpackedAssignments(shared_ptr<Expression> first, long long line) {
+    auto statement  = make_shared<UnpackStatement>();
+    statement->line = line;
+    checkAssignable(*first, *next_token);
+    vector<shared_ptr<Expression>> targets{std::move(first)};
+
+    setNextToken();
+    while (current_token != nullptr && current_token->type == TokenType::COMMA) {
+        skipToken(TokenType::COMMA);
+        targets.push_back(parseExpression(Precedence::LOWEST));
+        setNextToken();
+    }
+    checkToken(TokenType::ASSIGN);
+    for (size_t i = 0; i < targets.size(); i++) {
+        checkAssignable(*targets[i], *current_token);
+        auto target  = makeAssignment(targets[i], nullptr, make_shared<UnpackedElement>(i));
+        target->line = line;
+        statement->targets.push_back(target);
+    }
+
+    skipToken(TokenType::ASSIGN);
+    statement->value = parseUnpackedValue();
+    return statement;
+}
+
+// 나눠 담을 값. '1, 2'처럼 늘어놓으면 튜플로 묶는다.
+shared_ptr<Expression> Parser::parseUnpackedValue() {
+    auto value = parseExpression(Precedence::LOWEST);
+    setNextToken();
+    if (current_token != nullptr && current_token->type == TokenType::COMMA) {
+        auto tuple  = make_shared<TupleLiteral>();
+        tuple->line = value->line;
+        tuple->elements.push_back(value);
+        while (current_token != nullptr && current_token->type == TokenType::COMMA) {
+            skipToken(TokenType::COMMA);
+            tuple->elements.push_back(parseExpression(Precedence::LOWEST));
+            setNextToken();
+        }
+        value = tuple;
+    }
+    skipToken(TokenType::NEW_LINE);
+    return value;
 }
 
 // 식 하나, 또는 '식 = 값'·'식 += 값' 꼴의 대입
@@ -131,6 +216,9 @@ shared_ptr<Statement> Parser::parseExpressionStatement() {
     if (next_token != nullptr && (next_token->type == TokenType::ASSIGN || isCompoundAssignToken(next_token->type))) {
         setNextToken();
         return parseAssignment(expression, line);
+    }
+    if (next_token != nullptr && next_token->type == TokenType::COMMA) {
+        return parseUnpackedAssignments(expression, line);
     }
 
     shared_ptr<Statement> statement = increment(expression);
@@ -145,20 +233,8 @@ shared_ptr<Statement> Parser::parseExpressionStatement() {
 
 // current_token은 대입 연산자
 shared_ptr<Statement> Parser::parseAssignment(const shared_ptr<Expression>& target, long long line) {
-    auto op                    = current_token;
-    const auto rejectingTarget = [&] {
-        return ParseError(
-            "[줄 " + to_string(op->line) + "] '" + op->text + "'의 왼쪽에는 변수, 인덱스, 필드만 올 수 있습니다.",
-            op->line, op->column, op->endColumn);
-    };
-    auto* variable = dynamic_cast<IdentifierExpression*>(target.get());
-    if (variable && (variable->name == "자기" || variable->name == "부모")) {
-        throw rejectingTarget();
-    }
-    if (!variable && !dynamic_cast<MemberAccessExpression*>(target.get())
-        && !dynamic_cast<IndexExpression*>(target.get())) {
-        throw rejectingTarget();
-    }
+    auto op = current_token;
+    checkAssignable(*target, *op);
 
     setNextToken();
     auto value      = parseExpression(Precedence::LOWEST);
@@ -167,6 +243,18 @@ shared_ptr<Statement> Parser::parseAssignment(const shared_ptr<Expression>& targ
     setNextToken();
     skipToken(TokenType::NEW_LINE);
     return statement;
+}
+
+void Parser::checkAssignable(const Expression& target, const Token& op) {
+    auto* variable        = dynamic_cast<const IdentifierExpression*>(&target);
+    const bool assignable = variable ? variable->name != "자기" && variable->name != "부모"
+                                     : dynamic_cast<const MemberAccessExpression*>(&target)
+                                           || dynamic_cast<const IndexExpression*>(&target);
+    if (!assignable) {
+        throw ParseError(
+            "[줄 " + to_string(op.line) + "] '" + op.text + "'의 왼쪽에는 변수, 인덱스, 필드만 올 수 있습니다.",
+            op.line, op.column, op.endColumn);
+    }
 }
 
 shared_ptr<Statement> Parser::makeAssignment(
@@ -648,7 +736,14 @@ shared_ptr<ForRangeStatement> Parser::parseForRangeStatement() {
     setNextToken();
 
     skipToken(TokenType::까지);
-    if (current_token != nullptr && current_token->type != TokenType::COLON) {
+    // '포함'은 내장 함수 이름이기도 해서 키워드로 잡지 않는다.
+    if (current_token != nullptr && current_token->text == "포함" && next_token != nullptr
+        && next_token->type != TokenType::LPAREN) {
+        statement->includesEnd = true;
+        setNextToken();
+    }
+    if (current_token != nullptr && current_token->type != TokenType::COLON
+        && current_token->type != TokenType::NEW_LINE) {
         statement->stepExpr = parseExpression(Precedence::LOWEST);
         setNextToken();
         // '씩'은 이 자리에서만 뜻이 있어 키워드로 잡지 않는다.
