@@ -85,7 +85,12 @@ set(HONGIK_CORE_SOURCES
         src/vm/compiler_expr.cpp
         src/vm/peephole.cpp
         src/vm/vm.cpp
-        src/vm/vm_handlers.cpp
+        src/vm/vm_calls.cpp
+        src/vm/vm_classes.cpp
+        src/vm/vm_collections.cpp
+        src/vm/vm_control.cpp
+        src/vm/vm_operators.cpp
+        src/vm/vm_variables.cpp
         src/evaluator/evaluator.cpp
         src/evaluator/evaluator_stmt.cpp
         src/evaluator/evaluator_expr.cpp

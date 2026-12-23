@@ -125,59 +125,69 @@ private:
 
     // 에러
     long long currentLine();
+    void unwindTo(const ExceptionHandler& handler, const std::string& message);
 
-    // ===== Opcode handlers (Phase 2-1에서 추출) =====
+    // 연산과 타입 확인 (vm_operators.cpp)
     void opNegate();
     void opNot();
+    void opInterpolate();
+    void opAssertBool();
+    void opRangeCheck();
+    void opTypeCheck();
+    void checkDeclaredType(const char* mismatchMessage);
+    void checkDeclaredType(const std::string& declared, const char* mismatchMessage);
+
+    // 점프, 반복, 예외 처리 (vm_control.cpp)
+    void opJump();
+    void opJumpIfFalse();
+    void opJumpIfPassed();
+    void opLoop();
+    void opRangeContinues();
+    void opIterInit();
+    void opIterNext();
+    void opIterValue();
+    void opTryBegin();
+    void opTryEnd();
+
+    // 변수와 가져오기 (vm_variables.cpp)
     void opGetGlobal();
     void opSetGlobal();
     void opDefineGlobal();
-    void opJump();
-    void opJumpIfFalse();
-    void opLoop();
+    void opClosure();
+    std::shared_ptr<Upvalue> captureUpvalue(size_t stackIndex);
+    void closeUpvaluesFrom(size_t stackIndex);
+    void opGetUpvalue();
+    void opSetUpvalue();
+    void opImport();
+
+    // 호출과 반환 (vm_calls.cpp)
     void opCall();
     void call(uint8_t argCount);
     void callBuiltin(Builtin* builtin, uint8_t argCount);
     std::shared_ptr<Object> runBuiltin(Builtin* builtin);
     std::shared_ptr<Object> runHigherOrder(HigherOrderBuiltin::Kind kind, std::vector<std::shared_ptr<Object>> args);
-    void callMethod(const CompiledClassDef* classDef, const std::string& name, uint8_t argCount);
-    void pushFrame(CallFrame frame);
     void callFunction(CompiledFunction* fn, uint8_t argCount, Closure* closure);
     void checkArgumentTypes(CompiledFunction* fn);
-    void instantiateClass(CompiledClassDef* classDef, const std::shared_ptr<Object>& classObject, uint8_t argCount);
+    void pushFrame(CallFrame frame);
     std::optional<std::shared_ptr<Object>> opReturn();
+    void opYield();
+
+    // 클래스와 인스턴스 (vm_classes.cpp)
+    void linkParentClass(CompiledClassDef& classDef);
+    void instantiateClass(CompiledClassDef* classDef, const std::shared_ptr<Object>& classObject, uint8_t argCount);
+    void opGetMember();
+    void opSetMember();
+    void opInvoke();
+    void callMethod(const CompiledClassDef* classDef, const std::string& name, uint8_t argCount);
+    void opInvokeParent();
+
+    // 배열, 사전, 튜플 (vm_collections.cpp)
     void opBuildArray();
     void opBuildHashMap();
     void opBuildTuple();
     void opIndexGet();
     void opIndexSet();
     void opSlice();
-    void opGetMember();
-    void opSetMember();
-    void opInvoke();
-    void opInvokeParent();
-    void opTryBegin();
-    void opTryEnd();
-    void opIterInit();
-    void opIterNext();
-    void opIterValue();
-    void opClosure();
-    void opGetUpvalue();
-    void opSetUpvalue();
-    std::shared_ptr<Upvalue> captureUpvalue(size_t stackIndex);
-    void closeUpvaluesFrom(size_t stackIndex);
-    void unwindTo(const ExceptionHandler& handler, const std::string& message);
-    void opRangeCheck();
-    void opRangeContinues();
-    void opJumpIfPassed();
-    void opTypeCheck();
-    void checkDeclaredType(const char* mismatchMessage);
-    void checkDeclaredType(const std::string& declared, const char* mismatchMessage);
-    void requireParentClass(const std::string& name);
-    void opAssertBool();
-    void opImport();
-    void opYield();
-    void opInterpolate();
 };
 
 #endif // VM_H
