@@ -42,6 +42,7 @@ struct CompilerState {
     int scopeDepth = 0;
     std::vector<LoopContext> loops;
     bool isUnreachable = false;
+    uint16_t unpackedSlot = 0; // 지금 여러 자리에 나눠 담는 튜플이 있는 슬롯
     int tryDepth = 0; // 현재 함수 안에서 열려 있는 시도 블록 수
 };
 
@@ -69,6 +70,7 @@ private:
 
     // Statements
     void compileInitialization(InitializationStatement* stmt);
+    void compileUnpack(UnpackStatement* stmt);
     void compileAssignment(AssignmentStatement* stmt);
     void compileCompoundAssignment(CompoundAssignmentStatement* stmt);
     void compileBlock(BlockStatement* stmt);

@@ -121,6 +121,15 @@ Any expression works inside `{...}` — indexing, member access, arithmetic, cal
     출력(i)                       //     print(i)
 ```
 
+Add `포함` (including) to run through the end value.
+
+```
+반복 정수 i = 1 부터 5 까지 포함:         // 1, 2, 3, 4, 5
+    출력(i)
+반복 정수 i = 3 부터 1 까지 포함 -1씩:    // 3, 2, 1 (step -1)
+    출력(i)
+```
+
 ### ForEach Loop
 
 `각각` (each), `에서` (from/in).
@@ -235,6 +244,13 @@ Any expression works inside `{...}` — indexing, member access, arithmetic, cal
 (1, 2, 3)[0]    // 1
 ```
 
+### Unpacking
+
+```
+a, b = b, a                          // swap
+정수 몫, 정수 나머지 = (3, 2)         // declare several variables from a tuple or an array
+```
+
 ### Classes / OOP
 
 `클래스` (class), `생성` (constructor), `자기` (self/this).
@@ -342,9 +358,9 @@ Other integer arithmetic (`+`, `-`, `*`, ...) raises a runtime error ("정수 �
 
 > `~` is not bitwise NOT -- it is only used for range patterns in `비교` (`경우 1~5:`). `...` is recognized by the lexer, but variadic parameters are not implemented yet.
 
-## Built-in Functions (49 + 3 higher-order)
+## Built-in Functions (51 + 3 higher-order)
 
-There are 49 regular built-ins (registered in `src/runtime/builtin_registry.cpp`) plus 3 higher-order functions (`매핑`, `걸러내기`, `줄이기`) executed directly by each backend.
+There are 51 regular built-ins (registered in `src/runtime/builtin_registry.cpp`) plus 3 higher-order functions (`매핑`, `걸러내기`, `줄이기`) executed directly by each backend.
 
 ### I/O (4)
 
@@ -416,6 +432,7 @@ There are 49 regular built-ins (registered in `src/runtime/builtin_registry.cpp`
 | `최대(a, b)` | Maximum | `최대(10, 20)` -> `20` |
 | `최소(a, b)` | Minimum | `최소(10, 20)` -> `10` |
 | `난수(min, max)` | Random number | `난수(1, 100)` |
+| `현재시각()` | Local date and time as a dictionary (`년`, `월`, `일`, `요일`, `시`, `분`, `초`) | `현재시각()["시"]` -> `14` |
 | `사인(number)` | Sine | `사인(0)` -> `0.0` |
 | `코사인(number)` | Cosine | `코사인(0)` -> `1.0` |
 | `탄젠트(number)` | Tangent | `탄젠트(0)` -> `0.0` |

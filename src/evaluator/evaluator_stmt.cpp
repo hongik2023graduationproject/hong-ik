@@ -36,6 +36,9 @@ shared_ptr<Object> Evaluator::evalStatement(Statement* statement, Environment* e
     if (auto* compound_statement = dynamic_cast<CompoundAssignmentStatement*>(statement)) {
         return evalCompoundAssignmentStatement(compound_statement, environment);
     }
+    if (auto* unpack = dynamic_cast<UnpackStatement*>(statement)) {
+        return evalUnpackStatement(unpack, environment);
+    }
     if (auto* block_statement = dynamic_cast<BlockStatement*>(statement)) {
         return evalBlockStatement(block_statement->statements, environment);
     }
@@ -202,6 +205,33 @@ shared_ptr<Object> Evaluator::evalCompoundAssignmentStatement(CompoundAssignment
     return assignVariable(compound_statement->name, result, environment);
 }
 
+shared_ptr<Object> Evaluator::evalUnpackStatement(UnpackStatement* unpack, Environment* environment) {
+    const auto value = eval(unpack->value.get(), environment);
+    auto* tuple      = dynamic_cast<Tuple*>(value.get());
+    auto* array      = dynamic_cast<Array*>(value.get());
+    if (!tuple && !array) {
+        throw RuntimeException(kNotUnpackableMessage, current_line);
+    }
+    // 배열의 원소를 그 배열에 도로 담을 수 있으므로 먼저 옮겨 적는다.
+    const auto elements = tuple ? tuple->elements : array->elements;
+    if (elements.size() != unpack->targets.size()) {
+        throw RuntimeException(unpackCountMessage(elements.size(), unpack->targets.size()), current_line);
+    }
+
+    struct Unpacking {
+        const vector<shared_ptr<Object>>*& active;
+        const vector<shared_ptr<Object>>* outer;
+        ~Unpacking() {
+            active = outer;
+        }
+    } unpacking{unpackedElements, unpackedElements};
+    unpackedElements = &elements;
+    for (const auto& target : unpack->targets) {
+        eval(target.get(), environment);
+    }
+    return nullptr;
+}
+
 shared_ptr<Object> Evaluator::evalIfStatement(IfStatement* if_statement, Environment* environment) {
     auto condition = eval(if_statement->condition.get(), environment);
 
@@ -319,7 +349,8 @@ shared_ptr<Object> Evaluator::evalForRangeStatement(ForRangeStatement* for_range
     }
     const long long end       = endInt->value;
     shared_ptr<Object> result = nullptr;
-    for (long long i = startInt->value; step > 0 ? i < end : i > end;) {
+    const bool includesEnd    = for_range->includesEnd;
+    for (long long i = startInt->value; (step > 0 ? i < end : i > end) || (includesEnd && i == end);) {
         if (limiter) limiter->incrementLoopCounter();
         auto loopEnv = make_shared<Environment>(environment->shared_from_this());
         loopEnv->Declare(for_range->varName, make_shared<Integer>(i), "정수", false);

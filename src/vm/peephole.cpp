@@ -23,6 +23,7 @@ namespace {
         case OpCode::OP_BUILD_ARRAY:
         case OpCode::OP_BUILD_HASHMAP:
         case OpCode::OP_BUILD_TUPLE:
+        case OpCode::OP_UNPACK:
         case OpCode::OP_GET_MEMBER:
         case OpCode::OP_SET_MEMBER:
         case OpCode::OP_TRY_BEGIN:
@@ -32,7 +33,6 @@ namespace {
         case OpCode::OP_DECL_CHECK:
         case OpCode::OP_ASSIGN_CHECK:
         case OpCode::OP_IMPORT:
-        case OpCode::OP_RANGE_CONTINUES:
         case OpCode::OP_SET_LOCAL_POP:
         case OpCode::OP_SET_GLOBAL_POP:
         case OpCode::OP_SET_UPVALUE_POP:
@@ -43,7 +43,8 @@ namespace {
             return 1;
         case OpCode::OP_INVOKE:
         case OpCode::OP_INVOKE_PARENT:
-            return 3; // uint16 nameIdx + uint8 argCount
+        case OpCode::OP_RANGE_CONTINUES:
+            return 3; // uint16 + uint8
         case OpCode::OP_JUMP_IF_PASSED:
             return 4; // uint16 slot + uint16 offset
         case OpCode::OP_CLOSURE:

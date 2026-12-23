@@ -120,3 +120,12 @@ TEST(SymbolCollectorTest, SurvivesPartialAst) {
     auto symbols = collectFrom("정수 x = ;\n정수 y = 2\n");
     EXPECT_NE(find(symbols, "y"), nullptr); // 1행이 깨져도 2행 심볼은 수집
 }
+
+TEST(SymbolCollectorTest, CollectsVariablesDeclaredTogether) {
+    auto symbols = collectFrom("정수 몫, 정수? 나머지 = 3, 없음\n");
+    ASSERT_EQ(symbols.size(), 2u);
+    EXPECT_EQ(symbols[0].name, "몫");
+    EXPECT_EQ(symbols[1].name, "나머지");
+    EXPECT_EQ(symbols[1].typeText, "정수?");
+    EXPECT_GT(symbols[1].column, symbols[0].column);
+}

@@ -70,6 +70,7 @@ namespace similar_name {
             {"abs", "절대값"},
             {"round", "반올림"},
             {"random", "난수"},
+            {"now", "현재시각"},
             {"map", "매핑"},
             {"filter", "걸러내기"},
             {"self", "자기"},

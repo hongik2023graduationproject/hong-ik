@@ -475,6 +475,9 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
             case OpCode::OP_BUILD_TUPLE:
                 opBuildTuple();
                 break;
+            case OpCode::OP_UNPACK:
+                opUnpack();
+                break;
 
             case OpCode::OP_INDEX_GET:
                 opIndexGet();

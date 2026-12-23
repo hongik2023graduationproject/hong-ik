@@ -198,6 +198,28 @@ TEST(SyntaxTest, RangeStep) {
     expectErrorOnBoth("반복 정수 i = 0 부터 3 까지 0씩:\n    출력(i)\n", "반복 간격은 0일 수 없습니다.");
 }
 
+TEST(SyntaxTest, RangeIncludesTheEndWhenAsked) {
+    expectSameOutputOnBoth(R"(반복 정수 i = 1 부터 3 까지 포함:
+    출력(i)
+반복 정수 i = 0 부터 6 까지 포함 3씩:
+    출력(i)
+반복 정수 i = 2 부터 0 까지 포함 -1씩:
+    출력(i)
+반복 정수 i = 0 부터 5 까지 포함 2씩:
+    출력(i)
+반복 정수 i = 7 부터 7 까지 포함:
+    출력(i)
+반복 정수 i = 3 부터 1 까지 포함:
+    출력("안 나옴")
+)",
+        "1\n2\n3\n0\n3\n6\n2\n1\n0\n0\n2\n4\n7\n");
+    expectErrorOnBoth("반복 정수 i = 1 부터 3 까지 포함\n    출력(i)\n", "콜론(:)이 와야 할 자리");
+    expectErrorOnBoth(
+        "반복 정수 i = 9223372036854775807 부터 9223372036854775807 까지 포함:\n    출력(1)\n    출력(2)\n",
+        "[1행] 에러: 정수 연산 결과가 범위를 넘었습니다.");
+    expectErrorOnBoth("반복 정수 i = 0 부터 0 까지 포함 0씩:\n    출력(i)\n", "반복 간격은 0일 수 없습니다.");
+}
+
 TEST(SyntaxTest, ForEachWalksDictionaryKeys) {
     expectSameOutputOnBoth(R"(사전 d = {"가": 1, "나": 2}
 각각 문자 키 d 에서:

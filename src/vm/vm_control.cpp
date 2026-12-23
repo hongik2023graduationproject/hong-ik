@@ -45,10 +45,11 @@ void VM::opRangeContinues() {
     const auto value  = stack.at(slot).asInt();
     const auto end    = stack.at(slot + 1).asInt();
     const auto step   = stack.at(slot + 2).asInt();
+    const bool includesEnd = readByte() != 0;
     if (step == 0) {
         throw RuntimeException(kZeroStepMessage, currentLine());
     }
-    push(VMValue::Bool(step > 0 ? value < end : value > end));
+    push(VMValue::Bool((step > 0 ? value < end : value > end) || (includesEnd && value == end)));
 }
 
 void VM::opIterInit() {

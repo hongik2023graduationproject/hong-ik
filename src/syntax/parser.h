@@ -55,14 +55,20 @@ private:
 
     static bool isLayoutToken(TokenType type);
 
-    bool isTypeKeyword(TokenType type);
+    static bool isTypeKeyword(TokenType type);
 
     std::shared_ptr<Statement> parseStatement();
 
-    std::shared_ptr<InitializationStatement> parseInitializationStatement();
+    std::shared_ptr<Statement> parseInitializationStatement();
+    std::shared_ptr<InitializationStatement> parseDeclaredName();
+    bool startsDeclaration() const;
+    std::shared_ptr<UnpackStatement> parseUnpackedDeclarations(std::shared_ptr<InitializationStatement> first);
+    std::shared_ptr<UnpackStatement> parseUnpackedAssignments(std::shared_ptr<Expression> first, long long line);
+    std::shared_ptr<Expression> parseUnpackedValue();
 
     std::shared_ptr<Statement> parseExpressionStatement();
     std::shared_ptr<Statement> parseAssignment(const std::shared_ptr<Expression>& target, long long line);
+    static void checkAssignable(const Expression& target, const Token& op);
     static std::shared_ptr<Statement> makeAssignment(const std::shared_ptr<Expression>& target,
         const std::shared_ptr<Token>& op, const std::shared_ptr<Expression>& value);
     static std::shared_ptr<Statement> increment(const std::shared_ptr<Expression>& expression);

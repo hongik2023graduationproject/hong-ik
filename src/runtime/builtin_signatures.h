@@ -83,6 +83,9 @@ inline constexpr BuiltinSignature kBuiltinSignatures[] = {
     {"실수변환", 1, 1, true, ObjectType::FLOAT, false}, // conversion.cpp:57
     {"문자변환", 1, 1, true, ObjectType::STRING, false}, // conversion.cpp:79
 
+    // 시각 (time.cpp)
+    {"현재시각", 0, 0, true, ObjectType::HASH_MAP, false},
+
     // JSON (json.cpp)
     {"JSON_파싱", 1, 1, true, ObjectType::NULL_OBJ, true}, // json.cpp:278 (파싱 결과 의존)
     {"JSON_직렬화", 1, 1, true, ObjectType::STRING, false}, // json.cpp:290
@@ -91,6 +94,6 @@ inline constexpr BuiltinSignature kBuiltinSignatures[] = {
 inline constexpr std::size_t kBuiltinSignatureCount =
     sizeof(kBuiltinSignatures) / sizeof(kBuiltinSignatures[0]);
 
-static_assert(kBuiltinSignatureCount == 50, "빌트인 시그니처는 레지스트리와 같은 50개");
+static_assert(kBuiltinSignatureCount == 51, "빌트인 시그니처는 레지스트리와 같은 51개");
 
 #endif // BUILTIN_SIGNATURES_H

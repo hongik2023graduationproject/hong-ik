@@ -62,6 +62,7 @@ enum class OpCode : uint8_t {
     OP_BUILD_ARRAY, // [uint16 count]
     OP_BUILD_HASHMAP, // [uint16 count] (key-value 쌍 수)
     OP_BUILD_TUPLE, // [uint16 count]
+    OP_UNPACK, // [uint16 count] 스택 맨 위의 튜플·배열이 원소 count개인지 확인하고 튜플로 바꾼다
     OP_INDEX_GET, // pop index, pop collection
     OP_INDEX_SET, // pop value, pop index, pop collection; set collection[index] = value
     OP_SLICE, // [uint8 flags] flags: bit0=has_start, bit1=has_end
@@ -90,7 +91,8 @@ enum class OpCode : uint8_t {
     OP_INTERPOLATE, // [uint16 segmentCount]
 
     // 패턴 매칭
-    OP_RANGE_CONTINUES, // [uint16 slot] slot의 변수, 다음 slot의 끝, 그다음 slot의 간격으로 반복을 이어 갈지 push
+    OP_RANGE_CONTINUES, // [uint16 slot] [uint8 끝 값 포함] slot의 변수, 다음 slot의 끝, 그다음 slot의 간격으로 반복을
+                        // 이어 갈지 push
     OP_CASE_EQUAL, // pop value, pop subject → push bool. OP_EQUAL과 달리 종류가 다르면 오류 없이 false
     OP_RANGE_CHECK, // pop end, pop start, pop subject → push bool (start <= subject <= end)
     OP_TYPE_CHECK, // [uint16 typeIdx] pop subject → push bool (subject의 타입이 typeIdx와 일치)

@@ -16,6 +16,10 @@ std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Express
         currentLine_ = line;
     }
 
+    if (auto* unpacked = dynamic_cast<UnpackedElement*>(expr.get())) {
+        return unpackedTypes_.at(unpacked->index);
+    }
+
     // ---- 리터럴 (spec D2.2: 컬렉션은 원소 타입 무시, 평면 처리) ----
     if (dynamic_cast<IntegerLiteral*>(expr.get())) return makePrim(ObjectType::INTEGER);
     if (dynamic_cast<FloatLiteral*>(expr.get())) return makePrim(ObjectType::FLOAT);

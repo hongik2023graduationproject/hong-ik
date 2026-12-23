@@ -8,6 +8,18 @@
 
 class Expression : public Node {};
 
+// UnpackStatement의 값에서 index번째 원소
+class UnpackedElement : public Expression {
+public:
+    size_t index;
+
+    explicit UnpackedElement(size_t index) : index(index) {}
+
+    std::string String() override {
+        return "<" + std::to_string(index + 1) + "번째 값>";
+    }
+};
+
 class InfixExpression : public Expression {
 public:
     std::shared_ptr<Token> token;

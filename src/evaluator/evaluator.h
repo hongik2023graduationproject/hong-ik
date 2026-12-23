@@ -50,6 +50,7 @@ private:
         const Token& op, const std::shared_ptr<Object>& before, const std::shared_ptr<Object>& value);
     std::shared_ptr<Object> evalIndexAssignmentStatement(IndexAssignmentStatement* idx_assign, Environment* environment);
     std::shared_ptr<Object> evalCompoundAssignmentStatement(CompoundAssignmentStatement* compound_statement, Environment* environment);
+    std::shared_ptr<Object> evalUnpackStatement(UnpackStatement* unpack, Environment* environment);
     std::shared_ptr<Object> evalIfStatement(IfStatement* if_statement, Environment* environment);
     std::shared_ptr<Object> evalWhileStatement(WhileStatement* while_statement, Environment* environment);
     std::shared_ptr<Object> evalForEachStatement(ForEachStatement* foreach_statement, Environment* environment);
@@ -103,6 +104,7 @@ private:
 
     std::shared_ptr<Object> evalSliceExpression(std::shared_ptr<Object> object, std::shared_ptr<Object> start, std::shared_ptr<Object> end);
 
+    const std::vector<std::shared_ptr<Object>>* unpackedElements = nullptr; // 지금 여러 자리에 나눠 담는 값들
     Array* activeGenerator = nullptr; // 지금 '생산'한 값이 들어갈 곳. 제너레이터 밖에서는 nullptr
     std::shared_ptr<Object> callBuiltin(Builtin& builtin, const std::vector<std::shared_ptr<Object>>& arguments);
     std::shared_ptr<Object> runFunctionBody(Function* fn, Environment* environment);

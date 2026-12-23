@@ -86,6 +86,12 @@ void Compiler::compileExpressionNode(Expression* expr) {
             CompiledFunction::checkedOperand(e->keys.size(), "사전 하나에 적을 수 있는 항목은 65535개까지입니다."), 0);
         return;
     }
+    if (auto* e = dynamic_cast<UnpackedElement*>(expr)) {
+        chunk().emitOpAndUint16(OpCode::OP_GET_LOCAL, current->unpackedSlot, 0);
+        emitConstant(make_shared<Integer>(static_cast<long long>(e->index)), 0);
+        chunk().emitOp(OpCode::OP_INDEX_GET, 0);
+        return;
+    }
     if (auto* e = dynamic_cast<TupleLiteral*>(expr)) {
         for (auto& elem : e->elements) {
             compileExpression(elem.get());
