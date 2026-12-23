@@ -19,6 +19,9 @@
             "include": "#function-def"
         },
         {
+            "include": "#inclusive-range"
+        },
+        {
             "include": "#keywords"
         },
         {
@@ -149,6 +152,15 @@
                             "name": "keyword.declaration.hongik"
                         }
                     }
+                }
+            ]
+        },
+        "inclusive-range": {
+            "patterns": [
+                {
+                    "comment": "'포함'은 내장 함수 이름이고, 이 자리에서만 문법에 쓰는 낱말이다",
+                    "name": "keyword.control.hongik",
+                    "match": "\\b까지\\s+포함\\b(?!\\s*\\()"
                 }
             ]
         },
