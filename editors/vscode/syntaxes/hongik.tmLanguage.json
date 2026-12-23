@@ -159,8 +159,15 @@
             "patterns": [
                 {
                     "comment": "'포함'은 내장 함수 이름이고, 이 자리에서만 문법에 쓰는 낱말이다",
-                    "name": "keyword.control.hongik",
-                    "match": "\\b까지\\s+포함\\b(?!\\s*\\()"
+                    "match": "\\b(까지)\\s+(포함)\\b(?!\\s*\\()",
+                    "captures": {
+                        "1": {
+                            "name": "keyword.control.hongik"
+                        },
+                        "2": {
+                            "name": "keyword.control.hongik"
+                        }
+                    }
                 }
             ]
         },
