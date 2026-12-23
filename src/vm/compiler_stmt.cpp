@@ -405,6 +405,7 @@ void Compiler::compileForRange(ForRangeStatement* stmt) {
     }
 
     current->locals[varSlot].name = stmt->varName;
+    current->function->localNames.push_back(stmt->varName);
 
     size_t loopStart = chunk().code.size();
     // continueTarget = 1 is a sentinel meaning "use continueJumps for forward patching"
@@ -476,6 +477,9 @@ CompilerState Compiler::beginFunction(const string& name, CompilerState* enclosi
     state.function->ownerClass = currentClass;
     state.scopeDepth           = 1;
     state.enclosing            = enclosing;
+    if (enclosing) {
+        state.function->localNames = enclosing->function->localNames;
+    }
     return state;
 }
 

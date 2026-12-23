@@ -1,7 +1,7 @@
 // VM: 클래스 연결, 인스턴스 만들기, 필드와 메서드
 #include "common/josa.h"
 #include "runtime/environment.h"
-#include "runtime/name_error.h"
+#include "runtime/error_message.h"
 #include "runtime/runtime_exception.h"
 #include "runtime/type_match.h"
 #include "vm/vm.h"
@@ -72,7 +72,7 @@ void VM::instantiateClass(CompiledClassDef* classDef, const std::shared_ptr<Obje
 
     if (classDef->compiledConstructor) {
         auto* ctorFn = classDef->compiledConstructor.get();
-        fillDefaults(ctorFn, argCount);
+        fillDefaults(ctorFn, argCount, "'" + classDef->name + "' 생성자");
         checkArgumentTypes(ctorFn);
         // 스택: [classDef, arg1, arg2, ..., defaults...]
         // 생성자 로컬: [자기(slot0), param1, param2, ...]
@@ -192,7 +192,8 @@ void VM::callMethod(const CompiledClassDef* classDef, const string& name, uint8_
     }
     checkLimits();
     auto* method = construct ? classDef->compiledConstructor.get() : it->second.get();
-    fillDefaults(method, static_cast<int>(argCount));
+    fillDefaults(
+        method, static_cast<int>(argCount), construct ? "'" + classDef->name + "' 생성자" : "메서드 '" + name + "'");
     checkArgumentTypes(method);
 
     CallFrame frame;

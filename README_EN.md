@@ -412,6 +412,7 @@ There are 49 regular built-ins (registered in `src/runtime/builtin_registry.cpp`
 |----------|-------------|---------|
 | `절대값(number)` | Absolute value | `절대값(-42)` -> `42` |
 | `제곱근(number)` | Square root | `제곱근(16)` -> `4.0` |
+| `합계(array)` | Sum of numbers | `합계([1, 2, 3])` -> `6` |
 | `최대(a, b)` | Maximum | `최대(10, 20)` -> `20` |
 | `최소(a, b)` | Minimum | `최소(10, 20)` -> `10` |
 | `난수(min, max)` | Random number | `난수(1, 100)` |

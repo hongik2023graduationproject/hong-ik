@@ -2,6 +2,7 @@
 
 #include "runtime/builtin_registry.h"
 #include "runtime/environment.h"
+#include "runtime/error_message.h"
 #include "runtime/path_utils.h"
 #include "runtime/runtime_exception.h"
 #include "runtime/type_match.h"
@@ -119,8 +120,8 @@ shared_ptr<Object> Evaluator::evalBlockStatement(const std::vector<std::shared_p
 
 shared_ptr<Object> Evaluator::applyFunction(shared_ptr<Object> function, std::vector<shared_ptr<Object>> arguments) {
     if (auto* fn = dynamic_cast<Function*>(function.get())) {
-        checkArguments("함수", fn->parameterTypes, fn->parameters, fn->parameterOptionals, fn->defaultValues,
-            fn->env.get(), arguments);
+        checkArguments("함수", functionLabel(fn->name), fn->parameterTypes, fn->parameters, fn->parameterOptionals,
+            fn->defaultValues, fn->env.get(), arguments);
 
         auto extended_env = extendFunctionEnvironment(fn, arguments);
 
@@ -323,8 +324,9 @@ shared_ptr<Object> Evaluator::instantiateClass(shared_ptr<Object> classDefObj, v
 // 새 인스턴스를 만들 때와 '부모.생성(…)'이 함께 쓴다. classDef는 생성자를 찾을 클래스, self는 채울 객체다.
 void Evaluator::runConstructor(
     const ClassDef& classDef, const shared_ptr<Instance>& self, vector<shared_ptr<Object>> arguments) {
-    checkArguments("생성자", classDef.constructorParamTypes, classDef.constructorParams,
-        classDef.constructorParamOptionals, classDef.constructorDefaults, classDef.env.get(), arguments);
+    checkArguments("생성자", "'" + classDef.name + "' 생성자", classDef.constructorParamTypes,
+        classDef.constructorParams, classDef.constructorParamOptionals, classDef.constructorDefaults,
+        classDef.env.get(), arguments);
 
     auto constructorEnv = make_shared<Environment>(classDef.env);
     constructorEnv->Set("자기", self);
@@ -352,9 +354,10 @@ void Evaluator::runConstructor(
 }
 
 // 빠진 인자를 기본값으로 채운 뒤 개수와 타입을 확인한다.
-void Evaluator::checkArguments(const string& callee, const vector<shared_ptr<Token>>& types,
+void Evaluator::checkArguments(const string& callee, const string& label, const vector<shared_ptr<Token>>& types,
     const vector<shared_ptr<IdentifierExpression>>& names, const vector<bool>& optionals,
     const vector<shared_ptr<Expression>>& defaults, Environment* definitionEnv, vector<shared_ptr<Object>>& arguments) {
+    const size_t given = arguments.size();
     if (arguments.size() < types.size()) {
         // 기본값은 바깥 변수와 앞에 적은 매개변수를 쓸 수 있다.
         auto scope = make_shared<Environment>(definitionEnv->shared_from_this());
@@ -368,9 +371,8 @@ void Evaluator::checkArguments(const string& callee, const vector<shared_ptr<Tok
         }
     }
     if (types.size() != arguments.size()) {
-        throw RuntimeException(callee + "가 필요한 인자 개수와 입력된 인자 개수가 다릅니다. (필요: "
-                                   + to_string(types.size()) + ", 입력: " + to_string(arguments.size()) + ")",
-            current_line);
+        const auto required = static_cast<size_t>(ranges::count(defaults, nullptr)) + types.size() - defaults.size();
+        throw RuntimeException(argumentCountMessage(label, required, types.size(), given), current_line);
     }
     for (size_t i = 0; i < types.size(); i++) {
         const string position = callee + " 인자 타입 오류: " + to_string(i + 1) + "번째 인자";

@@ -121,7 +121,7 @@ private:
     VMValue binaryOp(OpCode op, const VMValue& left, const VMValue& right, long long line);
 
     // 기본 매개변수 채우기
-    void fillDefaults(CompiledFunction* fn, int argCount);
+    void fillDefaults(CompiledFunction* fn, int argCount, const std::string& callee);
 
     // 에러
     long long currentLine();
@@ -151,6 +151,8 @@ private:
 
     // 변수와 가져오기 (vm_variables.cpp)
     void opGetGlobal();
+    std::vector<std::string> variableNames();
+    std::vector<std::string> knownNames();
     void opSetGlobal();
     void opDefineGlobal();
     void opClosure();

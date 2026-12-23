@@ -5,6 +5,7 @@
 #include "runtime/checked_int.h"
 #include "runtime/environment.h"
 #include "runtime/equality.h"
+#include "runtime/error_message.h"
 #include "runtime/runtime_exception.h"
 #include "runtime/type_match.h"
 #include "syntax/lexer.h"
@@ -350,10 +351,8 @@ VMValue VM::binaryOp(OpCode op, const VMValue& left, const VMValue& right, long 
         }
     }
 
-    throw RuntimeException(typeToKorean(vmValueToObjectType(left)) + " " + opToSymbol(op) + " "
-                               + typeToKorean(vmValueToObjectType(right))
-                               + ": 좌항과 우항의 타입을 연산할 수 없습니다.",
-        line);
+    throw RuntimeException(
+        operandTypeMessage(vmValueToObjectType(left), opToSymbol(op), vmValueToObjectType(right)), line);
 }
 
 shared_ptr<Object> VM::run(size_t stopDepth) {
@@ -639,10 +638,10 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
     return make_shared<Null>();
 }
 
-void VM::fillDefaults(CompiledFunction* fn, int argCount) {
+void VM::fillDefaults(CompiledFunction* fn, int argCount, const string& callee) {
     int requiredArgs = fn->arity - fn->defaultCount;
     if (argCount < requiredArgs || argCount > fn->arity) {
-        throw RuntimeException("함수가 필요한 인자 개수와 입력된 인자 개수가 다릅니다.", currentLine());
+        throw RuntimeException(argumentCountMessage(callee, requiredArgs, fn->arity, argCount), currentLine());
     }
     for (int i = argCount; i < fn->arity; i++) {
         const auto& value = fn->defaultValues[i];

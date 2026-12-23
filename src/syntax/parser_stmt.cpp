@@ -33,6 +33,9 @@ shared_ptr<Statement> Parser::parseStatement() {
     if (current_token->type == TokenType::IDENTIFIER && next_token != nullptr
         && next_token->type == TokenType::IDENTIFIER && next_next_token != nullptr
         && next_next_token->type == TokenType::ASSIGN) {
+        if (const string korean = similar_name::koreanKeyword(current_token->text); !korean.empty()) {
+            throw ForeignKeywordException(*current_token, korean);
+        }
         return parseInitializationStatement();
     }
     if (current_token->type == TokenType::리턴) {

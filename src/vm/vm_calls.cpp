@@ -1,4 +1,5 @@
 // VM: 호출과 반환
+#include "runtime/error_message.h"
 #include "runtime/runtime_exception.h"
 #include "runtime/type_match.h"
 #include "vm/vm.h"
@@ -145,7 +146,7 @@ VMValue VM::callValue(const shared_ptr<Object>& callee, const vector<shared_ptr<
 }
 
 void VM::callFunction(CompiledFunction* fn, uint8_t argCount, Closure* closure) {
-    fillDefaults(fn, argCount);
+    fillDefaults(fn, argCount, functionLabel(fn->name));
     checkArgumentTypes(fn);
     CallFrame newFrame;
     newFrame.function    = fn;

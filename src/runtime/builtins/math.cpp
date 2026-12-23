@@ -89,6 +89,34 @@ std::shared_ptr<Object> Min::function(const std::vector<std::shared_ptr<Object>>
     return pickBest("최소", parameters, [](const Object& a, const Object& b) { return comesBefore(a, b); });
 }
 
+std::shared_ptr<Object> Sum::function(const std::vector<std::shared_ptr<Object>>& parameters) {
+    auto* array = parameters.size() == 1 ? dynamic_cast<Array*>(parameters[0].get()) : nullptr;
+    if (!array) {
+        throw runtime_error("합계 함수는 배열 하나를 받습니다.");
+    }
+    long long integers = 0;
+    double floats      = 0.0;
+    bool hasFloat      = false;
+    for (const auto& element : array->elements) {
+        if (auto* integer = dynamic_cast<Integer*>(element.get())) {
+            const auto next = checked_int::add(integers, integer->value);
+            if (!next) {
+                throw runtime_error(checked_int::kOverflowMessage);
+            }
+            integers = *next;
+        } else if (auto* real = dynamic_cast<Float*>(element.get())) {
+            floats += real->value;
+            hasFloat = true;
+        } else {
+            throw runtime_error("합계 함수는 숫자로만 된 배열을 받습니다.");
+        }
+    }
+    if (hasFloat) {
+        return make_shared<Float>(floats + static_cast<double>(integers));
+    }
+    return make_shared<Integer>(integers);
+}
+
 std::shared_ptr<Object> Random::function(const std::vector<std::shared_ptr<Object>>& parameters) {
     if (parameters.size() != 2) {
         throw runtime_error("난수 함수는 인자를 2개 받습니다 (최소, 최대).");

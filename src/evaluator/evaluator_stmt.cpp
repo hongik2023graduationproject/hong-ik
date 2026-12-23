@@ -4,6 +4,7 @@
 #include "runtime/checked_int.h"
 #include "runtime/environment.h"
 #include "runtime/equality.h"
+#include "runtime/error_message.h"
 #include "runtime/runtime_exception.h"
 #include "runtime/type_match.h"
 #include "syntax/ast/expressions.h"
@@ -115,7 +116,8 @@ shared_ptr<Object> Evaluator::evalAssignmentStatement(AssignmentStatement* assig
 shared_ptr<Object> Evaluator::assignVariable(const string& name, shared_ptr<Object> value, Environment* environment) {
     auto* owner = environment->Owner(name);
     if (!owner) {
-        throw RuntimeException(assignment_error::kUndeclared + name, current_line);
+        throw RuntimeException(
+            undeclaredAssignmentMessage(name, value->type, variableNames(environment)), current_line);
     }
     if (auto declared = owner->declarations.find(name); declared != owner->declarations.end()) {
         checkDeclaredType(*value, declared->second.typeName, declared->second.optional, assignment_error::kAssignment);
@@ -191,7 +193,7 @@ shared_ptr<Object> Evaluator::evalCompoundAssignmentStatement(CompoundAssignment
     current_line = compound_statement->op ? compound_statement->op->line : current_line;
     auto before = environment->Get(compound_statement->name);
     if (before == nullptr) {
-        throw RuntimeException("선언되지 않은 변수명입니다: " + compound_statement->name, current_line);
+        throw RuntimeException(unknownNameMessage(compound_statement->name, knownNames(environment)), current_line);
     }
 
     auto rhs = eval(compound_statement->value.get(), environment);
