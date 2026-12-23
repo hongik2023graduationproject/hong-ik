@@ -1,0 +1,155 @@
+// VM: 값 하나를 계산하거나 타입을 확인하는 명령
+#include "runtime/checked_int.h"
+#include "runtime/runtime_exception.h"
+#include "runtime/type_match.h"
+#include "vm/vm.h"
+#include "vm/vm_internal.h"
+#include <algorithm>
+
+using namespace std;
+using vm_internal::checkedConstant;
+using vm_internal::valueMatchesTypeName;
+
+void VM::opNegate() {
+    auto operand = pop();
+    if (operand.isInt()) {
+        auto negated = checked_int::neg(operand.asInt());
+        if (!negated) {
+            throw RuntimeException(checked_int::kOverflowMessage, currentLine());
+        }
+        push(VMValue::Int(*negated));
+    } else if (operand.isFloat()) {
+        push(VMValue::Float(-operand.asFloat()));
+    } else {
+        throw RuntimeException("'-' 전위 연산자가 지원되지 않는 타입입니다.", currentLine());
+    }
+}
+
+void VM::opNot() {
+    auto operand = pop();
+    if (operand.isBool()) {
+        push(VMValue::Bool(!operand.asBool()));
+    } else {
+        throw RuntimeException("'!' 전위 연산자가 지원되지 않는 타입입니다.", currentLine());
+    }
+}
+
+void VM::opInterpolate() {
+    uint16_t count = readUint16();
+    vector<VMValue> segments;
+    segments.reserve(count);
+    // insert(begin(),...) O(N²) → push_back + reverse O(N)
+    for (uint16_t i = 0; i < count; i++) {
+        segments.push_back(pop());
+    }
+    std::reverse(segments.begin(), segments.end());
+    string result;
+    for (auto& seg : segments) {
+        result += seg.toString();
+    }
+    push(VMValue::Obj(make_shared<String>(result)));
+}
+
+// 평가된 논리 연산자 피연산자는 논리여야 한다 (런타임 일관성 D4). peek — pop 안 함.
+// 단락 평가로 평가되지 않은 피연산자는 검사 대상이 아니다 (evaluator 시맨틱 합치).
+void VM::opAssertBool() {
+    if (!peek(0).isBool()) {
+        throw RuntimeException("논리 연산자(&&, ||)의 피연산자는 논리 타입이어야 합니다.", currentLine());
+    }
+}
+
+void VM::opRangeCheck() {
+    auto endVal   = pop();
+    auto startVal = pop();
+    auto subject  = pop();
+    bool result   = false;
+    if (subject.isInt() && startVal.isInt() && endVal.isInt()) {
+        auto sv       = subject.asInt();
+        auto sv_start = startVal.asInt();
+        auto sv_end   = endVal.asInt();
+        result        = (sv >= sv_start && sv <= sv_end);
+    } else {
+        // float/mixed numeric range
+        auto toDouble = [](const VMValue& v) -> double {
+            if (v.isFloat()) {
+                return v.asFloat();
+            }
+            if (v.isInt()) {
+                return static_cast<double>(v.asInt());
+            }
+            return 0.0;
+        };
+        if ((subject.isInt() || subject.isFloat()) && (startVal.isInt() || startVal.isFloat())
+            && (endVal.isInt() || endVal.isFloat())) {
+            double sv       = toDouble(subject);
+            double sv_start = toDouble(startVal);
+            double sv_end   = toDouble(endVal);
+            result          = (sv >= sv_start && sv <= sv_end);
+        }
+    }
+    push(VMValue::Bool(result));
+}
+
+void VM::opTypeCheck() {
+    uint16_t typeIdx = readUint16();
+    auto subject     = pop();
+    auto typeNameObj = checkedConstant(currentFrame().function->constants, typeIdx, currentLine());
+    string typeName  = typeNameObj->ToString();
+    bool result      = false;
+    // Map VMValue tag to ObjectType for comparison
+    ObjectType subjectType;
+    switch (subject.kind()) {
+    case ValueTag::INT:
+        subjectType = ObjectType::INTEGER;
+        break;
+    case ValueTag::FLOAT:
+        subjectType = ObjectType::FLOAT;
+        break;
+    case ValueTag::BOOL:
+        subjectType = ObjectType::BOOLEAN;
+        break;
+    case ValueTag::NULL_V:
+    case ValueTag::MISSING:
+        subjectType = ObjectType::NULL_OBJ;
+        break;
+    case ValueTag::OBJECT:
+        subjectType = subject.asObject()->type;
+        break;
+    }
+    static const unordered_map<string, ObjectType> typeMap = {
+        {"\xEC\xA0\x95\xEC\x88\x98", ObjectType::INTEGER}, // 정수
+        {"\xEC\x8B\xA4\xEC\x88\x98", ObjectType::FLOAT}, // 실수
+        {"\xEB\xAC\xB8\xEC\x9E\x90", ObjectType::STRING}, // 문자
+        {"\xEB\x85\xBC\xEB\xA6\xAC", ObjectType::BOOLEAN}, // 논리
+        {"\xEB\xB0\xB0\xEC\x97\xB4", ObjectType::ARRAY}, // 배열
+        {"\xEC\x82\xAC\xEC\xA0\x84", ObjectType::HASH_MAP}, // 사전
+    };
+    auto it = typeMap.find(typeName);
+    if (it != typeMap.end()) {
+        result = (subjectType == it->second);
+    }
+    push(VMValue::Bool(result));
+}
+
+// 스택 맨 위의 값이 명령에 적힌 타입 이름에 맞는지 본다. 값은 그대로 둔다 (다음 명령이 변수에 넣는다).
+void VM::checkDeclaredType(const char* mismatchMessage) {
+    const uint16_t typeIdx = readUint16();
+    checkDeclaredType(
+        static_cast<String*>(checkedConstant(currentFrame().function->constants, typeIdx, currentLine()).get())->value,
+        mismatchMessage);
+}
+
+void VM::checkDeclaredType(const string& declared, const char* mismatchMessage) {
+    const bool optional  = declared.ends_with('?');
+    const VMValue& value = peek(0);
+    if (value.isNull()) {
+        if (!optional) {
+            throw RuntimeException(assignment_error::kNull, currentLine());
+        }
+        return;
+    }
+    const bool matches = valueMatchesTypeName(value, optional ? declared.substr(0, declared.size() - 1) : declared);
+    if (!matches) {
+        throw RuntimeException(mismatchMessage, currentLine());
+    }
+}
