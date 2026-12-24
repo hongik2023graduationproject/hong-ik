@@ -10,6 +10,9 @@
             "include": "#strings"
         },
         {
+            "include": "#attached-keywords"
+        },
+        {
             "include": "#numbers"
         },
         {
@@ -165,6 +168,22 @@
                             "name": "keyword.control.hongik"
                         },
                         "2": {
+                            "name": "keyword.control.hongik"
+                        }
+                    }
+                }
+            ]
+        },
+        "attached-keywords": {
+            "patterns": [
+                {
+                    "comment": "앞말에 붙여 쓴 문법 낱말: 끝까지, 3까지, 명단에서, 회원이라면",
+                    "match": "(?<![가-힣a-zA-Z0-9_])(?:([0-9]+)|([가-힣a-zA-Z_][가-힣a-zA-Z0-9_]*?))(이라면|라면|동안|부터|까지|에서)(?=\\s*:|\\s+[^\\s=])",
+                    "captures": {
+                        "1": {
+                            "name": "constant.numeric.integer.hongik"
+                        },
+                        "3": {
                             "name": "keyword.control.hongik"
                         }
                     }

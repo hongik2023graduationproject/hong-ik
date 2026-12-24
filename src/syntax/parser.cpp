@@ -7,10 +7,11 @@
 using namespace std;
 
 shared_ptr<Program> Parser::Parsing(const std::vector<std::shared_ptr<Token>>& tokens) {
-    this->tokens = tokens;
+    names_->collect(tokens);
+    this->tokens = particles::separate(tokens, *names_);
     initialization();
 
-    while (current_read_position < static_cast<long long>(tokens.size())) {
+    while (current_read_position < static_cast<long long>(this->tokens.size())) {
         if (current_token->type == TokenType::END_OF_FILE) {
             break;
         }
@@ -44,10 +45,8 @@ void Parser::initialization() {
 }
 
 void Parser::skipToNextLine() {
-    while (current_read_position < static_cast<long long>(tokens.size())
-           && current_token != nullptr
-           && current_token->type != TokenType::NEW_LINE
-           && current_token->type != TokenType::END_OF_FILE) {
+    while (current_read_position < static_cast<long long>(tokens.size()) && current_token != nullptr
+           && current_token->type != TokenType::NEW_LINE && current_token->type != TokenType::END_OF_FILE) {
         setNextToken();
     }
     if (current_token != nullptr && current_token->type == TokenType::NEW_LINE) {
@@ -56,9 +55,12 @@ void Parser::skipToNextLine() {
 }
 
 void Parser::setToken() {
-    current_token   = static_cast<long long>(tokens.size()) > current_read_position ? tokens[current_read_position] : nullptr;
-    next_token      = static_cast<long long>(tokens.size()) > current_read_position + 1 ? tokens[current_read_position + 1] : nullptr;
-    next_next_token = static_cast<long long>(tokens.size()) > current_read_position + 2 ? tokens[current_read_position + 2] : nullptr;
+    current_token =
+        static_cast<long long>(tokens.size()) > current_read_position ? tokens[current_read_position] : nullptr;
+    next_token =
+        static_cast<long long>(tokens.size()) > current_read_position + 1 ? tokens[current_read_position + 1] : nullptr;
+    next_next_token =
+        static_cast<long long>(tokens.size()) > current_read_position + 2 ? tokens[current_read_position + 2] : nullptr;
 }
 
 void Parser::setNextToken() {
@@ -130,13 +132,11 @@ void Parser::checkToken(TokenType type) {
 }
 
 bool Parser::isTypeKeyword(TokenType type) {
-    return type == TokenType::정수 || type == TokenType::실수 || type == TokenType::문자
-           || type == TokenType::논리 || type == TokenType::배열 || type == TokenType::사전
-           || type == TokenType::함수;
+    return type == TokenType::정수 || type == TokenType::실수 || type == TokenType::문자 || type == TokenType::논리
+        || type == TokenType::배열 || type == TokenType::사전 || type == TokenType::함수;
 }
 
 bool Parser::isCompoundAssignToken(TokenType type) {
-    return type == TokenType::PLUS_ASSIGN || type == TokenType::MINUS_ASSIGN
-           || type == TokenType::ASTERISK_ASSIGN || type == TokenType::SLASH_ASSIGN
-           || type == TokenType::PERCENT_ASSIGN;
+    return type == TokenType::PLUS_ASSIGN || type == TokenType::MINUS_ASSIGN || type == TokenType::ASTERISK_ASSIGN
+        || type == TokenType::SLASH_ASSIGN || type == TokenType::PERCENT_ASSIGN;
 }

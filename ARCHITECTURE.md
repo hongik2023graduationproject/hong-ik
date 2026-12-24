@@ -23,7 +23,7 @@ VM은 소스코드를 바이트코드로 컴파일한 뒤 스택 기반 가상 �
 | 경로 | 내용 |
 |---|---|
 | `src/common/` | 모든 층이 쓰는 것: UTF-8 글자 단위(`utf8.h`), JSON 문자열 이스케이프(`json_util.h`) |
-| `src/syntax/` | 토큰, 키워드 표(`keywords.h`), 렉서, AST(`ast/`), 파서, 파스 오류, 소스 → `Program`(`source.h`) |
+| `src/syntax/` | 토큰, 키워드 표(`keywords.h`), 렉서, 조사 떼기(`particles.h`), AST(`ast/`), 파서, 파스 오류, 소스 → `Program`(`source.h`) |
 | `src/analysis/` | 정적 타입 모델과 타입 검사기 |
 | `src/runtime/` | 런타임 객체, 내장 함수(`builtins/`), 환경, I/O 콜백(`IOContext`), 실행 제한(`ExecutionLimiter`), 런타임 예외, 넘침 검사 정수 연산, 슬라이스 경계, 사용자 파일 경로 검사 |
 | `src/vm/` | 바이트코드 컴파일러, 피홀 최적화, 가상 머신(기본 백엔드) |
@@ -52,8 +52,12 @@ include는 `"syntax/lexer.h"`, `"cli/repl.h"`처럼 `src/`·`apps/` 기준으로
 | `src/vm`, `src/evaluator` | common, syntax, runtime |
 | `apps/*` | `src/` 전부 |
 
+## 조사
+
+렉서는 `명단에`를 이름 하나로 읽습니다. 파서는 시작할 때 `KnownNames`로 선언된 이름과 함수가 받는 조사를 모으고, `particles::separate`로 이름에 붙은 문법 낱말과 조사를 떼어 냅니다. 조사로 부른 문장은 파서가 `CallExpression`으로 바꾸므로 타입 검사기와 두 백엔드는 조사를 모릅니다. 떼는 자리는 그대로 두면 파스 오류가 나는 곳뿐입니다. 규칙을 늘릴 때도 이 조건을 지킵니다.
+
 ## 지켜야 할 규칙
 
-- 내장 함수는 `src/runtime/builtin_registry.cpp`에 등록합니다. 정적 검사용 시그니처는 `src/runtime/builtin_signatures.h`에 있습니다.
+- 내장 함수는 `src/runtime/builtin_registry.cpp`에 등록합니다. 인자가 둘 이상이고 조사로 부를 함수는 `src/syntax/particles.cpp`의 `KnownNames`에도 적습니다. 정적 검사용 시그니처는 `src/runtime/builtin_signatures.h`에 있습니다.
 - 네이티브 빌드(C++26)와 WASM 빌드(C++20)는 같은 코어 소스(`HONGIK_CORE_SOURCES`)를 컴파일합니다.
 - 키워드는 `src/syntax/keywords.cpp`에만 적습니다. 키워드나 내장 함수를 더하면 `editors/vscode/syntaxes/hongik.tmLanguage.json`도 함께 고칩니다. `tests/editors/vscode_grammar_test.cpp`가 둘이 같은지 봅니다. 이 문법 파일은 릴리스 `wasm-latest`에 함께 올라가 hongik-new-web이 받아 씁니다.

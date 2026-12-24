@@ -1,0 +1,134 @@
+// 조사: 이름에 붙여 쓰는 문법 낱말(끝까지, 명단에서)과 조사로 부르는 함수(명단에 3을 추가)
+#include "../run_source_helper.h"
+#include "runtime/builtin_registry.h"
+#include "syntax/particles.h"
+
+using test_helper::expectSameOutputOnBoth;
+using test_helper::runSourceFile;
+
+namespace {
+    void expectError(const std::string& source, const std::string& message) {
+        const auto result = runSourceFile(source, /*useVM=*/true, TypeCheckMode::Off);
+        EXPECT_NE(result.output.find(message), std::string::npos) << source << "\n→ " << result.output;
+    }
+} // namespace
+
+TEST(AttachedKeywordTest, RangeBoundsMayBeNames) {
+    expectSameOutputOnBoth("정수 시작 = 1\n정수 끝 = 5\n정수 간격 = 2\n"
+                           "반복 정수 i = 시작부터 끝까지:\n    출력(i)\n"
+                           "반복 정수 i = 시작부터 끝까지 포함 간격씩:\n    출력(i)\n",
+        "1\n2\n3\n4\n1\n3\n5\n");
+}
+
+TEST(AttachedKeywordTest, ConditionsAndEachMayTouchNames) {
+    expectSameOutputOnBoth("배열 명단 = [1, 2]\n논리 켜짐 = 참\n논리 회원 = 참\n"
+                           "각각 정수 수 명단에서:\n    출력(수)\n"
+                           "반복 켜짐동안:\n    켜짐 = 거짓\n"
+                           "만약 켜짐라면:\n    출력(\"켜짐\")\n아니면 만약 회원이라면:\n    출력(\"회원\")\n"
+                           "만약 1 == 1이라면:\n    출력(\"같다\")\n",
+        "1\n2\n회원\n같다\n");
+}
+
+// '높이라면'은 '높 + 이라면'이 아니라 선언한 이름 '높이 + 라면'이다.
+TEST(AttachedKeywordTest, DeclaredNameWinsOverParticle) {
+    expectSameOutputOnBoth("정수 높 = 1\n정수 높이 = 3\n만약 3 == 높이라면:\n    출력(\"높이\")\n", "높이\n");
+    expectSameOutputOnBoth("배열 명단 = [1]\n만약 1 == 명단의 길이라면:\n    출력(\"길이\")\n", "길이\n");
+}
+
+TEST(AttachedKeywordTest, NamesEndingInKeywordStillWork) {
+    expectSameOutputOnBoth(
+        "정수 끝까지 = 2\n반복 정수 i = 0 부터 끝까지 까지:\n    출력(i)\n출력(끝까지)\n", "0\n1\n2\n");
+}
+
+TEST(ParticleCallTest, BuiltinsReadAsSentences) {
+    expectSameOutputOnBoth("문자 이름 = \"홍길동\"\n배열 명단 = [3, 1]\n사전 표 = {\"가\": 1}\n"
+                           "이름을 출력\n"
+                           "명단에 2를 추가\n2를 명단에 추가\n"
+                           "(명단을 정렬)을 출력\n"
+                           "표에 \"나\"를 2로 설정\n표에서 \"가\"를 삭제\n표를 출력\n"
+                           "배열 낱말 = \"a,b\"를 \",\"로 분리\n낱말을 출력\n"
+                           "(\"바나나\"에서 \"나\"를 \"다\"로 치환)을 출력\n",
+        "홍길동\n[1, 2, 2, 3]\n{\"나\": 2}\n[a, b]\n바다다\n");
+}
+
+TEST(ParticleCallTest, PossessiveBindsTighterThanOperators) {
+    expectSameOutputOnBoth("배열 명단 = [1, 2]\n정수 수 = 10 + 명단의 길이 * 2\n수를 출력\n"
+                           "만약 명단의 길이 > 1 라면:\n    출력(\"{명단의 길이}명\", 명단의 합계)\n",
+        "14\n2명 3\n");
+}
+
+// 깨지면: '-3의 절대값'이 -(3의 절대값)으로 묶여 오류 없이 -3이 나온다.
+TEST(ParticleCallTest, SignBelongsToTheOwner) {
+    expectSameOutputOnBoth("(-3의 절대값)을 출력\n함수 비었나(배열 것) -> 논리:\n    리턴 것의 길이 == 0\n"
+                           "배열 명단 = [1]\n만약 !명단의 비었나 라면:\n    출력(\"있다\")\n",
+        "3\n있다\n");
+}
+
+TEST(ParticleCallTest, ParticleAfterLambdaBelongsToTheSentence) {
+    expectSameOutputOnBoth("배열 명단 = [3, 1]\n(명단을 함수(정수 x) x * x로 매핑)을 출력\n", "[9, 1]\n");
+}
+
+TEST(ParticleCallTest, WholeOperatorExpressionIsTheArgument) {
+    expectSameOutputOnBoth("정수 점수 = 3\n점수 + 1을 출력\n[1, 2]를 출력\n(점수 * 2)를 출력\n", "4\n[1, 2]\n6\n");
+}
+
+TEST(ParticleCallTest, DeclaredParticlesPickTheParameter) {
+    expectSameOutputOnBoth("문자 철수 = \"철수\"\n"
+                           "함수 보내기(문자 내용 을, 문자 사람 에게, 정수 횟수 로 = 1):\n"
+                           "    출력(\"{사람}: {내용} {횟수}\")\n"
+                           "\"안녕\"을 철수에게 보내기\n"
+                           "철수에게 \"안녕\"을 2로 보내기\n"
+                           "보내기(\"안녕\", 철수)\n",
+        "철수: 안녕 1\n철수: 안녕 2\n철수: 안녕 1\n");
+}
+
+TEST(ParticleCallTest, OneParameterFunctionNeedsNoDeclaration) {
+    expectSameOutputOnBoth(
+        "함수 두배(정수 수) -> 정수:\n    리턴 수 * 2\n정수 값 = 4를 두배\n값을 출력\n(값의 두배)를 출력\n", "8\n16\n");
+}
+
+TEST(ParticleCallTest, UserFunctionReplacesBuiltinParticles) {
+    expectSameOutputOnBoth(
+        "함수 추가(정수 가 와, 정수 나 을) -> 정수:\n    리턴 가 * 10 + 나\n(1과 2를 추가)를 출력\n", "12\n");
+}
+
+TEST(ParticleCallTest, FieldsAndMethodNamesDoNotInterfere) {
+    expectSameOutputOnBoth("클래스 가방:\n    배열 물건\n    생성():\n        자기.물건 = []\n"
+                           "    함수 추가(문자 것):\n        자기.물건에 것을 추가\n"
+                           "가방 짐 = 가방()\n짐.추가(\"책\")\n짐.물건을 출력\n짐.물건의 길이를 출력\n",
+        "[책]\n1\n");
+}
+
+// 조사로 끝나는 이름을 쓰던 코드
+TEST(ParticleCallTest, NamesEndingInParticleStillWork) {
+    expectSameOutputOnBoth("클래스 결과:\n    정수 값\n    생성(정수 값):\n        자기.값 = 값\n"
+                           "함수 읽기(결과 마을) -> 정수:\n    리턴 마을.값\n"
+                           "결과 경로 = 결과(3)\n출력(읽기(경로))\n경로를 읽기\n정수 가을 = 2\n가을을 출력\n",
+        "3\n2\n");
+}
+
+TEST(ParticleCallTest, ErrorsExplainTheFix) {
+    expectError("배열 가 = [2]\n가를 정렬을 출력\n", "안쪽 문장은 괄호로 묶습니다");
+    expectError("배열 가 = [2]\n가에게 3을 추가\n", "'추가'는 '에게'를 받지 않습니다. 받는 조사: 에, 을/를");
+    expectError("정수 가 = 2\n가로 출력\n", "'출력'은 '로'를 받지 않습니다. 받는 조사: 을/를");
+    expectError("배열 가 = [2]\n3을 추가\n", "'추가'에 '에'로 넘길 값이 없습니다");
+    expectError("함수 더하기(정수 가, 정수 나):\n    출력(가)\n1을 2에 더하기\n", "조사를 정하지 않은 함수");
+    expectError("배열 가 = [2]\n가를 출력()\n", "괄호를 붙이지 않습니다");
+    expectError("배열 가 = [2]\n가를 정렬 + 1\n", "문장은 함수 이름으로 끝납니다");
+    expectError("함수 보내기(문자 가 을, 문자 나 를):\n    출력(가)\n", "두 번");
+    expectError(
+        "클래스 새:\n    정수 수\n    생성():\n        자기.수 = 1\n    함수 날기(정수 가 을):\n        출력(가)\n",
+        "메서드");
+}
+
+TEST(ParticleCallTest, UndefinedNameIsReportedWithoutItsParticle) {
+    expectError("없는이름을 출력\n", "'없는이름'을 찾을 수 없습니다");
+}
+
+// 깨지면: 내장 함수 이름을 바꿨는데 조사 표에 옛 이름이 남아 새 이름을 조사로 부를 수 없다.
+TEST(ParticleCallTest, TableNamesOnlyRealBuiltins) {
+    for (const auto& [name, particles] : KnownNames().functions) {
+        EXPECT_TRUE(BuiltinRegistry::names().contains(name) || BuiltinRegistry::specialOperatorNames().contains(name))
+            << name;
+    }
+}
