@@ -227,18 +227,22 @@ shared_ptr<Expression> Parser::callWithParticles(
     return call;
 }
 
-// 명단의 길이 → 길이(명단)
+// 명단의 길이, 철수의 잔액
 shared_ptr<Expression> Parser::parsePossessive(shared_ptr<Expression> owner) {
     skipToken(TokenType::의);
     if (current_token->type != TokenType::IDENTIFIER
         || (next_token != nullptr && next_token->type == TokenType::LPAREN)) {
-        throw particleError(*current_token, "'의' 뒤에는 괄호 없이 함수 이름만 적습니다. (예: 명단의 길이)");
+        throw particleError(*current_token, "'의' 뒤에는 괄호 없이 필드나 함수 이름만 적습니다. (예: 명단의 길이)");
     }
-    auto call      = make_shared<CallExpression>();
-    call->line     = current_token->line;
-    call->function = parseIdentifierExpression();
-    call->arguments.push_back(std::move(owner));
-    return call;
+    // 부모의 메서드는 자기 클래스가 아니라 부모 클래스에서 찾아야 해서 '.'로만 부른다.
+    if (auto* parent = dynamic_cast<IdentifierExpression*>(owner.get()); parent && parent->name == "부모") {
+        throw particleError(*current_token, "'부모' 뒤에는 '의' 대신 점을 씁니다. (예: 부모.소개())");
+    }
+    auto possessive   = make_shared<PossessiveExpression>();
+    possessive->line  = current_token->line;
+    possessive->owner = std::move(owner);
+    possessive->name  = dynamic_pointer_cast<IdentifierExpression>(parseIdentifierExpression());
+    return possessive;
 }
 
 shared_ptr<Expression> Parser::parseInfixExpression(shared_ptr<Expression> left) {

@@ -248,6 +248,7 @@ void Parser::checkAssignable(const Expression& target, const Token& op) {
     auto* variable        = dynamic_cast<const IdentifierExpression*>(&target);
     const bool assignable = variable ? variable->name != "자기" && variable->name != "부모"
                                      : dynamic_cast<const MemberAccessExpression*>(&target)
+                                           || dynamic_cast<const PossessiveExpression*>(&target)
                                            || dynamic_cast<const IndexExpression*>(&target);
     if (!assignable) {
         throw ParseError(
@@ -265,6 +266,13 @@ shared_ptr<Statement> Parser::makeAssignment(
         statement->op     = op;
         statement->value  = value;
         return statement;
+    }
+    if (auto* possessive = dynamic_cast<PossessiveExpression*>(target.get())) { // 철수의 잔액 = 3
+        auto member    = make_shared<MemberAccessExpression>();
+        member->line   = possessive->line;
+        member->object = possessive->owner;
+        member->member = possessive->name->name;
+        return makeAssignment(member, op, value);
     }
     if (auto* element = dynamic_cast<IndexExpression*>(target.get())) {
         auto statement        = make_shared<IndexAssignmentStatement>();
@@ -293,6 +301,7 @@ shared_ptr<Statement> Parser::increment(const shared_ptr<Expression>& expression
     auto* postfix = dynamic_cast<PostfixExpression*>(expression.get());
     if (!postfix
         || (!dynamic_cast<MemberAccessExpression*>(postfix->left.get())
+            && !dynamic_cast<PossessiveExpression*>(postfix->left.get())
             && !dynamic_cast<IndexExpression*>(postfix->left.get()))) {
         return nullptr;
     }

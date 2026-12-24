@@ -272,10 +272,23 @@ namespace {
             } else if (type == TokenType::각각) {
                 declarationEnd = i + 3;
             } else if (inClassBody
-                       || (at(i + 1) == TokenType::IDENTIFIER
+                       || (!isPossessive(*tokens[i]) && at(i + 1) == TokenType::IDENTIFIER
                            && (at(i + 2) == TokenType::ASSIGN || at(i + 2) == TokenType::COMMA))) {
                 declarationEnd = i + 2;
             }
+        }
+
+        // '철수의 잔액 = 3'은 '회의 안건 = …'과 모양이 같다. 철수가 선언된 이름일 때만 대입으로 본다.
+        bool isPossessive(const Token& token) const {
+            const string ending = "의";
+            if (names.declared.contains(token.text) || !token.text.ends_with(ending)) {
+                return false;
+            }
+            return isKnown(token.text.substr(0, token.text.size() - ending.size()));
+        }
+
+        bool isKnown(const string& stem) const {
+            return names.declared.contains(stem) || keywords().contains(stem);
         }
 
         void skipParameters(size_t open) {
@@ -320,7 +333,7 @@ namespace {
                     continue;
                 }
                 const string stem = token.text.substr(0, token.text.size() - particle.size());
-                const bool known  = names.declared.contains(stem) || keywords().contains(stem);
+                const bool known  = isKnown(stem);
                 if (known || (!opensValue && !needsDeclaredStem(particle) && fits(stem, particle))) {
                     return particle;
                 }

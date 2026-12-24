@@ -109,6 +109,9 @@ std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Express
         checkCallArguments(*method, methodCall->method, argTypes);
         return method->ret;
     }
+    if (auto* possessive = dynamic_cast<PossessiveExpression*>(expr.get())) {
+        return inferPossessive(*possessive);
+    }
     if (auto* member = dynamic_cast<MemberAccessExpression*>(expr.get())) {
         auto objectType = inferExpression(member->object);
         if (auto* opt = dynamic_cast<OptionalType*>(objectType.get())) {
@@ -248,6 +251,35 @@ std::shared_ptr<Type> TypeChecker::inferCallExpression(CallExpression& call) {
     for (const auto& arg : call.arguments) {
         argTypes.push_back(inferExpression(arg));
     }
+    return inferCallResult(calleeName, calleeType, argTypes);
+}
+
+// 철수의 잔액: 필드나 메서드를 먼저 찾고, 없으면 함수 호출로 본다. 실행기와 같은 순서다.
+std::shared_ptr<Type> TypeChecker::inferPossessive(PossessiveExpression& possessive) {
+    const std::string& name = possessive.name->name;
+    auto ownerType          = inferExpression(possessive.owner);
+    if (auto* optional = dynamic_cast<OptionalType*>(ownerType.get())) {
+        warnUnresolvedOptional(*optional);
+        return makeAny();
+    }
+    if (dynamic_cast<AnyType*>(ownerType.get()) || dynamic_cast<NeverType*>(ownerType.get())) {
+        return ownerType; // 객체일 수도 있어 어느 쪽인지 모른다
+    }
+    if (auto* instance = dynamic_cast<InstanceType*>(ownerType.get())) {
+        if (auto field = lookupField(instance->className, name)) {
+            auto* optional = dynamic_cast<OptionalType*>(field.get());
+            return optional ? optional->inner : field;
+        }
+        if (auto method = lookupMethod(instance->className, name)) {
+            checkCallArguments(*method, name, {});
+            return method->ret;
+        }
+    }
+    return inferCallResult(name, inferExpression(possessive.name), {ownerType});
+}
+
+std::shared_ptr<Type> TypeChecker::inferCallResult(const std::string& calleeName,
+    const std::shared_ptr<Type>& calleeType, const std::vector<std::shared_ptr<Type>>& argTypes) {
     const auto argCount = static_cast<long long>(argTypes.size());
 
     // 미선언(TC006 기발화) → 추가 진단 없이 차단

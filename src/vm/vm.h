@@ -180,6 +180,7 @@ private:
     void opGetMember();
     void opSetMember();
     void opInvoke();
+    void opPossess();
     void callMethod(const CompiledClassDef* classDef, const std::string& name, uint8_t argCount);
     void opInvokeParent();
 

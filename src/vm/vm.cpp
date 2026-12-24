@@ -498,6 +498,9 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
             case OpCode::OP_INVOKE:
                 opInvoke();
                 break;
+            case OpCode::OP_POSSESS:
+                opPossess();
+                break;
             case OpCode::OP_INVOKE_PARENT:
                 opInvokeParent();
                 break;
@@ -537,6 +540,9 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
                 break;
             case OpCode::OP_DUP:
                 push(peek(0));
+                break;
+            case OpCode::OP_SWAP:
+                std::swap(peek(0), peek(1));
                 break;
             case OpCode::OP_DUP2:
                 push(peek(1));

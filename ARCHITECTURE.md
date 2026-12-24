@@ -54,7 +54,7 @@ include는 `"syntax/lexer.h"`, `"cli/repl.h"`처럼 `src/`·`apps/` 기준으로
 
 ## 조사
 
-렉서는 `명단에`를 이름 하나로 읽습니다. 파서는 시작할 때 `KnownNames`로 선언된 이름과 함수가 받는 조사를 모으고, `particles::separate`로 이름에 붙은 문법 낱말과 조사를 떼어 냅니다. 조사로 부른 문장은 파서가 `CallExpression`으로 바꾸므로 타입 검사기와 두 백엔드는 조사를 모릅니다. 가져오는 파일의 함수가 받는 조사는 `parseSource`에 넘긴 `SourceReader`로 그 파일을 읽어 알아냅니다. 실행할 때 읽는 파일과 같도록 `src/runtime/import_reader.h`의 `importReader`를 넘깁니다. 떼는 자리는 그대로 두면 파스 오류가 나는 곳뿐입니다. 규칙을 늘릴 때도 이 조건을 지킵니다.
+렉서는 `명단에`를 이름 하나로 읽습니다. 파서는 시작할 때 `KnownNames`로 선언된 이름과 함수가 받는 조사를 모으고, `particles::separate`로 이름에 붙은 문법 낱말과 조사를 떼어 냅니다. 조사로 부른 문장은 파서가 `CallExpression`으로 바꾸므로 타입 검사기와 두 백엔드는 조사를 모릅니다. `의`만 예외입니다. 앞말이 객체인지는 실행해야 알 수 있어 `PossessiveExpression`으로 남기고, 두 백엔드가 필드, 메서드, 함수 순서로 찾습니다. 가져오는 파일의 함수가 받는 조사는 `parseSource`에 넘긴 `SourceReader`로 그 파일을 읽어 알아냅니다. 실행할 때 읽는 파일과 같도록 `src/runtime/import_reader.h`의 `importReader`를 넘깁니다. 떼는 자리는 그대로 두면 파스 오류가 나는 곳뿐입니다. 규칙을 늘릴 때도 이 조건을 지킵니다.
 
 ## 지켜야 할 규칙
 

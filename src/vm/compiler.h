@@ -110,6 +110,7 @@ private:
     void compileCall(CallExpression* expr);
     void compileMemberAccess(MemberAccessExpression* expr);
     void compileMethodCall(MethodCallExpression* expr);
+    void compilePossessive(PossessiveExpression* expr);
     void compileIndex(IndexExpression* expr);
     void compileSlice(SliceExpression* expr);
 
