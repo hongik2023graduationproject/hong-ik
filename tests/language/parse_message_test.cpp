@@ -53,3 +53,11 @@ TEST(ParseMessageTest, ConstructorDoesNotReturnAValue) {
     EXPECT_EQ(firstLine("클래스 A:\n    생성():\n        반복 정수 i = 0 부터 2 까지:\n            리턴 없음\n"),
         "[4행] " + noValue);
 }
+
+TEST(ParseMessageTest, BrokenStatementIsNotBlamedOnItsPlace) {
+    EXPECT_EQ(firstLine("중단 = 3\n"), "[1행] 에러: 줄 끝이 와야 할 자리에 등호(=)가 있습니다.");
+    EXPECT_EQ(firstLine("계속 출력(1)\n"), "[1행] 에러: 줄 끝이 와야 할 자리에 '출력'이 있습니다.");
+    EXPECT_EQ(firstLine("함수 f():\n    클래스 = 3\n"), "[2행] 에러: 이름이 와야 할 자리에 등호(=)가 있습니다.");
+    EXPECT_EQ(firstLine("클래스 A:\n    생성():\n        리턴 = 3\n"),
+        "[3행] 에러: 값이나 식이 와야 할 자리에 등호(=)가 있습니다.");
+}

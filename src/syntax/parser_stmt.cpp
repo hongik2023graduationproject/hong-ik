@@ -10,14 +10,14 @@ using namespace std;
 
 template <typename LeaveLoopStatement>
 shared_ptr<Statement> Parser::parseLeaveLoopStatement() {
-    if (loopDepth_ == 0) {
-        rejectPlacement(
-            *current_token, withJosa("'" + current_token->text + "'", "은", "는") + " 반복문 안에서만 쓸 수 있습니다.");
-    }
-    auto statement  = make_shared<LeaveLoopStatement>();
-    statement->line = current_token->line;
+    const auto keyword = current_token;
+    auto statement     = make_shared<LeaveLoopStatement>();
+    statement->line    = keyword->line;
     setNextToken();
     skipToken(TokenType::NEW_LINE);
+    if (loopDepth_ == 0) {
+        rejectPlacement(*keyword, withJosa("'" + keyword->text + "'", "은", "는") + " 반복문 안에서만 쓸 수 있습니다.");
+    }
     return statement;
 }
 
@@ -333,12 +333,13 @@ shared_ptr<ReturnStatement> Parser::parseReturnStatement() {
         skipToken(TokenType::NEW_LINE);
         return statement;
     }
-    if (inConstructor_) {
-        rejectPlacement(*current_token, "생성자는 값을 돌려줄 수 없습니다. '리턴'만 씁니다.");
-    }
+    const auto value      = current_token;
     statement->expression = parseExpression(Precedence::LOWEST);
     setNextToken();
     skipToken(TokenType::NEW_LINE);
+    if (inConstructor_) {
+        rejectPlacement(*value, "생성자는 값을 돌려줄 수 없습니다. '리턴'만 씁니다.");
+    }
     return statement;
 }
 
@@ -696,11 +697,9 @@ shared_ptr<MatchStatement> Parser::parseMatchStatement() {
 //     함수 메서드(타입 파라미터) -> 리턴타입:
 //         ...
 shared_ptr<ClassStatement> Parser::parseClassStatement() {
-    auto statement  = make_shared<ClassStatement>();
-    statement->line = current_token->line;
-    if (blockDepth_ > 0) {
-        rejectPlacement(*current_token, "클래스는 맨 바깥에서만 선언할 수 있습니다.");
-    }
+    const auto keyword = current_token;
+    auto statement     = make_shared<ClassStatement>();
+    statement->line    = keyword->line;
     skipToken(TokenType::클래스);
 
     checkToken(TokenType::IDENTIFIER);
@@ -718,6 +717,9 @@ shared_ptr<ClassStatement> Parser::parseClassStatement() {
 
     skipToken(TokenType::COLON);
     skipToken(TokenType::NEW_LINE);
+    if (blockDepth_ > 0) {
+        rejectPlacement(*keyword, "클래스는 맨 바깥에서만 선언할 수 있습니다.");
+    }
 
     skipToken(TokenType::START_BLOCK);
     blockDepth_++;
