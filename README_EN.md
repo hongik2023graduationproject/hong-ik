@@ -167,6 +167,40 @@ Add `포함` (including) to run through the end value.
 더하기(3, 7)    // 10
 ```
 
+### Calling Functions with Particles
+
+Korean marks the role of each word with a particle (조사) attached to its end: `을/를` marks the object, `에` means "to", `에서` "from", `로/으로` "with" or "into", and `의` is the possessive "'s". hong-ik can call functions the same way. Attach a particle to each value and end the sentence with the function name. The particle decides which parameter a value goes to, so the order is free.
+
+```
+문자 이름 = "홍길동"
+배열 명단 = ["철수", "영희"]
+
+이름을 출력                     // print(name)
+명단에 "민수"를 추가            // push(list, "민수")
+"지수"를 명단에 추가            // same call shape, other order
+(명단을 정렬)을 출력            // print(sort(list)): an inner sentence needs parentheses
+정수 개수 = 명단의 길이         // length(list): "the list's length"
+```
+
+After an object, `의` reads a field or calls a method without arguments: `철수의 잔액` is `철수.잔액`.
+
+Any one-parameter function takes `을/를` and `의`. With more parameters, write the particle after each parameter name:
+
+```
+함수 보내기(문자 내용 을, 문자 사람 에게):   // function send(string text [object], string person [to])
+    출력("{사람}에게: {내용}")
+
+"안녕"을 "철수"에게 보내기                   // send("안녕", "철수")
+"철수"에게 "안녕"을 보내기                   // same
+보내기("안녕", "철수")                       // parentheses always work
+```
+
+- Pairs such as `을/를`, `이/가`, `로/으로`, and `와/과` are one particle each. The form depends on whether the word before it ends in a consonant.
+- Built-ins that take several particles: `추가` (에, 을), `설정` (에, 을, 로), `삭제` and `찾기` (에서, 을), `치환` (에서, 을, 로), `정렬`, `합치기`, `분리`, `매핑`, and `걸러내기` (을, 로), `파일쓰기` (에, 을), `포함` (에, 이), `시작확인` and `끝확인` (이, 로). Call the others with parentheses when you pass more than one value: `난수(1, 10)`.
+- `삭제` (remove) takes particles only for a dictionary: `표에서 "키"를 삭제`. For an array, write `삭제(array, index)`, or `삭제(array, 찾기(array, value))` to remove a value.
+- `의` binds before operators, so `-명단의 길이` is `-(명단의 길이)`. A `-` in front of a number is part of the number: `-3의 절대값` is 3.
+- To negate a whole sentence, wrap it in parentheses: `!(명단에 "영희"가 포함)`.
+
 ### Default Parameters
 
 ```
@@ -179,7 +213,7 @@ Add `포함` (including) to run through the end value.
 
 ### Generators
 
-`생산` (yield) emits values one at a time; iterate them with `각각`.
+`생산` (yield) emits values one at a time; iterate them with `각각`. Calling the function runs its body to the end and collects every value into an array before the loop starts, so an endless generator does not work.
 
 ```
 함수 세기(정수 끝) -> 정수:      // function count(int end) -> int:
