@@ -62,6 +62,7 @@ set(HONGIK_CORE_SOURCES
         src/syntax/token.cpp
         src/syntax/keywords.cpp
         src/syntax/lexer.cpp
+        src/syntax/particles.cpp
         src/syntax/parser.cpp
         src/syntax/parser_stmt.cpp
         src/syntax/parser_expr.cpp
@@ -255,6 +256,7 @@ else()
             tests/language/robustness_test.cpp
             tests/language/suggestion_test.cpp
             tests/language/unpack_test.cpp
+            tests/language/particle_test.cpp
             tests/language/closure_test.cpp
             tests/language/equality_test.cpp
             tests/language/parse_message_test.cpp

@@ -120,6 +120,10 @@ std::string TokenTypeToString(TokenType type) {
         return "POWER";
     case TokenType::QUESTION:
         return "QUESTION";
+    case TokenType::조사:
+        return "조사";
+    case TokenType::의:
+        return "의";
 
     default:
         break;

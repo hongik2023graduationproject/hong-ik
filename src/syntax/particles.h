@@ -1,0 +1,37 @@
+#ifndef PARTICLES_H
+#define PARTICLES_H
+
+#include "syntax/token.h"
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+using TokenList = std::vector<std::shared_ptr<Token>>;
+
+// 조사를 뗄 때 보는 이름들. REPL에서는 앞 입력에서 선언한 이름이 쌓인다.
+struct KnownNames {
+    std::unordered_set<std::string> declared;
+    // 함수 이름 → 매개변수마다 받는 조사("을", "에게" …). 조사를 정하지 않은 매개변수는 빈 문자열이다.
+    std::unordered_map<std::string, std::vector<std::string>> functions;
+
+    KnownNames();
+    void collect(const TokenList& tokens);
+};
+
+namespace particles {
+
+    // 같은 조사의 두 꼴을 하나로 모은다: 를 → 을, 으로 → 로, 과 → 와. 조사가 아니면 빈 문자열
+    std::string canonical(const std::string& text);
+
+    // 오류 문장에 적는 꼴: 을 → 을/를
+    std::string describe(const std::string& canonicalParticle);
+
+    // 이름에 붙은 문법 낱말(끝까지, 명단에서)과 조사(명단에, 이름을)를 따로 떼고, 조사 토큰에 종류를 매긴다.
+    // 떼지 않으면 어차피 파스 오류가 나는 자리만 건드리므로, 전부터 돌던 코드의 뜻은 바뀌지 않는다.
+    TokenList separate(const TokenList& tokens, const KnownNames& names);
+
+} // namespace particles
+
+#endif // PARTICLES_H

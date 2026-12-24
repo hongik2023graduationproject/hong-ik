@@ -2,6 +2,7 @@
 #define PARSER_H
 
 #include "syntax/ast/program.h"
+#include "syntax/particles.h"
 #include "syntax/token.h"
 #include <map>
 #include <memory>
@@ -29,6 +30,9 @@ private:
     int expressionNesting_ = 0;
     // 방금 끝난 하위 parseExpression들이 만든 AST 깊이의 최댓값. 왼쪽 결합 체인처럼 루프로 깊어지는 식까지 센다.
     int nestedExpressionDepth_ = 0;
+
+    // 문자열 보간 안의 식도 바깥에서 선언한 이름을 본다.
+    std::shared_ptr<KnownNames> names_ = std::make_shared<KnownNames>();
 
     std::vector<ParseDiagnostic> diagnostics;
     std::vector<std::shared_ptr<Token>> tokens;
@@ -75,7 +79,8 @@ private:
 
     void parseParameters(std::vector<std::shared_ptr<Token>>& types,
         std::vector<std::shared_ptr<IdentifierExpression>>& names, std::vector<bool>& optionals,
-        std::vector<std::shared_ptr<Expression>>& defaults);
+        std::vector<std::shared_ptr<Expression>>& defaults, bool takesParticles = false);
+    void checkParameterParticle(std::vector<std::string>& taken, bool takesParticles);
     bool skipOptionalMark();
     bool anotherItemFollows(TokenType closing);
 
@@ -92,7 +97,7 @@ private:
 
     std::shared_ptr<TryCatchStatement> parseTryCatchStatement();
 
-    std::shared_ptr<FunctionStatement> parseFunctionStatement();
+    std::shared_ptr<FunctionStatement> parseFunctionStatement(bool isMethod = false);
 
     std::shared_ptr<ImportStatement> parseImportStatement();
 
@@ -147,6 +152,7 @@ private:
         {TokenType::LBRACKET, &Parser::parseIndexExpression},
         {TokenType::LPAREN, &Parser::parseCallInfixExpression},
         {TokenType::DOT, &Parser::parseMemberAccessExpression},
+        {TokenType::의, &Parser::parsePossessive},
         {TokenType::INCREMENT, &Parser::parsePostfixExpression},
         {TokenType::DECREMENT, &Parser::parsePostfixExpression},
     };
@@ -186,9 +192,22 @@ private:
         {TokenType::BITWISE_AND, Precedence::BITWISE_AND_P},
         {TokenType::BITWISE_OR, Precedence::BITWISE_OR_P},
         {TokenType::DOT, Precedence::MEMBER},
+        {TokenType::의, Precedence::PREFIX}, // -3의 절대값은 (-3)의 절대값
     };
 
     std::shared_ptr<Expression> parseExpression(Precedence precedence);
+
+    // 연산자로 이은 식. 조사로 부르는 문장(명단에 3을 추가)은 parseExpression이 이것을 이어서 만든다.
+    std::shared_ptr<Expression> parseOperatorExpression(Precedence precedence);
+
+    struct ParticleArgument {
+        std::shared_ptr<Token> particle;
+        std::shared_ptr<Expression> value;
+    };
+    std::shared_ptr<Expression> parseSentence(std::shared_ptr<Expression> first);
+    std::shared_ptr<Expression> callWithParticles(
+        const std::shared_ptr<IdentifierExpression>& function, const std::vector<ParticleArgument>& arguments) const;
+    std::shared_ptr<Expression> parsePossessive(std::shared_ptr<Expression> owner);
 
     std::shared_ptr<Expression> parseInfixExpression(std::shared_ptr<Expression> left);
 

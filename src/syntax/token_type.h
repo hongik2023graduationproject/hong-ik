@@ -79,6 +79,9 @@ enum class TokenType {
     까지, // to (for range loop)
     생산, // yield (generator)
 
+    조사, // 을, 에게 … 렉서가 아니라 particles::separate가 매긴다
+    의, // 명단의 길이
+
     BITWISE_AND, // &
     LOGICAL_AND, // &&
     BITWISE_OR, // |

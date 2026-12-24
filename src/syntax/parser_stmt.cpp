@@ -2,6 +2,7 @@
 #include "syntax/keywords.h"
 #include "syntax/parse_error.h"
 #include "syntax/parser.h"
+#include <algorithm>
 #include <stdexcept>
 
 using namespace std;
@@ -14,8 +15,7 @@ shared_ptr<Statement> Parser::parseStatement() {
         throw KeywordAsNameException(*next_token);
     }
     // Optional 변수 선언: 정수? x = 없음
-    if (isTypeKeyword(current_token->type) && next_token != nullptr
-        && next_token->type == TokenType::QUESTION) {
+    if (isTypeKeyword(current_token->type) && next_token != nullptr && next_token->type == TokenType::QUESTION) {
         return parseInitializationStatement();
     }
     // 변수 선언: 정수 x = 10, 정수 x, 정수 y = 1, 2
@@ -61,7 +61,7 @@ shared_ptr<Statement> Parser::parseStatement() {
         const long long startLine = current_token->line;
         skipToken(TokenType::중단);
         skipToken(TokenType::NEW_LINE);
-        auto stmt = make_shared<BreakStatement>();
+        auto stmt  = make_shared<BreakStatement>();
         stmt->line = startLine;
         return stmt;
     }
@@ -69,12 +69,11 @@ shared_ptr<Statement> Parser::parseStatement() {
         const long long startLine = current_token->line;
         skipToken(TokenType::계속);
         skipToken(TokenType::NEW_LINE);
-        auto stmt = make_shared<ContinueStatement>();
+        auto stmt  = make_shared<ContinueStatement>();
         stmt->line = startLine;
         return stmt;
     }
-    if (current_token->type == TokenType::함수 && next_token != nullptr
-        && next_token->type == TokenType::IDENTIFIER) {
+    if (current_token->type == TokenType::함수 && next_token != nullptr && next_token->type == TokenType::IDENTIFIER) {
         return parseFunctionStatement();
     }
     if (current_token->type == TokenType::가져오기) {
@@ -115,7 +114,7 @@ shared_ptr<Statement> Parser::parseInitializationStatement() {
 
 // 선언의 '=' 앞부분: 정수 x, 정수? x
 shared_ptr<InitializationStatement> Parser::parseDeclaredName() {
-    auto statement = make_shared<InitializationStatement>();
+    auto statement  = make_shared<InitializationStatement>();
     statement->line = current_token ? current_token->line : 0;
 
     statement->type = current_token;
@@ -128,7 +127,7 @@ shared_ptr<InitializationStatement> Parser::parseDeclaredName() {
     }
 
     checkToken(TokenType::IDENTIFIER);
-    statement->name = current_token->text;
+    statement->name      = current_token->text;
     statement->nameToken = current_token;
     skipToken(TokenType::IDENTIFIER);
     return statement;
@@ -311,8 +310,8 @@ shared_ptr<Statement> Parser::increment(const shared_ptr<Expression>& expression
 shared_ptr<ReturnStatement> Parser::parseReturnStatement() {
     const long long startLine = current_token ? current_token->line : 0;
     skipToken(TokenType::리턴);
-    auto statement       = make_shared<ReturnStatement>();
-    statement->line      = startLine;
+    auto statement  = make_shared<ReturnStatement>();
+    statement->line = startLine;
     if (current_token != nullptr && current_token->type == TokenType::NEW_LINE) {
         auto nothing          = make_shared<NullLiteral>();
         nothing->line         = startLine;
@@ -328,7 +327,7 @@ shared_ptr<ReturnStatement> Parser::parseReturnStatement() {
 }
 
 shared_ptr<BlockStatement> Parser::parseBlockStatement() {
-    auto statement = make_shared<BlockStatement>();
+    auto statement  = make_shared<BlockStatement>();
     statement->line = current_token ? current_token->line : 0;
     skipToken(TokenType::START_BLOCK);
 
@@ -395,7 +394,7 @@ shared_ptr<IfStatement> Parser::parseIfStatement() {
 
 // '만약 조건 라면:' + 본문 블록. else 부분은 parseIfStatement가 붙인다.
 shared_ptr<IfStatement> Parser::parseIfHead() {
-    auto statement = make_shared<IfStatement>();
+    auto statement  = make_shared<IfStatement>();
     statement->line = current_token->line;
     skipToken(TokenType::만약);
     statement->condition = parseExpression(Precedence::LOWEST);
@@ -410,7 +409,7 @@ shared_ptr<IfStatement> Parser::parseIfHead() {
 
 // 반복 조건 동안:
 shared_ptr<WhileStatement> Parser::parseWhileStatement() {
-    auto statement = make_shared<WhileStatement>();
+    auto statement  = make_shared<WhileStatement>();
     statement->line = current_token->line;
     skipToken(TokenType::반복);
     statement->condition = parseExpression(Precedence::LOWEST);
@@ -426,7 +425,7 @@ shared_ptr<WhileStatement> Parser::parseWhileStatement() {
 
 // 각각 정수 원소 배열 에서:
 shared_ptr<ForEachStatement> Parser::parseForEachStatement() {
-    auto statement = make_shared<ForEachStatement>();
+    auto statement  = make_shared<ForEachStatement>();
     statement->line = current_token->line;
     skipToken(TokenType::각각);
 
@@ -437,7 +436,7 @@ shared_ptr<ForEachStatement> Parser::parseForEachStatement() {
 
     checkToken(TokenType::IDENTIFIER);
     statement->elementName = current_token->text;
-    statement->nameToken = current_token;
+    statement->nameToken   = current_token;
     skipToken(TokenType::IDENTIFIER);
 
     // 반복 대상 표현식
@@ -458,7 +457,7 @@ shared_ptr<ForEachStatement> Parser::parseForEachStatement() {
 // 실패 오류:
 //     ...
 shared_ptr<TryCatchStatement> Parser::parseTryCatchStatement() {
-    auto statement = make_shared<TryCatchStatement>();
+    auto statement  = make_shared<TryCatchStatement>();
     statement->line = current_token->line;
     skipToken(TokenType::시도);
     skipToken(TokenType::COLON);
@@ -480,7 +479,8 @@ shared_ptr<TryCatchStatement> Parser::parseTryCatchStatement() {
 
 // (타입 이름, 타입? 이름, 타입 이름 = 기본값)
 void Parser::parseParameters(vector<shared_ptr<Token>>& types, vector<shared_ptr<IdentifierExpression>>& names,
-    vector<bool>& optionals, vector<shared_ptr<Expression>>& defaults) {
+    vector<bool>& optionals, vector<shared_ptr<Expression>>& defaults, bool takesParticles) {
+    vector<string> taken;
     skipToken(TokenType::LPAREN);
     while (current_token != nullptr && current_token->type != TokenType::RPAREN) {
         types.push_back(current_token);
@@ -494,6 +494,7 @@ void Parser::parseParameters(vector<shared_ptr<Token>>& types, vector<shared_ptr
         name->token = current_token;
         names.push_back(name);
         skipToken(TokenType::IDENTIFIER);
+        checkParameterParticle(taken, takesParticles);
 
         defaults.push_back(nullptr);
         if (current_token != nullptr && current_token->type == TokenType::ASSIGN) {
@@ -509,6 +510,27 @@ void Parser::parseParameters(vector<shared_ptr<Token>>& types, vector<shared_ptr
     skipToken(TokenType::RPAREN);
 }
 
+// 매개변수 이름 뒤의 조사: 문자 내용 을. 부를 때 쓰는 표는 KnownNames::collect가 만든다.
+void Parser::checkParameterParticle(vector<string>& taken, bool takesParticles) {
+    const string particle = current_token == nullptr ? "" : particles::canonical(current_token->text);
+    if (particle.empty() || particle == "의") {
+        return;
+    }
+    const auto fail = [&](const string& message) {
+        return ParseError("[줄 " + to_string(current_token->line) + "] " + message, current_token->line,
+            current_token->column, current_token->endColumn);
+    };
+    if (!takesParticles) {
+        throw fail("메서드와 생성자의 매개변수에는 조사를 적을 수 없습니다. 함수에만 적습니다.");
+    }
+    if (ranges::find(taken, particle) != taken.end()) {
+        throw fail(
+            "조사 '" + particles::describe(particle) + "'이 두 번 나왔습니다. 매개변수마다 다른 조사를 적습니다.");
+    }
+    taken.push_back(particle);
+    setNextToken();
+}
+
 // 타입 뒤의 '?'가 있으면 건너뛰고 true
 bool Parser::skipOptionalMark() {
     if (current_token == nullptr || current_token->type != TokenType::QUESTION) {
@@ -519,18 +541,18 @@ bool Parser::skipOptionalMark() {
 }
 
 // 함수 이름(타입 파라미터, 타입 파라미터2) -> 리턴타입:
-shared_ptr<FunctionStatement> Parser::parseFunctionStatement() {
-    auto statement = make_shared<FunctionStatement>();
+shared_ptr<FunctionStatement> Parser::parseFunctionStatement(bool isMethod) {
+    auto statement  = make_shared<FunctionStatement>();
     statement->line = current_token->line;
     skipToken(TokenType::함수);
 
     checkToken(TokenType::IDENTIFIER);
-    statement->name = current_token->text;
+    statement->name      = current_token->text;
     statement->nameToken = current_token;
     skipToken(TokenType::IDENTIFIER);
 
-    parseParameters(
-        statement->parameterTypes, statement->parameters, statement->parameterOptionals, statement->defaultValues);
+    parseParameters(statement->parameterTypes, statement->parameters, statement->parameterOptionals,
+        statement->defaultValues, !isMethod);
 
     // 리턴 타입 (선택)
     if (current_token->type == TokenType::RIGHT_ARROW) {
@@ -560,7 +582,7 @@ shared_ptr<FunctionStatement> Parser::parseFunctionStatement() {
 //     기본:
 //         ...
 shared_ptr<MatchStatement> Parser::parseMatchStatement() {
-    auto statement = make_shared<MatchStatement>();
+    auto statement  = make_shared<MatchStatement>();
     statement->line = current_token->line;
     skipToken(TokenType::비교);
     statement->subject = parseExpression(Precedence::LOWEST);
@@ -577,18 +599,15 @@ shared_ptr<MatchStatement> Parser::parseMatchStatement() {
             std::shared_ptr<Expression> caseValue;
 
             // 타입 패턴: 경우 정수:, 경우 실수:, 경우 문자:, 경우 논리:, 경우 배열:, 경우 사전:
-            if (current_token != nullptr &&
-                (current_token->type == TokenType::정수 ||
-                 current_token->type == TokenType::실수 ||
-                 current_token->type == TokenType::문자 ||
-                 current_token->type == TokenType::논리 ||
-                 current_token->type == TokenType::배열 ||
-                 current_token->type == TokenType::사전) &&
-                next_token != nullptr && next_token->type == TokenType::COLON) {
-                auto typePattern = std::make_shared<TypePatternExpression>();
-                typePattern->line = current_token->line;
+            if (current_token != nullptr
+                && (current_token->type == TokenType::정수 || current_token->type == TokenType::실수
+                    || current_token->type == TokenType::문자 || current_token->type == TokenType::논리
+                    || current_token->type == TokenType::배열 || current_token->type == TokenType::사전)
+                && next_token != nullptr && next_token->type == TokenType::COLON) {
+                auto typePattern       = std::make_shared<TypePatternExpression>();
+                typePattern->line      = current_token->line;
                 typePattern->typeToken = current_token;
-                caseValue = typePattern;
+                caseValue              = typePattern;
                 setNextToken(); // skip type keyword
             } else {
                 caseValue = parseExpression(Precedence::LOWEST);
@@ -597,12 +616,12 @@ shared_ptr<MatchStatement> Parser::parseMatchStatement() {
                 // 범위 패턴: 경우 1~5:
                 if (current_token != nullptr && current_token->type == TokenType::TILDE) {
                     setNextToken(); // skip ~
-                    auto endExpr = parseExpression(Precedence::LOWEST);
-                    auto rangePattern = std::make_shared<RangePatternExpression>();
-                    rangePattern->line = caseValue ? caseValue->line : 0;
+                    auto endExpr        = parseExpression(Precedence::LOWEST);
+                    auto rangePattern   = std::make_shared<RangePatternExpression>();
+                    rangePattern->line  = caseValue ? caseValue->line : 0;
                     rangePattern->start = caseValue;
-                    rangePattern->end = endExpr;
-                    caseValue = rangePattern;
+                    rangePattern->end   = endExpr;
+                    caseValue           = rangePattern;
                     setNextToken();
                 }
             }
@@ -643,12 +662,12 @@ shared_ptr<MatchStatement> Parser::parseMatchStatement() {
 //     함수 메서드(타입 파라미터) -> 리턴타입:
 //         ...
 shared_ptr<ClassStatement> Parser::parseClassStatement() {
-    auto statement = make_shared<ClassStatement>();
+    auto statement  = make_shared<ClassStatement>();
     statement->line = current_token->line;
     skipToken(TokenType::클래스);
 
     checkToken(TokenType::IDENTIFIER);
-    statement->name = current_token->text;
+    statement->name      = current_token->text;
     statement->nameToken = current_token;
     skipToken(TokenType::IDENTIFIER);
 
@@ -700,7 +719,7 @@ shared_ptr<ClassStatement> Parser::parseClassStatement() {
 
         // 메서드: 함수 이름(타입 파라미터) -> 리턴타입:
         if (current_token->type == TokenType::함수) {
-            statement->methods.push_back(parseFunctionStatement());
+            statement->methods.push_back(parseFunctionStatement(/*isMethod=*/true));
             continue;
         }
 
@@ -713,7 +732,7 @@ shared_ptr<ClassStatement> Parser::parseClassStatement() {
 
 // 반복 정수 i = 0 부터 10 까지:
 shared_ptr<ForRangeStatement> Parser::parseForRangeStatement() {
-    auto statement = make_shared<ForRangeStatement>();
+    auto statement  = make_shared<ForRangeStatement>();
     statement->line = current_token->line;
     skipToken(TokenType::반복);
 
@@ -721,7 +740,7 @@ shared_ptr<ForRangeStatement> Parser::parseForRangeStatement() {
     setNextToken();
 
     checkToken(TokenType::IDENTIFIER);
-    statement->varName = current_token->text;
+    statement->varName   = current_token->text;
     statement->nameToken = current_token;
     skipToken(TokenType::IDENTIFIER);
 
@@ -764,7 +783,7 @@ shared_ptr<ForRangeStatement> Parser::parseForRangeStatement() {
 
 // 가져오기 "파일명.hik"
 shared_ptr<ImportStatement> Parser::parseImportStatement() {
-    auto statement = make_shared<ImportStatement>();
+    auto statement  = make_shared<ImportStatement>();
     statement->line = current_token ? current_token->line : 0;
     skipToken(TokenType::가져오기);
     checkToken(TokenType::STRING);
@@ -777,8 +796,8 @@ shared_ptr<ImportStatement> Parser::parseImportStatement() {
 shared_ptr<YieldStatement> Parser::parseYieldStatement() {
     const long long startLine = current_token ? current_token->line : 0;
     skipToken(TokenType::생산);
-    auto statement = make_shared<YieldStatement>();
-    statement->line = startLine;
+    auto statement        = make_shared<YieldStatement>();
+    statement->line       = startLine;
     statement->expression = parseExpression(Precedence::LOWEST);
     setNextToken();
     skipToken(TokenType::NEW_LINE);
