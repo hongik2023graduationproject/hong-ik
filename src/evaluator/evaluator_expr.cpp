@@ -58,6 +58,9 @@ shared_ptr<Object> Evaluator::evalExpression(Expression* expression, Environment
     if (auto* member_access = dynamic_cast<MemberAccessExpression*>(expression)) {
         return evalMemberAccessExpression(member_access, environment);
     }
+    if (auto* possessive = dynamic_cast<PossessiveExpression*>(expression)) {
+        return evalPossessiveExpression(possessive, environment);
+    }
     if (auto* method_call = dynamic_cast<MethodCallExpression*>(expression)) {
         return evalMethodCallExpression(method_call, environment);
     }
@@ -206,6 +209,28 @@ shared_ptr<Object> Evaluator::evalMemberAccessExpression(MemberAccessExpression*
     auto obj = eval(member_access->object.get(), environment);
     return evalMemberAccess(obj, member_access->member);
 
+}
+
+shared_ptr<Object> Evaluator::evalPossessiveExpression(PossessiveExpression* possessive, Environment* environment) {
+    auto owner         = eval(possessive->owner.get(), environment);
+    const string& name = possessive->name->name;
+    if (auto* instance = dynamic_cast<Instance*>(owner.get())) {
+        if (auto field = instance->fields->Get(name)) {
+            return field;
+        }
+        const auto& methods = instance->classDef->methodNames;
+        if (ranges::find(methods, name) != methods.end()) {
+            return evalMethodCall(owner, name, {}, environment);
+        }
+    }
+    if (isHigherOrderCall(name, 1) && environment->Get(name) == nullptr) {
+        return evalHigherOrderCall(name, {owner});
+    }
+    auto function = eval(possessive->name.get(), environment);
+    if (dynamic_cast<ClassDef*>(function.get())) {
+        return instantiateClass(function, {owner}, environment);
+    }
+    return applyFunction(function, {owner});
 }
 
 shared_ptr<Object> Evaluator::evalMethodCallExpression(MethodCallExpression* method_call, Environment* environment) {

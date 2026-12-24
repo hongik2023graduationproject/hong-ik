@@ -125,6 +125,10 @@ void Compiler::compileExpressionNode(Expression* expr) {
         compileMethodCall(e);
         return;
     }
+    if (auto* e = dynamic_cast<PossessiveExpression*>(expr)) {
+        compilePossessive(e);
+        return;
+    }
     if (auto* e = dynamic_cast<IndexExpression*>(expr)) {
         compileIndex(e);
         return;
@@ -499,6 +503,21 @@ void Compiler::compileMethodCall(MethodCallExpression* expr) {
     uint16_t nameIdx      = identifierConstant(expr->method);
     chunk().emitOpAndUint16(callParent ? OpCode::OP_INVOKE_PARENT : OpCode::OP_INVOKE, nameIdx, 0);
     chunk().emitByte(static_cast<uint8_t>(expr->arguments.size()), 0);
+}
+
+
+// 앞말이 객체인지는 실행해야 안다. 필드나 메서드가 없을 때 갈 함수 호출을 뒤에 붙여 둔다.
+void Compiler::compilePossessive(PossessiveExpression* expr) {
+    compileExpression(expr->owner.get());
+    chunk().emitOpAndUint16(OpCode::OP_POSSESS, identifierConstant(expr->name->name), expr->line);
+    const size_t owned = chunk().code.size();
+    chunk().emitByte(0xff, expr->line);
+    chunk().emitByte(0xff, expr->line);
+    compileIdentifier(expr->name->name, expr->line);
+    chunk().emitOp(OpCode::OP_SWAP, expr->line);
+    chunk().emitOp(OpCode::OP_CALL, expr->line);
+    chunk().emitByte(1, expr->line);
+    chunk().patchJump(owned);
 }
 
 

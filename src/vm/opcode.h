@@ -71,6 +71,7 @@ enum class OpCode : uint8_t {
     OP_GET_MEMBER, // [uint16 nameIdx]
     OP_SET_MEMBER, // [uint16 nameIdx] pop value, pop instance, push value
     OP_INVOKE, // [uint16 nameIdx] [uint8 argCount]
+    OP_POSSESS, // [uint16 nameIdx] [uint16 offset] 맨 위 객체에 그 필드나 메서드가 있으면 값으로 바꾸고 건너뛴다
     OP_INVOKE_PARENT, // [uint16 nameIdx] [uint8 argCount] 메서드를 정의한 클래스의 부모에서 찾는다
 
     // 예외 처리
@@ -85,6 +86,7 @@ enum class OpCode : uint8_t {
     // 스택
     OP_POP,
     OP_DUP,
+    OP_SWAP,
     OP_DUP2, // 위의 두 값을 순서대로 복사 (배열[번호] += 값)
 
     // 문자열 보간

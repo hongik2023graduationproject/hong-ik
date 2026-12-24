@@ -105,6 +105,17 @@ public:
     }
 };
 
+// 철수의 잔액: 객체에 그 이름의 필드나 메서드가 있으면 그것, 없으면 함수 호출 잔액(철수)
+class PossessiveExpression : public Expression {
+public:
+    std::shared_ptr<Expression> owner;
+    std::shared_ptr<IdentifierExpression> name;
+
+    std::string String() override {
+        return owner->String() + "의 " + name->name;
+    }
+};
+
 class IndexExpression : public Expression {
 public:
     std::shared_ptr<Expression> name;

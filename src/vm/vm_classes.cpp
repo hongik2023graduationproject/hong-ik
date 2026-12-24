@@ -184,6 +184,27 @@ void VM::opInvoke() {
     throw RuntimeException("메서드 호출은 인스턴스에서만 사용할 수 있습니다.", currentLine());
 }
 
+void VM::opPossess() {
+    auto& frame      = currentFrame();
+    uint16_t nameIdx = readUint16();
+    uint16_t offset  = readUint16();
+    const auto& name =
+        static_cast<String*>(checkedConstant(frame.function->constants, nameIdx, currentLine()).get())->value;
+    auto* instance = peek(0).isObject() ? dynamic_cast<Instance*>(peek(0).asObject().get()) : nullptr;
+    auto* classDef = instance ? dynamic_cast<CompiledClassDef*>(instance->classDef.get()) : nullptr;
+    if (!classDef) {
+        return;
+    }
+    if (auto field = instance->fields->Get(name)) {
+        frame.ip += offset;
+        pop();
+        push(VMValue::fromObject(field));
+    } else if (classDef->compiledMethods.contains(name)) {
+        frame.ip += offset;
+        callMethod(classDef, name, 0);
+    }
+}
+
 void VM::callMethod(const CompiledClassDef* classDef, const string& name, uint8_t argCount) {
     auto it              = classDef->compiledMethods.find(name);
     const bool construct = name == "생성" && classDef->compiledConstructor; // 부모.생성(…)

@@ -45,8 +45,9 @@ namespace {
         case OpCode::OP_INVOKE_PARENT:
         case OpCode::OP_RANGE_CONTINUES:
             return 3; // uint16 + uint8
-        case OpCode::OP_JUMP_IF_PASSED:
-            return 4; // uint16 slot + uint16 offset
+        case OpCode::OP_JUMP_IF_PASSED: // uint16 slot + uint16 offset
+        case OpCode::OP_POSSESS:        // uint16 nameIdx + uint16 offset
+            return 4;
         case OpCode::OP_CLOSURE:
             return -1; // uint16 constIdx + uint8 count + count * (uint8 + uint16)
         case OpCode::OP_NULL:
@@ -79,6 +80,7 @@ namespace {
         case OpCode::OP_POP:
         case OpCode::OP_DUP:
         case OpCode::OP_DUP2:
+        case OpCode::OP_SWAP:
         case OpCode::OP_RANGE_CHECK: // opRangeCheck는 read* 호출 없음 — 피연산자 0
         case OpCode::OP_ASSERT_BOOL:
         case OpCode::OP_CASE_EQUAL:
@@ -90,7 +92,8 @@ namespace {
 
     bool isJump(OpCode op) {
         return op == OpCode::OP_JUMP || op == OpCode::OP_JUMP_IF_FALSE || op == OpCode::OP_ITER_NEXT
-            || op == OpCode::OP_TRY_BEGIN || op == OpCode::OP_LOOP || op == OpCode::OP_JUMP_IF_PASSED;
+            || op == OpCode::OP_TRY_BEGIN || op == OpCode::OP_LOOP || op == OpCode::OP_JUMP_IF_PASSED
+            || op == OpCode::OP_POSSESS;
     }
 
     uint16_t readU16(const std::vector<uint8_t>& code, size_t pos) {

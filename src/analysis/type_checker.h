@@ -87,6 +87,9 @@ private:
     void checkClassBody(ClassStatement& cls);
     std::shared_ptr<Type> inferExpression(const std::shared_ptr<Expression>& expr);
     std::shared_ptr<Type> inferCallExpression(CallExpression& call);
+    std::shared_ptr<Type> inferPossessive(PossessiveExpression& possessive);
+    std::shared_ptr<Type> inferCallResult(const std::string& calleeName, const std::shared_ptr<Type>& calleeType,
+        const std::vector<std::shared_ptr<Type>>& argTypes);
     std::shared_ptr<Type> inferInfixExpression(InfixExpression& infix);
     // `x != 없음`(then측) / `x == 없음`(else측) 패턴에서 좁힘 대상 수집. `&&`는 then측만 재귀.
     void collectNarrowings(const std::shared_ptr<Expression>& cond, bool forThen,

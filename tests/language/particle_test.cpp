@@ -68,6 +68,45 @@ TEST(ParticleCallTest, ParticleAfterLambdaBelongsToTheSentence) {
     expectSameOutputOnBoth("배열 명단 = [3, 1]\n(명단을 함수(정수 x) x * x로 매핑)을 출력\n", "[9, 1]\n");
 }
 
+namespace {
+    const std::string kAccount = "클래스 계좌:\n    문자 주인\n    정수 잔액\n    계좌? 짝\n"
+                                 "    생성(문자 주인):\n        자기의 주인 = 주인\n        자기.잔액 = 100\n"
+                                 "    함수 소개() -> 문자:\n        리턴 \"{자기의 주인} {자기의 잔액}원\"\n"
+                                 "    함수 입금(정수 금액):\n        자기의 잔액 += 금액\n"
+                                 "계좌 철수 = 계좌(\"철수\")\n";
+}
+
+TEST(ParticleCallTest, PossessiveReadsFieldsAndMethods) {
+    expectSameOutputOnBoth(kAccount
+                               + "철수.입금(50)\n철수의 잔액을 출력\n철수의 소개를 출력\n\"{철수의 주인}님\"을 출력\n"
+                                 "만약 철수의 잔액 > 100 라면:\n    철수의 주인의 길이를 출력\n",
+        "150\n철수 150원\n철수님\n2\n");
+}
+
+TEST(ParticleCallTest, PossessiveFieldsMayBeAssigned) {
+    expectSameOutputOnBoth(kAccount
+                               + "계좌 영희 = 계좌(\"영희\")\n철수의 잔액 = 5\n철수의 잔액 += 2\n철수의 잔액++\n"
+                                 "철수의 잔액, 영희의 잔액 = 영희의 잔액, 철수의 잔액\n"
+                                 "출력(철수의 잔액, 영희의 잔액)\n철수의 짝 = 영희\n철수의 짝의 주인을 출력\n",
+        "100 8\n영희\n");
+}
+
+// 깨지면: 필드 이름이 '길이'인 클래스를 하나 만들었다고 배열의 길이를 읽는 코드가 망가진다.
+TEST(ParticleCallTest, PossessiveChoosesByTheOwner) {
+    expectSameOutputOnBoth("클래스 끈:\n    정수 길이\n    생성():\n        자기.길이 = 70\n"
+                           "끈 줄 = 끈()\n배열 명단 = [1, 2]\n함수 두배(끈 것) -> 정수:\n    리턴 것의 길이 * 2\n"
+                           "출력(줄의 길이, 명단의 길이, 줄의 두배)\n",
+        "70 2 140\n");
+}
+
+TEST(ParticleCallTest, PossessiveErrors) {
+    expectError(kAccount + "철수의 잔엑을 출력\n", "'잔엑'을 찾을 수 없습니다");
+    expectError(kAccount + "철수의 입금을 출력\n", "입금");
+    expectError("클래스 가:\n    함수 말() -> 정수:\n        리턴 1\n클래스 나 < 가:\n"
+                "    함수 말() -> 정수:\n        리턴 부모의 말\n",
+        "'부모' 뒤에는 '의' 대신 점을 씁니다");
+}
+
 TEST(ParticleCallTest, WholeOperatorExpressionIsTheArgument) {
     expectSameOutputOnBoth("정수 점수 = 3\n점수 + 1을 출력\n[1, 2]를 출력\n(점수 * 2)를 출력\n", "4\n[1, 2]\n6\n");
 }
