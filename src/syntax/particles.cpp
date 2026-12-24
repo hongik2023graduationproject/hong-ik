@@ -4,6 +4,8 @@
 #include "common/similar_name.h"
 #include "common/utf8.h"
 #include "syntax/keywords.h"
+#include "syntax/lexer.h"
+#include "syntax/parse_error.h"
 #include <algorithm>
 #include <array>
 #include <optional>
@@ -13,7 +15,8 @@ using namespace std;
 namespace {
 
     // 붙은 조사는 긴 것부터 맞춰 본다: '철수에게'는 '철수에 + 게'가 아니다.
-    constexpr array<const char*, 10> kParticles = {"에게", "에서", "으로", "을", "를", "로", "와", "과", "에", "의"};
+    constexpr array<const char*, 12> kParticles = {
+        "에게", "에서", "으로", "을", "를", "로", "와", "과", "에", "의", "이", "가"};
 
     bool isBracketOrSign(TokenType type) {
         return type == TokenType::LPAREN || type == TokenType::LBRACKET || type == TokenType::MINUS;
@@ -53,6 +56,11 @@ namespace {
 
     bool isParticleText(const string& text) {
         return ranges::find(kParticles, text) != kParticles.end();
+    }
+
+    // '높이', '평가'처럼 이 글자로 끝나는 이름이 많아 앞말이 선언된 이름일 때만 뗀다.
+    bool needsDeclaredStem(const string& particle) {
+        return particle == "이" || particle == "가";
     }
 
     // 앞말의 받침에 맞는 꼴인지. 한글로 끝나지 않는 앞말(x, 3)은 어느 꼴이든 받는다.
@@ -288,8 +296,11 @@ namespace {
             const Token& token = *tokens[i];
             const bool isWord  = token.type == TokenType::IDENTIFIER || token.type == TokenType::에서;
             const auto next    = at(i + 1);
+            // 이름 뒤에서는 '가'라는 변수일 수도 있지만, 리터럴이나 괄호 뒤에는 이름이 올 수 없다.
+            const bool isName =
+                i > 0 && tokens[i - 1]->type == TokenType::IDENTIFIER && names.declared.contains(token.text);
             return isWord && isParticleText(token.text) && i > 0 && endsValue(tokens[i - 1]->type)
-                && (startsValue(next) || isBracketOrSign(next)) && !names.declared.contains(token.text);
+                && (startsValue(next) || isBracketOrSign(next)) && !isName;
         }
 
         // 이름 끝에 붙은 조사. 뗄 수 없으면 빈 문자열
@@ -310,7 +321,7 @@ namespace {
                 }
                 const string stem = token.text.substr(0, token.text.size() - particle.size());
                 const bool known  = names.declared.contains(stem) || keywords().contains(stem);
-                if (known || (!opensValue && fits(stem, particle))) {
+                if (known || (!opensValue && !needsDeclaredStem(particle) && fits(stem, particle))) {
                     return particle;
                 }
             }
@@ -328,6 +339,9 @@ KnownNames::KnownNames()
           {"설정", {"에", "을", "로"}},
           {"삭제", {"에서", "을"}},
           {"찾기", {"에서", "을"}},
+          {"포함", {"에", "이"}},
+          {"시작확인", {"이", "로"}},
+          {"끝확인", {"이", "로"}},
           {"정렬", {"을", "로"}},
           {"합치기", {"을", "로"}},
           {"분리", {"을", "로"}},
@@ -337,7 +351,38 @@ KnownNames::KnownNames()
           {"걸러내기", {"을", "로"}},
       } {}
 
-void KnownNames::collect(const TokenList& tokens) {
+void KnownNames::collect(const TokenList& tokens, const SourceReader& readImport) {
+    unreadImports.clear();
+    if (readImport) {
+        unordered_set<string> seen;
+        collectImports(tokens, readImport, seen);
+    }
+    collectDeclared(tokens); // 같은 이름이면 이 파일의 선언이 이긴다
+}
+
+void KnownNames::collectImports(const TokenList& tokens, const SourceReader& readImport, unordered_set<string>& seen) {
+    for (size_t i = 0; i + 1 < tokens.size(); i++) {
+        const string& path = tokens[i + 1]->text;
+        if (tokens[i]->type != TokenType::가져오기 || tokens[i + 1]->type != TokenType::STRING
+            || !seen.insert(path).second) {
+            continue;
+        }
+        const auto source = readImport(path);
+        if (!source) {
+            unreadImports.push_back(path);
+            continue;
+        }
+        try {
+            const auto imported = Lexer().Tokenize(utf8::toCodePoints(*source + "\n"));
+            collectImports(imported, readImport, seen);
+            collectDeclared(imported);
+        } catch (const ParseError&) {
+            // 가져온 파일의 문법 오류는 그 파일을 실행할 때 줄 번호와 함께 알린다.
+        }
+    }
+}
+
+void KnownNames::collectDeclared(const TokenList& tokens) {
     const auto at = [&](size_t i) { return i < tokens.size() ? tokens[i]->type : TokenType::END_OF_FILE; };
     int depth     = 0;
     vector<int> classBodies;
@@ -364,7 +409,7 @@ void KnownNames::collect(const TokenList& tokens) {
                                || previous == TokenType::실패;
         const bool typedByClass = previous == TokenType::IDENTIFIER
                                && (next == TokenType::ASSIGN || next == TokenType::COMMA || next == TokenType::RPAREN);
-        if ((typed || typedByClass) && !isParticleText(name)) {
+        if (typed || (typedByClass && !isParticleText(name))) { // (고양이 대상 을,)의 '을'은 이름이 아니다
             declared.insert(name);
         }
 
@@ -412,6 +457,9 @@ namespace particles {
         if (text == "으로") {
             return "로";
         }
+        if (text == "가") {
+            return "이";
+        }
         if (text == "과") {
             return "와";
         }
@@ -421,6 +469,9 @@ namespace particles {
     string describe(const string& canonicalParticle) {
         if (canonicalParticle == "을") {
             return "을/를";
+        }
+        if (canonicalParticle == "이") {
+            return "이/가";
         }
         if (canonicalParticle == "로") {
             return "로/으로";

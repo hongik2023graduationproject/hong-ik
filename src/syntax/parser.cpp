@@ -7,7 +7,7 @@
 using namespace std;
 
 shared_ptr<Program> Parser::Parsing(const std::vector<std::shared_ptr<Token>>& tokens) {
-    names_->collect(tokens);
+    names_->collect(tokens, readImport_);
     this->tokens = particles::separate(tokens, *names_);
     initialization();
 

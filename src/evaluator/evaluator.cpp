@@ -3,6 +3,7 @@
 #include "runtime/builtin_registry.h"
 #include "runtime/environment.h"
 #include "runtime/error_message.h"
+#include "runtime/import_reader.h"
 #include "runtime/path_utils.h"
 #include "runtime/runtime_exception.h"
 #include "runtime/type_match.h"
@@ -282,7 +283,7 @@ shared_ptr<Object> Evaluator::evalImport(const string& filename, Environment* en
     }
 
     importedFiles.insert(filename); // 읽은 뒤에 적는다. 못 읽은 파일은 다시 시도할 수 있어야 한다
-    auto parsed = parseSource(fileContent);
+    auto parsed = parseSource(fileContent, importReader(ioCtx));
     if (!parsed.errors.empty()) {
         throw RuntimeException(
             "가져온 파일 " + filename + "에 문법 오류가 있습니다: " + parsed.errors.front(), current_line);

@@ -2,6 +2,7 @@
 
 #include "analysis/type_checker.h"
 #include "common/json_util.h"
+#include "runtime/import_reader.h"
 #include "runtime/runtime_exception.h"
 #include "syntax/source.h"
 #include <sstream>
@@ -86,7 +87,7 @@ std::string WasmInterface::Execute(const std::string& code, long long timeoutMs)
     try {
         ExecutionLimiter limiter(timeoutMs);
 
-        auto parsed = parseSource(code);
+        auto parsed = parseSource(code, importReader(&ioCtx));
         if (!parsed.errors.empty()) {
             throw RuntimeException(parsed.errors.front());
         }

@@ -18,6 +18,9 @@ struct ParseDiagnostic {
 
 class Parser {
 public:
+    Parser() = default;
+    explicit Parser(SourceReader readImport) : readImport_(std::move(readImport)) {}
+
     // 식 AST의 최대 깊이. 파서·컴파일러·평가기·소멸자가 AST 깊이만큼 재귀하므로 이보다 깊으면 파스 오류로 거절한다.
     static constexpr int kMaxExpressionDepth = 3000;
 
@@ -33,6 +36,8 @@ private:
 
     // 문자열 보간 안의 식도 바깥에서 선언한 이름을 본다.
     std::shared_ptr<KnownNames> names_ = std::make_shared<KnownNames>();
+
+    SourceReader readImport_;
 
     std::vector<ParseDiagnostic> diagnostics;
     std::vector<std::shared_ptr<Token>> tokens;
