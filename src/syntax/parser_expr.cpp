@@ -182,14 +182,14 @@ shared_ptr<Expression> Parser::callWithParticles(
     if (ranges::all_of(taken, &string::empty)) {
         if (found == names_->functions.end() && !names_->unreadImports.empty() && arguments.size() != 1) {
             throw particleError(*function->token,
-                withJosa("'" + name + "'", "이", "가") + " 받는 조사를 알 수 없습니다. 파일을 열 수 없습니다: "
-                    + names_->unreadImports.front());
+                withJosa("'" + name + "'", "이", "가")
+                    + " 받는 조사를 알 수 없습니다. 파일을 열 수 없습니다: " + names_->unreadImports.front());
         }
         if (arguments.size() != 1) {
-            throw particleError(*function->token,
-                withJosa("'" + name + "'", "은", "는")
-                    + " 조사를 정하지 않은 함수입니다. 괄호로 부르거나, 선언에 조사를 적습니다. "
-                      "(예: 함수 보내기(문자 내용 을, 문자 사람 에게):)");
+            throw particleError(
+                *function->token, withJosa("'" + name + "'", "은", "는")
+                                      + " 조사를 정하지 않은 함수입니다. 괄호로 부르거나, 선언에 조사를 적습니다. "
+                                        "(예: 함수 보내기(문자 내용 을, 문자 사람 에게):)");
         }
         if (particles::canonical(arguments[0].particle->text) != "을") {
             throw refuse(*arguments[0].particle, particles::describe("을"));

@@ -46,7 +46,7 @@ namespace {
         case OpCode::OP_RANGE_CONTINUES:
             return 3; // uint16 + uint8
         case OpCode::OP_JUMP_IF_PASSED: // uint16 slot + uint16 offset
-        case OpCode::OP_POSSESS:        // uint16 nameIdx + uint16 offset
+        case OpCode::OP_POSSESS: // uint16 nameIdx + uint16 offset
             return 4;
         case OpCode::OP_CLOSURE:
             return -1; // uint16 constIdx + uint8 count + count * (uint8 + uint16)

@@ -93,8 +93,8 @@ enum class OpCode : uint8_t {
     OP_INTERPOLATE, // [uint16 segmentCount]
 
     // 패턴 매칭
-    OP_RANGE_CONTINUES, // [uint16 slot] [uint8 끝 값 포함] slot의 변수, 다음 slot의 끝, 그다음 slot의 간격으로 반복을
-                        // 이어 갈지 push
+    // [uint16 slot] [uint8 끝 값 포함] slot의 변수, 다음 slot의 끝, 그다음 slot의 간격으로 반복을 이어 갈지 push
+    OP_RANGE_CONTINUES,
     OP_CASE_EQUAL, // pop value, pop subject → push bool. OP_EQUAL과 달리 종류가 다르면 오류 없이 false
     OP_RANGE_CHECK, // pop end, pop start, pop subject → push bool (start <= subject <= end)
     OP_TYPE_CHECK, // [uint16 typeIdx] pop subject → push bool (subject의 타입이 typeIdx와 일치)

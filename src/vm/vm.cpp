@@ -157,23 +157,40 @@ shared_ptr<Object> VM::Execute(shared_ptr<CompiledFunction> topLevel) {
 
 static std::string opToSymbol(OpCode op) {
     switch (op) {
-    case OpCode::OP_ADD: return "+";
-    case OpCode::OP_SUB: return "-";
-    case OpCode::OP_MUL: return "*";
-    case OpCode::OP_DIV: return "/";
-    case OpCode::OP_MOD: return "%";
-    case OpCode::OP_POW: return "**";
-    case OpCode::OP_BITWISE_AND: return "&";
-    case OpCode::OP_BITWISE_OR: return "|";
-    case OpCode::OP_EQUAL: return "==";
-    case OpCode::OP_NOT_EQUAL: return "!=";
-    case OpCode::OP_LESS: return "<";
-    case OpCode::OP_GREATER: return ">";
-    case OpCode::OP_LESS_EQUAL: return "<=";
-    case OpCode::OP_GREATER_EQUAL: return ">=";
-    case OpCode::OP_AND: return "&&";
-    case OpCode::OP_OR: return "||";
-    default: return "?";
+    case OpCode::OP_ADD:
+        return "+";
+    case OpCode::OP_SUB:
+        return "-";
+    case OpCode::OP_MUL:
+        return "*";
+    case OpCode::OP_DIV:
+        return "/";
+    case OpCode::OP_MOD:
+        return "%";
+    case OpCode::OP_POW:
+        return "**";
+    case OpCode::OP_BITWISE_AND:
+        return "&";
+    case OpCode::OP_BITWISE_OR:
+        return "|";
+    case OpCode::OP_EQUAL:
+        return "==";
+    case OpCode::OP_NOT_EQUAL:
+        return "!=";
+    case OpCode::OP_LESS:
+        return "<";
+    case OpCode::OP_GREATER:
+        return ">";
+    case OpCode::OP_LESS_EQUAL:
+        return "<=";
+    case OpCode::OP_GREATER_EQUAL:
+        return ">=";
+    case OpCode::OP_AND:
+        return "&&";
+    case OpCode::OP_OR:
+        return "||";
+    default:
+        return "?";
     }
 }
 

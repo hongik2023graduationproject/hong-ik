@@ -27,16 +27,20 @@ namespace {
     // 임시 객체마다 스택을 따로 잡아서, 이 코드가 eval 프레임에 들어가면 16MB 스택에서 재귀 한도(1000)보다
     // 먼저 스택이 넘친다.
     HONGIK_NOINLINE long long checkedIntegerArithmetic(TokenType op, long long lv, long long rv, long long line) {
-        auto result = op == TokenType::PLUS    ? checked_int::add(lv, rv)
-                      : op == TokenType::MINUS ? checked_int::sub(lv, rv)
-                                               : checked_int::mul(lv, rv);
-        if (!result) throw RuntimeException(checked_int::kOverflowMessage, line);
+        auto result = op == TokenType::PLUS  ? checked_int::add(lv, rv)
+                    : op == TokenType::MINUS ? checked_int::sub(lv, rv)
+                                             : checked_int::mul(lv, rv);
+        if (!result) {
+            throw RuntimeException(checked_int::kOverflowMessage, line);
+        }
         return *result;
     }
 
     HONGIK_NOINLINE long long checkedIntegerNegate(long long value, long long line) {
         auto result = checked_int::neg(value);
-        if (!result) throw RuntimeException(checked_int::kOverflowMessage, line);
+        if (!result) {
+            throw RuntimeException(checked_int::kOverflowMessage, line);
+        }
         return *result;
     }
 #undef HONGIK_NOINLINE
@@ -112,9 +116,8 @@ shared_ptr<Object> Evaluator::evalExpression(Expression* expression, Environment
 
 shared_ptr<Object> Evaluator::evalPrefixExpression(PrefixExpression* prefix_expression, Environment* environment) {
     current_line = prefix_expression->token->line;
-    auto right = eval(prefix_expression->right.get(), environment);
+    auto right   = eval(prefix_expression->right.get(), environment);
     return evalPrefixExpression(prefix_expression->token.get(), right);
-
 }
 
 shared_ptr<Object> Evaluator::evalInfixExpression(InfixExpression* infix_expression, Environment* environment) {
@@ -123,29 +126,40 @@ shared_ptr<Object> Evaluator::evalInfixExpression(InfixExpression* infix_express
     // 단축 평가: && 와 || 연산자는 좌항 결과에 따라 우항을 평가하지 않을 수 있음
     if (infix_expression->token->type == TokenType::LOGICAL_AND) {
         auto left = eval(infix_expression->left.get(), environment);
-        auto* lb = dynamic_cast<Boolean*>(left.get());
-        if (!lb) throw RuntimeException("논리곱(&&)의 좌항은 논리 값이어야 합니다.", current_line);
-        if (!lb->value) return make_shared<Boolean>(false);
+        auto* lb  = dynamic_cast<Boolean*>(left.get());
+        if (!lb) {
+            throw RuntimeException("논리곱(&&)의 좌항은 논리 값이어야 합니다.", current_line);
+        }
+        if (!lb->value) {
+            return make_shared<Boolean>(false);
+        }
         auto right = eval(infix_expression->right.get(), environment);
-        auto* rb = dynamic_cast<Boolean*>(right.get());
-        if (!rb) throw RuntimeException("논리곱(&&)의 우항은 논리 값이어야 합니다.", current_line);
+        auto* rb   = dynamic_cast<Boolean*>(right.get());
+        if (!rb) {
+            throw RuntimeException("논리곱(&&)의 우항은 논리 값이어야 합니다.", current_line);
+        }
         return make_shared<Boolean>(rb->value);
     }
     if (infix_expression->token->type == TokenType::LOGICAL_OR) {
         auto left = eval(infix_expression->left.get(), environment);
-        auto* lb = dynamic_cast<Boolean*>(left.get());
-        if (!lb) throw RuntimeException("논리합(||)의 좌항은 논리 값이어야 합니다.", current_line);
-        if (lb->value) return make_shared<Boolean>(true);
+        auto* lb  = dynamic_cast<Boolean*>(left.get());
+        if (!lb) {
+            throw RuntimeException("논리합(||)의 좌항은 논리 값이어야 합니다.", current_line);
+        }
+        if (lb->value) {
+            return make_shared<Boolean>(true);
+        }
         auto right = eval(infix_expression->right.get(), environment);
-        auto* rb = dynamic_cast<Boolean*>(right.get());
-        if (!rb) throw RuntimeException("논리합(||)의 우항은 논리 값이어야 합니다.", current_line);
+        auto* rb   = dynamic_cast<Boolean*>(right.get());
+        if (!rb) {
+            throw RuntimeException("논리합(||)의 우항은 논리 값이어야 합니다.", current_line);
+        }
         return make_shared<Boolean>(rb->value);
     }
 
     auto left  = eval(infix_expression->left.get(), environment);
     auto right = eval(infix_expression->right.get(), environment);
     return evalInfixExpression(infix_expression->token.get(), left, right);
-
 }
 
 vector<string> Evaluator::variableNames(const Environment* environment) {
@@ -166,9 +180,12 @@ vector<string> Evaluator::knownNames(const Environment* environment) const {
     return names;
 }
 
-shared_ptr<Object> Evaluator::evalIdentifierExpression(IdentifierExpression* identifier_expression, Environment* environment) {
+shared_ptr<Object> Evaluator::evalIdentifierExpression(
+    IdentifierExpression* identifier_expression, Environment* environment) {
     auto value = environment->Get(identifier_expression->name);
-    if (value != nullptr) return value;
+    if (value != nullptr) {
+        return value;
+    }
 
     if (builtins.contains(identifier_expression->name)) {
         return builtins[identifier_expression->name];
@@ -202,13 +219,12 @@ shared_ptr<Object> Evaluator::evalCallExpression(CallExpression* call_expression
     }
 
     return applyFunction(function, arguments);
-
 }
 
-shared_ptr<Object> Evaluator::evalMemberAccessExpression(MemberAccessExpression* member_access, Environment* environment) {
+shared_ptr<Object> Evaluator::evalMemberAccessExpression(
+    MemberAccessExpression* member_access, Environment* environment) {
     auto obj = eval(member_access->object.get(), environment);
     return evalMemberAccess(obj, member_access->member);
-
 }
 
 shared_ptr<Object> Evaluator::evalPossessiveExpression(PossessiveExpression* possessive, Environment* environment) {
@@ -240,24 +256,22 @@ shared_ptr<Object> Evaluator::evalMethodCallExpression(MethodCallExpression* met
         args.push_back(eval(arg.get(), environment));
     }
     return evalMethodCall(obj, method_call->method, args, environment);
-
 }
 
 shared_ptr<Object> Evaluator::evalLambdaExpression(LambdaExpression* lambda_expression, Environment* environment) {
-    auto function = make_shared<Function>();
+    auto function            = make_shared<Function>();
     function->source         = current_source;
     function->parameterTypes = lambda_expression->parameterTypes;
-    function->parameters = lambda_expression->parameters;
-    function->env = captureEnvironment(environment);
-    function->returnType = lambda_expression->returnType;
+    function->parameters     = lambda_expression->parameters;
+    function->env            = captureEnvironment(environment);
+    function->returnType     = lambda_expression->returnType;
     // Wrap the body expression in a return statement inside a block
-    auto returnStmt = make_shared<ReturnStatement>();
+    auto returnStmt        = make_shared<ReturnStatement>();
     returnStmt->expression = lambda_expression->body;
-    auto block = make_shared<BlockStatement>();
+    auto block             = make_shared<BlockStatement>();
     block->statements.push_back(returnStmt);
     function->body = block;
     return function;
-
 }
 
 shared_ptr<Object> Evaluator::evalPostfixExpression(PostfixExpression* postfix_expression, Environment* environment) {
@@ -281,15 +295,13 @@ shared_ptr<Object> Evaluator::evalIndexExpression(IndexExpression* index_express
     auto left  = eval(index_expression->name.get(), environment);
     auto index = eval(index_expression->index.get(), environment);
     return evalIndexExpression(left, index);
-
 }
 
 shared_ptr<Object> Evaluator::evalSliceExpression(SliceExpression* slice_expression, Environment* environment) {
-    auto object = eval(slice_expression->object.get(), environment);
+    auto object              = eval(slice_expression->object.get(), environment);
     shared_ptr<Object> start = slice_expression->start ? eval(slice_expression->start.get(), environment) : nullptr;
-    shared_ptr<Object> end = slice_expression->end ? eval(slice_expression->end.get(), environment) : nullptr;
+    shared_ptr<Object> end   = slice_expression->end ? eval(slice_expression->end.get(), environment) : nullptr;
     return evalSliceExpression(object, start, end);
-
 }
 
 shared_ptr<Object> Evaluator::evalTupleLiteral(TupleLiteral* tuple_literal, Environment* environment) {
@@ -298,7 +310,6 @@ shared_ptr<Object> Evaluator::evalTupleLiteral(TupleLiteral* tuple_literal, Envi
         tuple->elements.push_back(eval(elem.get(), environment));
     }
     return tuple;
-
 }
 
 shared_ptr<Object> Evaluator::evalArrayLiteral(ArrayLiteral* array_literal, Environment* environment) {
@@ -307,14 +318,13 @@ shared_ptr<Object> Evaluator::evalArrayLiteral(ArrayLiteral* array_literal, Envi
         array->elements.push_back(eval(element.get(), environment));
     }
     return array;
-
 }
 
 shared_ptr<Object> Evaluator::evalHashMapLiteral(HashMapLiteral* hashmap_literal, Environment* environment) {
     auto hashmap = make_shared<HashMap>();
     for (size_t i = 0; i < hashmap_literal->keys.size(); i++) {
-        auto key = eval(hashmap_literal->keys[i].get(), environment);
-        auto value = eval(hashmap_literal->values[i].get(), environment);
+        auto key      = eval(hashmap_literal->keys[i].get(), environment);
+        auto value    = eval(hashmap_literal->values[i].get(), environment);
         auto* str_key = dynamic_cast<String*>(key.get());
         if (!str_key) {
             throw RuntimeException("사전의 키는 문자열이어야 합니다.", current_line);
@@ -322,7 +332,6 @@ shared_ptr<Object> Evaluator::evalHashMapLiteral(HashMapLiteral* hashmap_literal
         hashmap->pairs[str_key->value] = value;
     }
     return hashmap;
-
 }
 
 // "글자{식}글자" — 식을 차례로 평가해 ToString()(출력()과 같은 형식)으로 이어 붙인다.
@@ -340,7 +349,7 @@ shared_ptr<Object> Evaluator::evalInterpolatedString(InterpolatedStringLiteral* 
 }
 
 shared_ptr<Object> Evaluator::evalInfixExpression(Token* token, shared_ptr<Object> left, shared_ptr<Object> right) {
-    bool leftNull = dynamic_cast<Null*>(left.get()) != nullptr;
+    bool leftNull  = dynamic_cast<Null*>(left.get()) != nullptr;
     bool rightNull = dynamic_cast<Null*>(right.get()) != nullptr;
     if (leftNull || rightNull) {
         if (token->type == TokenType::EQUAL) {
@@ -358,17 +367,23 @@ shared_ptr<Object> Evaluator::evalInfixExpression(Token* token, shared_ptr<Objec
     if (left->type == ObjectType::FLOAT && right->type == ObjectType::FLOAT) {
         auto* lf = dynamic_cast<Float*>(left.get());
         auto* rf = dynamic_cast<Float*>(right.get());
-        if (lf && rf) return evalFloatInfixExpression(token, lf->value, rf->value);
+        if (lf && rf) {
+            return evalFloatInfixExpression(token, lf->value, rf->value);
+        }
     }
     if (left->type == ObjectType::INTEGER && right->type == ObjectType::FLOAT) {
         auto* li = dynamic_cast<Integer*>(left.get());
         auto* rf = dynamic_cast<Float*>(right.get());
-        if (li && rf) return evalFloatInfixExpression(token, static_cast<double>(li->value), rf->value);
+        if (li && rf) {
+            return evalFloatInfixExpression(token, static_cast<double>(li->value), rf->value);
+        }
     }
     if (left->type == ObjectType::FLOAT && right->type == ObjectType::INTEGER) {
         auto* lf = dynamic_cast<Float*>(left.get());
         auto* ri = dynamic_cast<Integer*>(right.get());
-        if (lf && ri) return evalFloatInfixExpression(token, lf->value, static_cast<double>(ri->value));
+        if (lf && ri) {
+            return evalFloatInfixExpression(token, lf->value, static_cast<double>(ri->value));
+        }
     }
     if (left->type == ObjectType::BOOLEAN && right->type == ObjectType::BOOLEAN) {
         return evalBooleanInfixExpression(token, left, right);
@@ -385,10 +400,13 @@ shared_ptr<Object> Evaluator::evalInfixExpression(Token* token, shared_ptr<Objec
     throw RuntimeException(operandTypeMessage(left->type, token->text, right->type), token->line);
 }
 
-shared_ptr<Object> Evaluator::evalIntegerInfixExpression(Token* token, shared_ptr<Object> left, shared_ptr<Object> right) {
+shared_ptr<Object> Evaluator::evalIntegerInfixExpression(
+    Token* token, shared_ptr<Object> left, shared_ptr<Object> right) {
     auto* left_integer  = dynamic_cast<Integer*>(left.get());
     auto* right_integer = dynamic_cast<Integer*>(right.get());
-    if (!left_integer || !right_integer) throw RuntimeException("정수 연산의 피연산자가 올바르지 않습니다.", token->line);
+    if (!left_integer || !right_integer) {
+        throw RuntimeException("정수 연산의 피연산자가 올바르지 않습니다.", token->line);
+    }
     long long lv = left_integer->value;
     long long rv = right_integer->value;
 
@@ -396,39 +414,71 @@ shared_ptr<Object> Evaluator::evalIntegerInfixExpression(Token* token, shared_pt
         return make_shared<Integer>(checkedIntegerArithmetic(token->type, lv, rv, token->line));
     }
     if (token->type == TokenType::SLASH) {
-        if (rv == 0) throw RuntimeException("0으로 나눌 수 없습니다.", token->line);
-        if (auto quotient = checked_int::div(lv, rv)) return make_shared<Integer>(*quotient);
+        if (rv == 0) {
+            throw RuntimeException("0으로 나눌 수 없습니다.", token->line);
+        }
+        if (auto quotient = checked_int::div(lv, rv)) {
+            return make_shared<Integer>(*quotient);
+        }
         throw RuntimeException(checked_int::kOverflowMessage, token->line);
     }
     if (token->type == TokenType::PERCENT) {
-        if (rv == 0) throw RuntimeException("0으로 나눌 수 없습니다.", token->line);
+        if (rv == 0) {
+            throw RuntimeException("0으로 나눌 수 없습니다.", token->line);
+        }
         return make_shared<Integer>(checked_int::mod(lv, rv));
     }
     if (token->type == TokenType::POWER) {
         // 음수 지수이거나 정수로 넘치면 double 경로로 폴백한다 (VM::binaryOp와 같은 checked_int::pow).
         if (rv >= 0) {
-            if (auto exact = checked_int::pow(lv, rv)) return make_shared<Integer>(*exact);
+            if (auto exact = checked_int::pow(lv, rv)) {
+                return make_shared<Integer>(*exact);
+            }
         }
         return make_shared<Float>(std::pow(static_cast<double>(lv), static_cast<double>(rv)));
     }
-    if (token->type == TokenType::BITWISE_AND) return make_shared<Integer>(lv & rv);
-    if (token->type == TokenType::BITWISE_OR) return make_shared<Integer>(lv | rv);
-    if (token->type == TokenType::EQUAL) return make_shared<Boolean>(lv == rv);
-    if (token->type == TokenType::NOT_EQUAL) return make_shared<Boolean>(lv != rv);
-    if (token->type == TokenType::LESS_THAN) return make_shared<Boolean>(lv < rv);
-    if (token->type == TokenType::GREATER_THAN) return make_shared<Boolean>(lv > rv);
-    if (token->type == TokenType::LESS_EQUAL) return make_shared<Boolean>(lv <= rv);
-    if (token->type == TokenType::GREATER_EQUAL) return make_shared<Boolean>(lv >= rv);
+    if (token->type == TokenType::BITWISE_AND) {
+        return make_shared<Integer>(lv & rv);
+    }
+    if (token->type == TokenType::BITWISE_OR) {
+        return make_shared<Integer>(lv | rv);
+    }
+    if (token->type == TokenType::EQUAL) {
+        return make_shared<Boolean>(lv == rv);
+    }
+    if (token->type == TokenType::NOT_EQUAL) {
+        return make_shared<Boolean>(lv != rv);
+    }
+    if (token->type == TokenType::LESS_THAN) {
+        return make_shared<Boolean>(lv < rv);
+    }
+    if (token->type == TokenType::GREATER_THAN) {
+        return make_shared<Boolean>(lv > rv);
+    }
+    if (token->type == TokenType::LESS_EQUAL) {
+        return make_shared<Boolean>(lv <= rv);
+    }
+    if (token->type == TokenType::GREATER_EQUAL) {
+        return make_shared<Boolean>(lv >= rv);
+    }
 
     throw RuntimeException("정수 연산을 지원하지 않는 연산자입니다.", token->line);
 }
 
 shared_ptr<Object> Evaluator::evalFloatInfixExpression(Token* token, double lv, double rv) {
-    if (token->type == TokenType::PLUS) return make_shared<Float>(lv + rv);
-    if (token->type == TokenType::MINUS) return make_shared<Float>(lv - rv);
-    if (token->type == TokenType::ASTERISK) return make_shared<Float>(lv * rv);
+    if (token->type == TokenType::PLUS) {
+        return make_shared<Float>(lv + rv);
+    }
+    if (token->type == TokenType::MINUS) {
+        return make_shared<Float>(lv - rv);
+    }
+    if (token->type == TokenType::ASTERISK) {
+        return make_shared<Float>(lv * rv);
+    }
     if (token->type == TokenType::SLASH) {
-        if (rv == 0.0) throw RuntimeException("0으로 나눌 수 없습니다.", token->line);
+        if (rv == 0.0) {
+            throw RuntimeException("0으로 나눌 수 없습니다.", token->line);
+        }
         return make_shared<Float>(lv / rv);
     }
     if (token->type == TokenType::PERCENT) {
@@ -437,57 +487,102 @@ shared_ptr<Object> Evaluator::evalFloatInfixExpression(Token* token, double lv, 
         }
         return make_shared<Float>(std::fmod(lv, rv));
     }
-    if (token->type == TokenType::POWER) return make_shared<Float>(std::pow(lv, rv));
-    if (token->type == TokenType::EQUAL) return make_shared<Boolean>(lv == rv);
-    if (token->type == TokenType::NOT_EQUAL) return make_shared<Boolean>(lv != rv);
-    if (token->type == TokenType::LESS_THAN) return make_shared<Boolean>(lv < rv);
-    if (token->type == TokenType::GREATER_THAN) return make_shared<Boolean>(lv > rv);
-    if (token->type == TokenType::LESS_EQUAL) return make_shared<Boolean>(lv <= rv);
-    if (token->type == TokenType::GREATER_EQUAL) return make_shared<Boolean>(lv >= rv);
+    if (token->type == TokenType::POWER) {
+        return make_shared<Float>(std::pow(lv, rv));
+    }
+    if (token->type == TokenType::EQUAL) {
+        return make_shared<Boolean>(lv == rv);
+    }
+    if (token->type == TokenType::NOT_EQUAL) {
+        return make_shared<Boolean>(lv != rv);
+    }
+    if (token->type == TokenType::LESS_THAN) {
+        return make_shared<Boolean>(lv < rv);
+    }
+    if (token->type == TokenType::GREATER_THAN) {
+        return make_shared<Boolean>(lv > rv);
+    }
+    if (token->type == TokenType::LESS_EQUAL) {
+        return make_shared<Boolean>(lv <= rv);
+    }
+    if (token->type == TokenType::GREATER_EQUAL) {
+        return make_shared<Boolean>(lv >= rv);
+    }
 
     throw RuntimeException("실수 연산을 지원하지 않는 연산자입니다.", token->line);
 }
 
-shared_ptr<Object> Evaluator::evalBooleanInfixExpression(Token* token, shared_ptr<Object> left, shared_ptr<Object> right) {
+shared_ptr<Object> Evaluator::evalBooleanInfixExpression(
+    Token* token, shared_ptr<Object> left, shared_ptr<Object> right) {
     auto* lb = dynamic_cast<Boolean*>(left.get());
     auto* rb = dynamic_cast<Boolean*>(right.get());
-    if (!lb || !rb) throw RuntimeException("논리 연산의 피연산자가 올바르지 않습니다.", token->line);
+    if (!lb || !rb) {
+        throw RuntimeException("논리 연산의 피연산자가 올바르지 않습니다.", token->line);
+    }
 
-    if (token->type == TokenType::LOGICAL_AND) return make_shared<Boolean>(lb->value && rb->value);
-    if (token->type == TokenType::LOGICAL_OR) return make_shared<Boolean>(lb->value || rb->value);
-    if (token->type == TokenType::EQUAL) return make_shared<Boolean>(lb->value == rb->value);
-    if (token->type == TokenType::NOT_EQUAL) return make_shared<Boolean>(lb->value != rb->value);
+    if (token->type == TokenType::LOGICAL_AND) {
+        return make_shared<Boolean>(lb->value && rb->value);
+    }
+    if (token->type == TokenType::LOGICAL_OR) {
+        return make_shared<Boolean>(lb->value || rb->value);
+    }
+    if (token->type == TokenType::EQUAL) {
+        return make_shared<Boolean>(lb->value == rb->value);
+    }
+    if (token->type == TokenType::NOT_EQUAL) {
+        return make_shared<Boolean>(lb->value != rb->value);
+    }
 
     throw RuntimeException("논리 연산을 지원하지 않는 연산자입니다.", token->line);
 }
 
-shared_ptr<Object> Evaluator::evalStringInfixExpression(Token* token, shared_ptr<Object> left, shared_ptr<Object> right) {
+shared_ptr<Object> Evaluator::evalStringInfixExpression(
+    Token* token, shared_ptr<Object> left, shared_ptr<Object> right) {
     auto* ls = dynamic_cast<String*>(left.get());
     auto* rs = dynamic_cast<String*>(right.get());
-    if (!ls || !rs) throw RuntimeException("문자열 연산의 피연산자가 올바르지 않습니다.", token->line);
+    if (!ls || !rs) {
+        throw RuntimeException("문자열 연산의 피연산자가 올바르지 않습니다.", token->line);
+    }
 
-    if (token->type == TokenType::PLUS) return make_shared<String>(ls->value + rs->value);
-    if (token->type == TokenType::EQUAL) return make_shared<Boolean>(ls->value == rs->value);
-    if (token->type == TokenType::NOT_EQUAL) return make_shared<Boolean>(ls->value != rs->value);
+    if (token->type == TokenType::PLUS) {
+        return make_shared<String>(ls->value + rs->value);
+    }
+    if (token->type == TokenType::EQUAL) {
+        return make_shared<Boolean>(ls->value == rs->value);
+    }
+    if (token->type == TokenType::NOT_EQUAL) {
+        return make_shared<Boolean>(ls->value != rs->value);
+    }
     // 문자열 사전순 비교 (런타임 일관성 D3 — VM binaryOp와 동일: std::string byte-wise)
-    if (token->type == TokenType::LESS_THAN) return make_shared<Boolean>(ls->value < rs->value);
-    if (token->type == TokenType::GREATER_THAN) return make_shared<Boolean>(ls->value > rs->value);
-    if (token->type == TokenType::LESS_EQUAL) return make_shared<Boolean>(ls->value <= rs->value);
-    if (token->type == TokenType::GREATER_EQUAL) return make_shared<Boolean>(ls->value >= rs->value);
+    if (token->type == TokenType::LESS_THAN) {
+        return make_shared<Boolean>(ls->value < rs->value);
+    }
+    if (token->type == TokenType::GREATER_THAN) {
+        return make_shared<Boolean>(ls->value > rs->value);
+    }
+    if (token->type == TokenType::LESS_EQUAL) {
+        return make_shared<Boolean>(ls->value <= rs->value);
+    }
+    if (token->type == TokenType::GREATER_EQUAL) {
+        return make_shared<Boolean>(ls->value >= rs->value);
+    }
 
     throw RuntimeException("문자열 연산을 지원하지 않는 연산자입니다.", token->line);
 }
 
 shared_ptr<Object> Evaluator::evalIndexExpression(shared_ptr<Object> left, shared_ptr<Object> index) {
-    if (left->type == ObjectType::ARRAY && index->type == ObjectType::INTEGER)
+    if (left->type == ObjectType::ARRAY && index->type == ObjectType::INTEGER) {
         return evalArrayIndexExpression(left, index);
-    if (left->type == ObjectType::STRING && index->type == ObjectType::INTEGER)
+    }
+    if (left->type == ObjectType::STRING && index->type == ObjectType::INTEGER) {
         return evalStringIndexExpression(left, index);
-    if (left->type == ObjectType::HASH_MAP && index->type == ObjectType::STRING)
+    }
+    if (left->type == ObjectType::HASH_MAP && index->type == ObjectType::STRING) {
         return evalHashMapIndexExpression(left, index);
+    }
     if (left->type == ObjectType::TUPLE && index->type == ObjectType::INTEGER) {
-        auto* tuple = dynamic_cast<Tuple*>(left.get());
-        auto* idx = dynamic_cast<Integer*>(index.get());
+        auto* tuple               = dynamic_cast<Tuple*>(left.get());
+        auto* idx                 = dynamic_cast<Integer*>(index.get());
         const auto size           = static_cast<long long>(tuple->elements.size());
         const long long actualIdx = idx->value < 0 ? idx->value + size : idx->value;
         if (actualIdx < 0 || actualIdx >= size) {
@@ -501,8 +596,8 @@ shared_ptr<Object> Evaluator::evalIndexExpression(shared_ptr<Object> left, share
 }
 
 shared_ptr<Object> Evaluator::evalArrayIndexExpression(shared_ptr<Object> array, shared_ptr<Object> index) {
-    auto* arr = dynamic_cast<Array*>(array.get());
-    auto* idx = dynamic_cast<Integer*>(index.get());
+    auto* arr           = dynamic_cast<Array*>(array.get());
+    auto* idx           = dynamic_cast<Integer*>(index.get());
     long long actualIdx = idx->value;
     if (actualIdx < 0) {
         actualIdx = static_cast<long long>(arr->elements.size()) + actualIdx;
@@ -516,9 +611,9 @@ shared_ptr<Object> Evaluator::evalArrayIndexExpression(shared_ptr<Object> array,
 }
 
 shared_ptr<Object> Evaluator::evalStringIndexExpression(shared_ptr<Object> str, shared_ptr<Object> index) {
-    auto* s = dynamic_cast<String*>(str.get());
-    auto* idx = dynamic_cast<Integer*>(index.get());
-    long long len = static_cast<long long>(utf8::codePointCount(s->value));
+    auto* s             = dynamic_cast<String*>(str.get());
+    auto* idx           = dynamic_cast<Integer*>(index.get());
+    long long len       = static_cast<long long>(utf8::codePointCount(s->value));
     long long actualIdx = idx->value;
     if (actualIdx < 0) {
         actualIdx = len + actualIdx;
@@ -541,16 +636,19 @@ shared_ptr<Object> Evaluator::evalHashMapIndexExpression(shared_ptr<Object> hash
     return it->second;
 }
 
-shared_ptr<Object> Evaluator::evalSliceExpression(shared_ptr<Object> object, shared_ptr<Object> startObj, shared_ptr<Object> endObj) {
+shared_ptr<Object> Evaluator::evalSliceExpression(
+    shared_ptr<Object> object, shared_ptr<Object> startObj, shared_ptr<Object> endObj) {
     long long s = 0;
     long long e = 0;
     if (object->type == ObjectType::ARRAY) {
-        auto* arr = dynamic_cast<Array*>(object.get());
+        auto* arr     = dynamic_cast<Array*>(object.get());
         long long len = static_cast<long long>(arr->elements.size());
         if (const char* err = slice_utils::normalizeSliceBounds(startObj.get(), endObj.get(), len, s, e)) {
             throw RuntimeException(err, current_line);
         }
-        if (s >= e) return make_shared<Array>();
+        if (s >= e) {
+            return make_shared<Array>();
+        }
 
         auto result = make_shared<Array>();
         for (long long i = s; i < e; i++) {
@@ -559,21 +657,28 @@ shared_ptr<Object> Evaluator::evalSliceExpression(shared_ptr<Object> object, sha
         return result;
     }
     if (object->type == ObjectType::STRING) {
-        auto* str = dynamic_cast<String*>(object.get());
+        auto* str     = dynamic_cast<String*>(object.get());
         long long len = static_cast<long long>(utf8::codePointCount(str->value));
         if (const char* err = slice_utils::normalizeSliceBounds(startObj.get(), endObj.get(), len, s, e)) {
             throw RuntimeException(err, current_line);
         }
-        if (s >= e) return make_shared<String>("");
+        if (s >= e) {
+            return make_shared<String>("");
+        }
 
-        return make_shared<String>(utf8::substringCodePoints(str->value, static_cast<size_t>(s), static_cast<size_t>(e)));
+        return make_shared<String>(
+            utf8::substringCodePoints(str->value, static_cast<size_t>(s), static_cast<size_t>(e)));
     }
     throw RuntimeException("슬라이스 연산이 지원되지 않는 형식입니다.", current_line);
 }
 
 shared_ptr<Object> Evaluator::evalPrefixExpression(Token* token, shared_ptr<Object> right) {
-    if (token->type == TokenType::MINUS) return evalMinusPrefixExpression(right);
-    if (token->type == TokenType::BANG) return evalBangPrefixExpression(right);
+    if (token->type == TokenType::MINUS) {
+        return evalMinusPrefixExpression(right);
+    }
+    if (token->type == TokenType::BANG) {
+        return evalBangPrefixExpression(right);
+    }
     throw RuntimeException("지원하지 않는 전위 연산자입니다.", token->line);
 }
 
@@ -581,12 +686,16 @@ shared_ptr<Object> Evaluator::evalMinusPrefixExpression(shared_ptr<Object> right
     if (auto integer = dynamic_cast<Integer*>(right.get())) {
         return make_shared<Integer>(checkedIntegerNegate(integer->value, current_line));
     }
-    if (auto float_obj = dynamic_cast<Float*>(right.get())) return make_shared<Float>(-float_obj->value);
+    if (auto float_obj = dynamic_cast<Float*>(right.get())) {
+        return make_shared<Float>(-float_obj->value);
+    }
     throw RuntimeException("'-' 전위 연산자가 지원되지 않는 타입입니다.", current_line);
 }
 
 shared_ptr<Object> Evaluator::evalBangPrefixExpression(shared_ptr<Object> right) {
-    if (auto boolean = dynamic_cast<Boolean*>(right.get())) return make_shared<Boolean>(!boolean->value);
+    if (auto boolean = dynamic_cast<Boolean*>(right.get())) {
+        return make_shared<Boolean>(!boolean->value);
+    }
     throw RuntimeException("'!' 전위 연산자가 지원되지 않는 타입입니다.", current_line);
 }
 
@@ -598,7 +707,9 @@ shared_ptr<Object> Evaluator::evalMemberAccess(shared_ptr<Object> obj, const str
 
     if (auto* instance = dynamic_cast<Instance*>(obj.get())) {
         auto value = instance->fields->Get(member);
-        if (value != nullptr) return value;
+        if (value != nullptr) {
+            return value;
+        }
         // 부모 클래스 체인에서 필드 존재 여부 확인 (상속)
         // 부모 필드는 instantiateClass에서 이미 instance->fields에 초기화됨
         auto parentDef = instance->classDef->parent;
@@ -616,8 +727,8 @@ shared_ptr<Object> Evaluator::evalMemberAccess(shared_ptr<Object> obj, const str
     throw RuntimeException("멤버 접근은 인스턴스에서만 사용할 수 있습니다.", current_line);
 }
 
-shared_ptr<Object> Evaluator::evalMethodCall(shared_ptr<Object> obj, const string& method,
-                                              vector<shared_ptr<Object>> arguments, Environment* environment) {
+shared_ptr<Object> Evaluator::evalMethodCall(
+    shared_ptr<Object> obj, const string& method, vector<shared_ptr<Object>> arguments, Environment* environment) {
     // 내장 타입에 대한 메서드 호출 지원
     if (dynamic_cast<Array*>(obj.get()) && isHigherOrderCall(method, arguments.size() + 1)) {
         arguments.insert(arguments.begin(), obj);
@@ -700,11 +811,15 @@ bool Evaluator::isHigherOrderCall(const string& name, size_t argumentCount) {
 // 고차 함수 구현
 shared_ptr<Object> Evaluator::evalHigherOrderCall(const string& name, vector<shared_ptr<Object>> arguments) {
     if (name == "매핑") {
-        if (arguments.size() != 2) throw RuntimeException("매핑 함수는 인자를 2개 받습니다 (배열, 함수).", current_line);
+        if (arguments.size() != 2) {
+            throw RuntimeException("매핑 함수는 인자를 2개 받습니다 (배열, 함수).", current_line);
+        }
         auto* arr = dynamic_cast<Array*>(arguments[0].get());
-        if (!arr) throw RuntimeException("매핑 함수의 첫 번째 인자는 배열이어야 합니다.", current_line);
+        if (!arr) {
+            throw RuntimeException("매핑 함수의 첫 번째 인자는 배열이어야 합니다.", current_line);
+        }
         const auto elements = arr->elements; // 콜백이 원본 배열을 바꿔도 안전하도록 복사해 돈다
-        auto result = make_shared<Array>();
+        auto result         = make_shared<Array>();
         for (const auto& elem : elements) {
             result->elements.push_back(applyFunction(arguments[1], {elem}));
         }
@@ -723,13 +838,17 @@ shared_ptr<Object> Evaluator::evalHigherOrderCall(const string& name, vector<sha
         return sortedByKeys(elements, keys);
     }
     if (name == "걸러내기") {
-        if (arguments.size() != 2) throw RuntimeException("걸러내기 함수는 인자를 2개 받습니다 (배열, 함수).", current_line);
+        if (arguments.size() != 2) {
+            throw RuntimeException("걸러내기 함수는 인자를 2개 받습니다 (배열, 함수).", current_line);
+        }
         auto* arr = dynamic_cast<Array*>(arguments[0].get());
-        if (!arr) throw RuntimeException("걸러내기 함수의 첫 번째 인자는 배열이어야 합니다.", current_line);
+        if (!arr) {
+            throw RuntimeException("걸러내기 함수의 첫 번째 인자는 배열이어야 합니다.", current_line);
+        }
         const auto elements = arr->elements; // 콜백이 원본 배열을 바꿔도 안전하도록 복사해 돈다
-        auto result = make_shared<Array>();
+        auto result         = make_shared<Array>();
         for (const auto& elem : elements) {
-            auto cond = applyFunction(arguments[1], {elem});
+            auto cond     = applyFunction(arguments[1], {elem});
             auto* boolVal = dynamic_cast<Boolean*>(cond.get());
             if (!boolVal) {
                 throw RuntimeException("걸러내기 함수의 조건은 논리 값을 돌려줘야 합니다.", current_line);
@@ -741,11 +860,15 @@ shared_ptr<Object> Evaluator::evalHigherOrderCall(const string& name, vector<sha
         return result;
     }
     if (name == "줄이기") {
-        if (arguments.size() != 3) throw RuntimeException("줄이기 함수는 인자를 3개 받습니다 (배열, 함수, 초기값).", current_line);
+        if (arguments.size() != 3) {
+            throw RuntimeException("줄이기 함수는 인자를 3개 받습니다 (배열, 함수, 초기값).", current_line);
+        }
         auto* arr = dynamic_cast<Array*>(arguments[0].get());
-        if (!arr) throw RuntimeException("줄이기 함수의 첫 번째 인자는 배열이어야 합니다.", current_line);
+        if (!arr) {
+            throw RuntimeException("줄이기 함수의 첫 번째 인자는 배열이어야 합니다.", current_line);
+        }
         const auto elements = arr->elements; // 콜백이 원본 배열을 바꿔도 안전하도록 복사해 돈다
-        auto accumulator = arguments[2];
+        auto accumulator    = arguments[2];
         for (const auto& elem : elements) {
             accumulator = applyFunction(arguments[1], {accumulator, elem});
         }

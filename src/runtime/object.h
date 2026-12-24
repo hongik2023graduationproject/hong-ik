@@ -82,7 +82,7 @@ public:
 
     const std::vector<std::string>& codePoints() const {
         if (!codePointCacheValid_) {
-            codePointCache_ = utf8::toCodePoints(value);
+            codePointCache_      = utf8::toCodePoints(value);
             codePointCacheValid_ = true;
         }
         return codePointCache_;
@@ -214,7 +214,9 @@ public:
         }
         std::string s = "[";
         for (size_t i = 0; i < elements.size(); i++) {
-            if (i > 0) s += ", ";
+            if (i > 0) {
+                s += ", ";
+            }
             s += elements[i]->ToString();
         }
         s += "]";
@@ -240,9 +242,11 @@ public:
             return "{...}";
         }
         std::string s = "{";
-        size_t i = 0;
+        size_t i      = 0;
         for (auto& [key, value] : pairs) {
-            if (i > 0) s += ", ";
+            if (i > 0) {
+                s += ", ";
+            }
             s += "\"" + key + "\": " + value->ToString();
             i++;
         }
@@ -320,7 +324,9 @@ public:
         }
         std::string s = "(";
         for (size_t i = 0; i < elements.size(); i++) {
-            if (i > 0) s += ", ";
+            if (i > 0) {
+                s += ", ";
+            }
             s += elements[i]->ToString();
         }
         s += ")";

@@ -67,7 +67,9 @@ std::shared_ptr<Object> Contains::function(const std::vector<std::shared_ptr<Obj
 
     if (auto* hashmap = dynamic_cast<HashMap*>(parameters[0].get())) {
         auto* key = dynamic_cast<String*>(parameters[1].get());
-        if (!key) throw runtime_error("사전의 키는 문자열이어야 합니다.");
+        if (!key) {
+            throw runtime_error("사전의 키는 문자열이어야 합니다.");
+        }
         return make_shared<Boolean>(hashmap->pairs.contains(key->value));
     }
     auto* array = dynamic_cast<Array*>(parameters[0].get());
@@ -82,7 +84,9 @@ std::shared_ptr<Object> Contains::function(const std::vector<std::shared_ptr<Obj
     }
     if (auto* str = dynamic_cast<String*>(parameters[0].get())) {
         auto* substr = dynamic_cast<String*>(parameters[1].get());
-        if (!substr) throw runtime_error("문자열 포함 검사는 문자열 인자가 필요합니다.");
+        if (!substr) {
+            throw runtime_error("문자열 포함 검사는 문자열 인자가 필요합니다.");
+        }
         return make_shared<Boolean>(str->value.find(substr->value) != string::npos);
     }
 
@@ -113,13 +117,17 @@ std::shared_ptr<Object> Remove::function(const std::vector<std::shared_ptr<Objec
 
     if (auto* hashmap = dynamic_cast<HashMap*>(parameters[0].get())) {
         auto* key = dynamic_cast<String*>(parameters[1].get());
-        if (!key) throw runtime_error("사전의 키는 문자열이어야 합니다.");
+        if (!key) {
+            throw runtime_error("사전의 키는 문자열이어야 합니다.");
+        }
         hashmap->pairs.erase(key->value);
         return make_shared<Null>();
     }
     if (auto* array = dynamic_cast<Array*>(parameters[0].get())) {
         auto* index = dynamic_cast<Integer*>(parameters[1].get());
-        if (!index) throw runtime_error("배열 삭제의 두 번째 인자는 정수(인덱스)이어야 합니다.");
+        if (!index) {
+            throw runtime_error("배열 삭제의 두 번째 인자는 정수(인덱스)이어야 합니다.");
+        }
         if (index->value < 0 || index->value >= static_cast<long long>(array->elements.size())) {
             throw runtime_error("배열의 범위 밖 인덱스입니다.");
         }

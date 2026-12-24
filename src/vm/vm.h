@@ -1,10 +1,10 @@
 #ifndef VM_H
 #define VM_H
 
-#include "runtime/io_interface.h"
 #include "runtime/built_in.h"
-#include "runtime/object.h"
 #include "runtime/execution_limiter.h"
+#include "runtime/io_interface.h"
+#include "runtime/object.h"
 #include "vm/chunk.h"
 #include "vm/opcode.h"
 #include "vm/vm_value.h"
@@ -70,7 +70,7 @@ public:
     std::shared_ptr<Object> Execute(std::shared_ptr<CompiledFunction> topLevel);
 
 private:
-    static constexpr size_t STACK_MAX  = 65536;
+    static constexpr size_t STACK_MAX    = 65536;
     static constexpr size_t FRAMES_MAX   = 1000;
     static constexpr int NESTED_RUNS_MAX = 200; // 고차 함수의 콜백은 C++ 스택을 쓴다
 
