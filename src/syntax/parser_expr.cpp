@@ -181,14 +181,22 @@ shared_ptr<Expression> Parser::callWithParticles(
                                            + "'를 받지 않습니다. 받는 조사: " + accepted);
     };
     if (ranges::all_of(taken, &string::empty)) {
-        if (found == names_->functions.end() && !names_->unreadImports.empty() && arguments.size() != 1) {
-            throw particleError(*function->token,
-                withJosa("'" + name + "'", "이", "가")
-                    + " 받는 조사를 알 수 없습니다. 파일을 열 수 없습니다: " + names_->unreadImports.front());
-        }
         if (arguments.size() != 1) {
+            const bool declared = found != names_->functions.end();
+            if (!declared && !names_->unreadImports.empty()) {
+                throw particleError(*function->token,
+                    withJosa("'" + name + "'", "이", "가")
+                        + " 받는 조사를 알 수 없습니다. 파일을 열 수 없습니다: " + names_->unreadImports.front());
+            }
+            const string subject = withJosa("'" + name + "'", "은", "는");
+            const auto& examples = particles::exampleCalls();
+            if (const auto example = examples.find(name); !declared && example != examples.end()) {
+                throw particleError(*function->token,
+                    subject + " 값 " + to_string(arguments.size())
+                        + "개를 조사로 받지 않습니다. 괄호로 부릅니다. (예: " + example->second + ")");
+            }
             throw particleError(
-                *function->token, withJosa("'" + name + "'", "은", "는")
+                *function->token, subject
                                       + " 조사를 정하지 않은 함수입니다. 괄호로 부르거나, 선언에 조사를 적습니다. "
                                         "(예: 함수 보내기(문자 내용 을, 문자 사람 에게):)");
         }

@@ -172,6 +172,23 @@ TEST(ParticleCallTest, SubjectParticles) {
         "정수 가 = 1\n정수 이 = 2\n배열 나 = [1, 2]\n만약 나에 가가 포함 라면:\n    출력(가, 이)\n", "1 2\n");
 }
 
+TEST(ParticleCallTest, SubjectParticlesFollowBuiltinNames) {
+    expectSameOutputOnBoth(
+        "문자 이름 = \"Abc\"\n배열 수들 = [1, 2, 3]\n"
+        "만약 이름의 소문자가 \"a\"로 시작확인 라면:\n    출력(1)\n"
+        "출력([6]에 수들의 합계가 포함, [[3, 2, 1]]에 수들의 뒤집기가 포함, [1]에 수들의 길이가 포함)\n",
+        "1\n참 참 거짓\n");
+}
+
+// 깨지면: '합계가'라는 변수를 쓰던 코드가 '합계 + 가'로 갈라져 문법 오류가 난다.
+TEST(ParticleCallTest, DeclaredNameWinsOverBuiltinName) {
+    expectSameOutputOnBoth(
+        "정수 합계가 = 4\n배열 정렬이 = [1, 2]\n"
+        "출력(합계가 - 1, 정렬이 [0])\n합계가를 출력\n각각 정수 난수가 정렬이에서:\n    출력(난수가)\n"
+        "만약 4 == 합계가라면:\n    출력(\"같다\")\n",
+        "3 1\n4\n1\n2\n같다\n");
+}
+
 // 깨지면: '번호에서 1을 삭제'가 값 1이 아니라 둘째 원소를 말없이 지운다.
 TEST(ParticleCallTest, RemovingFromArrayNeedsParentheses) {
     const std::string message = "[2행] 에러: 배열에는 '삭제'를 조사로 부를 수 없습니다. 자리로 지우려면 삭제(배열, "
@@ -189,6 +206,14 @@ TEST(ParticleCallTest, UserFunctionNamedRemoveTakesArrays) {
     expectSameOutputOnBoth("함수 삭제(배열 것 에서, 정수 값 을) -> 정수:\n    리턴 값\n"
                            "배열 번호 = [1, 2]\n(번호에서 7을 삭제)를 출력\n",
         "7\n");
+}
+
+TEST(ParticleCallTest, BuiltinsWithoutParticlesShowTheirCall) {
+    expectError("1에서 10으로 난수\n", "'난수'는 값 2개를 조사로 받지 않습니다. 괄호로 부릅니다. (예: 난수(1, 10))");
+    expectError("3.14159를 2로 반올림\n",
+        "'반올림'은 값 2개를 조사로 받지 않습니다. 괄호로 부릅니다. (예: 반올림(3.14159, 2))");
+    expectError("\"=\"를 10으로 되풀이\n", "(예: 되풀이(\"=\", 10))");
+    expectError("함수 난수(정수 가, 정수 나):\n    출력(가)\n1에서 10으로 난수\n", "선언에 조사를 적습니다");
 }
 
 TEST(ParticleCallTest, ErrorsExplainTheFix) {
@@ -209,10 +234,30 @@ TEST(ParticleCallTest, UndefinedNameIsReportedWithoutItsParticle) {
     expectError("없는이름을 출력\n", "'없는이름'을 찾을 수 없습니다");
 }
 
-// 깨지면: 내장 함수 이름을 바꿨는데 조사 표에 옛 이름이 남아 새 이름을 조사로 부를 수 없다.
-TEST(ParticleCallTest, TableNamesOnlyRealBuiltins) {
-    for (const auto& [name, particles] : KnownNames().functions) {
-        EXPECT_TRUE(BuiltinRegistry::names().contains(name) || BuiltinRegistry::specialOperatorNames().contains(name))
-            << name;
+// 깨지면: 내장 함수를 더하거나 이름을 바꿨는데 조사 표가 그대로라, 그 이름 뒤의 조사나 오류 문장의 예가 틀린다.
+TEST(ParticleCallTest, EveryBuiltinHasParticlesOrExampleCall) {
+    std::set<std::string> known;
+    for (const auto& [name, taken] : KnownNames().functions) {
+        known.insert(name);
+    }
+    for (const auto& [name, example] : particles::exampleCalls()) {
+        EXPECT_TRUE(known.insert(name).second) << name << "이 두 표에 있다";
+    }
+    std::set<std::string> builtins(BuiltinRegistry::names().begin(), BuiltinRegistry::names().end());
+    builtins.insert(BuiltinRegistry::specialOperatorNames().begin(), BuiltinRegistry::specialOperatorNames().end());
+    EXPECT_EQ(known, builtins);
+}
+
+TEST(ParticleCallTest, ExampleCallsRun) {
+    for (const auto& [name, example] : particles::exampleCalls()) {
+        EXPECT_TRUE(example.starts_with(name + "(")) << example;
+        if (name == "입력" || name == "파일읽기") {
+            continue;
+        }
+        for (const bool useVM : {true, false}) {
+            const auto result = runSourceFile("출력(" + example + ")\n", useVM);
+            EXPECT_EQ(result.output.find("에러"), std::string::npos) << example << "\n→ " << result.output;
+            EXPECT_EQ(result.exitCode, 0) << example;
+        }
     }
 }

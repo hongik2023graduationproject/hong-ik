@@ -42,6 +42,9 @@ namespace particles {
     // 오류 문장에 적는 꼴: 을 → 을/를
     std::string describe(const std::string& canonicalParticle);
 
+    // 받는 조사를 정하지 않은 내장 함수 → 괄호로 부르는 예. 오류 문장이 그대로 보여 준다.
+    const std::unordered_map<std::string, std::string>& exampleCalls();
+
     // 이름에 붙은 문법 낱말(끝까지, 명단에서)과 조사(명단에, 이름을)를 따로 떼고, 조사 토큰에 종류를 매긴다.
     // 떼지 않으면 어차피 파스 오류가 나는 자리만 건드리므로, 전부터 돌던 코드의 뜻은 바뀌지 않는다.
     TokenList separate(const TokenList& tokens, const KnownNames& names);
