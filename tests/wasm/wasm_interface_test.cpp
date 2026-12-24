@@ -138,6 +138,23 @@ TEST(WasmInterfaceTest, ImportsFromTheMemoryFileSystemOnBothBackends) {
     }
 }
 
+// 깨지면: 함수를 다른 파일로 옮기는 순간 조사로 부르던 코드가 모두 오류가 난다.
+TEST(WasmInterfaceTest, ImportedFunctionsTakeParticles) {
+    for (const char* backend : {"vm", "evaluator"}) {
+        WasmInterface w;
+        w.SetBackend(backend);
+        w.WriteFile("편지.hik", "가져오기 \"봉투.hik\"\n가져오기 \"편지.hik\"\n"
+                                "함수 보내기(문자 내용 을, 문자 사람 에게):\n    (내용을 사람에게 담기)를 출력\n");
+        w.WriteFile("봉투.hik", "함수 담기(문자 내용 을, 문자 사람 에게) -> 문자:\n    리턴 \"{사람}: {내용}\"\n");
+        const auto result = w.Execute(
+            "가져오기 \"편지.hik\"\n\"철수\"에게 \"안녕\"을 보내기\n(\"책\"을 \"영희\"에게 담기)를 출력\n");
+        EXPECT_NE(result.find(R"("output":"철수: 안녕\n영희: 책\n")"), std::string::npos) << backend << result;
+
+        const auto missing = w.Execute("가져오기 \"없음.hik\"\n\"철수\"에게 \"안녕\"을 전하기\n");
+        EXPECT_NE(missing.find("파일을 열 수 없습니다: 없음.hik"), std::string::npos) << missing;
+    }
+}
+
 TEST(WasmInterfaceTest, LoopsAfterAnImportSeeTheirOwnVariables) {
     for (const char* backend : {"vm", "evaluator"}) {
         WasmInterface w;

@@ -3,6 +3,7 @@
 #include "syntax/lexer.h"
 #include "syntax/token.h"
 #include "common/utf8.h"
+#include "runtime/import_reader.h"
 #include "runtime/runtime_exception.h"
 #include "syntax/source.h"
 #include <fstream>
@@ -25,7 +26,7 @@ void printTypeDiagnostics(const vector<TypeDiagnostic>& diagnostics, bool strict
 
 Repl::Repl(bool useVM, TypeCheckMode typeCheckMode) : useVM(useVM), typeCheckMode(typeCheckMode) {
     lexer     = make_unique<Lexer>();
-    parser    = make_unique<Parser>();
+    parser    = make_unique<Parser>(importReader());
     if (!useVM) {
         evaluator = make_unique<Evaluator>();
     }
@@ -154,7 +155,7 @@ int Repl::FileMode(const string& filename) {
         code += fileLine;
         code += "\n";
     }
-    auto parsed = parseSource(code);
+    auto parsed = parseSource(code, importReader());
     if (parsed.tokens.empty() && parsed.errors.empty()) {
         return 0;
     }

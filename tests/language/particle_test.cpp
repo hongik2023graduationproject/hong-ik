@@ -107,6 +107,18 @@ TEST(ParticleCallTest, NamesEndingInParticleStillWork) {
         "3\n2\n");
 }
 
+// '이/가'는 앞말이 선언된 이름이거나 값일 때만 조사로 읽는다.
+TEST(ParticleCallTest, SubjectParticles) {
+    expectSameOutputOnBoth("배열 명단 = [\"영희\"]\n문자 이름 = \"영희\"\n정수 높 = 1\n정수 높이 = 3\n"
+                           "만약 명단에 이름이 포함 라면:\n    출력(1)\n"
+                           "만약 명단에 \"철수\"가 포함 라면:\n    출력(2)\n"
+                           "만약 이름이 \"영\"으로 시작확인 라면:\n    출력(3)\n"
+                           "높이를 출력\n",
+        "1\n3\n3\n");
+    expectSameOutputOnBoth(
+        "정수 가 = 1\n정수 이 = 2\n배열 나 = [1, 2]\n만약 나에 가가 포함 라면:\n    출력(가, 이)\n", "1 2\n");
+}
+
 TEST(ParticleCallTest, ErrorsExplainTheFix) {
     expectError("배열 가 = [2]\n가를 정렬을 출력\n", "안쪽 문장은 괄호로 묶습니다");
     expectError("배열 가 = [2]\n가에게 3을 추가\n", "'추가'는 '에게'를 받지 않습니다. 받는 조사: 에, 을/를");

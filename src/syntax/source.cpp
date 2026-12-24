@@ -29,7 +29,7 @@ namespace {
 
 } // namespace
 
-ParsedSource parseSource(std::string text) {
+ParsedSource parseSource(std::string text, SourceReader readImport) {
     ParsedSource parsed;
     Lexer lexer;
     try {
@@ -41,7 +41,7 @@ ParsedSource parseSource(std::string text) {
     }
     closeOpenBlocks(parsed.tokens);
 
-    Parser parser;
+    Parser parser(std::move(readImport));
     parsed.program     = parser.Parsing(parsed.tokens);
     parsed.errors      = parser.getErrors();
     parsed.diagnostics = parser.getDiagnostics();

@@ -2,7 +2,9 @@
 #define PARTICLES_H
 
 #include "syntax/token.h"
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -10,14 +12,26 @@
 
 using TokenList = std::vector<std::shared_ptr<Token>>;
 
+// 가져온 파일의 내용을 읽는다. 읽을 수 없으면 nullopt
+using SourceReader = std::function<std::optional<std::string>(const std::string& path)>;
+
 // 조사를 뗄 때 보는 이름들. REPL에서는 앞 입력에서 선언한 이름이 쌓인다.
 struct KnownNames {
     std::unordered_set<std::string> declared;
     // 함수 이름 → 매개변수마다 받는 조사("을", "에게" …). 조사를 정하지 않은 매개변수는 빈 문자열이다.
     std::unordered_map<std::string, std::vector<std::string>> functions;
 
+    // 읽지 못한 가져오기 파일. 그 안의 함수가 받는 조사를 모르는 까닭을 알릴 때 쓴다.
+    std::vector<std::string> unreadImports;
+
     KnownNames();
-    void collect(const TokenList& tokens);
+
+    // 토큰열이 선언한 이름을 모은다. readImport가 있으면 가져오는 파일이 선언한 이름도 모은다.
+    void collect(const TokenList& tokens, const SourceReader& readImport = {});
+
+private:
+    void collectImports(const TokenList& tokens, const SourceReader& readImport, std::unordered_set<std::string>& seen);
+    void collectDeclared(const TokenList& tokens);
 };
 
 namespace particles {

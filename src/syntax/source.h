@@ -15,6 +15,7 @@ struct ParsedSource {
     std::vector<ParseDiagnostic> diagnostics;
 };
 
-ParsedSource parseSource(std::string text);
+// readImport로 가져오는 파일의 함수가 받는 조사를 안다. 없으면 그런 함수는 괄호로만 부를 수 있다.
+ParsedSource parseSource(std::string text, SourceReader readImport = {});
 
 #endif // SOURCE_H

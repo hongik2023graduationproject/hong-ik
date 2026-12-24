@@ -1,5 +1,6 @@
 // VM: 전역 변수, 업밸류, 가져오기 명령
 #include "runtime/error_message.h"
+#include "runtime/import_reader.h"
 #include "runtime/path_utils.h"
 #include "runtime/runtime_exception.h"
 #include "syntax/source.h"
@@ -188,7 +189,7 @@ void VM::opImport() {
         source = importBuffer.str();
     }
 
-    auto parsed = parseSource(source);
+    auto parsed = parseSource(source, importReader(ioCtx));
     if (!parsed.errors.empty()) {
         throw RuntimeException(
             "가져온 파일 " + path + "에 문법 오류가 있습니다: " + parsed.errors.front(), currentLine());
