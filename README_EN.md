@@ -154,6 +154,8 @@ Add `포함` (including) to run through the end value.
     출력(i)           // 1, 3, 4
 ```
 
+`중단` and `계속` are allowed only inside a loop.
+
 ### Functions
 
 `함수` (function), `리턴` (return).
@@ -269,6 +271,8 @@ a, b = b, a                          // swap
 강아지.이름      // "뽀삐" ("Poppy")
 강아지.소개()    // "뽀삐"
 ```
+
+Classes can be declared only at the top level. Use a bare `리턴` to leave a constructor early; a constructor cannot return a value.
 
 ### Inheritance
 

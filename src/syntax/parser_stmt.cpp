@@ -4,8 +4,22 @@
 #include "syntax/parser.h"
 #include <algorithm>
 #include <stdexcept>
+#include <utility>
 
 using namespace std;
+
+template <typename LeaveLoopStatement>
+shared_ptr<Statement> Parser::parseLeaveLoopStatement() {
+    if (loopDepth_ == 0) {
+        rejectPlacement(
+            *current_token, withJosa("'" + current_token->text + "'", "은", "는") + " 반복문 안에서만 쓸 수 있습니다.");
+    }
+    auto statement  = make_shared<LeaveLoopStatement>();
+    statement->line = current_token->line;
+    setNextToken();
+    skipToken(TokenType::NEW_LINE);
+    return statement;
+}
 
 // statement 파싱의 마지막에는 setNextToken()이 실행된다.
 shared_ptr<Statement> Parser::parseStatement() {
@@ -58,20 +72,10 @@ shared_ptr<Statement> Parser::parseStatement() {
         return parseTryCatchStatement();
     }
     if (current_token->type == TokenType::중단) {
-        const long long startLine = current_token->line;
-        skipToken(TokenType::중단);
-        skipToken(TokenType::NEW_LINE);
-        auto stmt  = make_shared<BreakStatement>();
-        stmt->line = startLine;
-        return stmt;
+        return parseLeaveLoopStatement<BreakStatement>();
     }
     if (current_token->type == TokenType::계속) {
-        const long long startLine = current_token->line;
-        skipToken(TokenType::계속);
-        skipToken(TokenType::NEW_LINE);
-        auto stmt  = make_shared<ContinueStatement>();
-        stmt->line = startLine;
-        return stmt;
+        return parseLeaveLoopStatement<ContinueStatement>();
     }
     if (current_token->type == TokenType::함수 && next_token != nullptr && next_token->type == TokenType::IDENTIFIER) {
         return parseFunctionStatement();
@@ -329,6 +333,9 @@ shared_ptr<ReturnStatement> Parser::parseReturnStatement() {
         skipToken(TokenType::NEW_LINE);
         return statement;
     }
+    if (inConstructor_) {
+        rejectPlacement(*current_token, "생성자는 값을 돌려줄 수 없습니다. '리턴'만 씁니다.");
+    }
     statement->expression = parseExpression(Precedence::LOWEST);
     setNextToken();
     skipToken(TokenType::NEW_LINE);
@@ -339,6 +346,7 @@ shared_ptr<BlockStatement> Parser::parseBlockStatement() {
     auto statement  = make_shared<BlockStatement>();
     statement->line = current_token ? current_token->line : 0;
     skipToken(TokenType::START_BLOCK);
+    blockDepth_++;
 
     while (current_token != nullptr && current_token->type != TokenType::END_BLOCK) {
         auto stmt = parseStatement();
@@ -346,9 +354,26 @@ shared_ptr<BlockStatement> Parser::parseBlockStatement() {
             statement->statements.push_back(stmt);
         }
     }
+    blockDepth_--;
     skipToken(TokenType::END_BLOCK);
 
     return statement;
+}
+
+shared_ptr<BlockStatement> Parser::parseLoopBody() {
+    loopDepth_++;
+    auto body = parseBlockStatement();
+    loopDepth_--;
+    return body;
+}
+
+shared_ptr<BlockStatement> Parser::parseFunctionBody(bool isConstructor) {
+    const int outerLoopDepth      = std::exchange(loopDepth_, 0);
+    const bool outerInConstructor = std::exchange(inConstructor_, isConstructor);
+    auto body                     = parseBlockStatement();
+    loopDepth_                    = outerLoopDepth;
+    inConstructor_                = outerInConstructor;
+    return body;
 }
 
 // 만약 조건 라면:
@@ -427,7 +452,7 @@ shared_ptr<WhileStatement> Parser::parseWhileStatement() {
     skipToken(TokenType::COLON);
     skipToken(TokenType::NEW_LINE);
 
-    statement->body = parseBlockStatement();
+    statement->body = parseLoopBody();
 
     return statement;
 }
@@ -456,7 +481,7 @@ shared_ptr<ForEachStatement> Parser::parseForEachStatement() {
     skipToken(TokenType::COLON);
     skipToken(TokenType::NEW_LINE);
 
-    statement->body = parseBlockStatement();
+    statement->body = parseLoopBody();
 
     return statement;
 }
@@ -578,7 +603,7 @@ shared_ptr<FunctionStatement> Parser::parseFunctionStatement(bool isMethod) {
     skipToken(TokenType::COLON);
     skipToken(TokenType::NEW_LINE);
 
-    statement->body = parseBlockStatement();
+    statement->body = parseFunctionBody();
 
     return statement;
 }
@@ -673,6 +698,9 @@ shared_ptr<MatchStatement> Parser::parseMatchStatement() {
 shared_ptr<ClassStatement> Parser::parseClassStatement() {
     auto statement  = make_shared<ClassStatement>();
     statement->line = current_token->line;
+    if (blockDepth_ > 0) {
+        rejectPlacement(*current_token, "클래스는 맨 바깥에서만 선언할 수 있습니다.");
+    }
     skipToken(TokenType::클래스);
 
     checkToken(TokenType::IDENTIFIER);
@@ -692,6 +720,7 @@ shared_ptr<ClassStatement> Parser::parseClassStatement() {
     skipToken(TokenType::NEW_LINE);
 
     skipToken(TokenType::START_BLOCK);
+    blockDepth_++;
 
     while (current_token != nullptr && current_token->type != TokenType::END_BLOCK) {
         if (current_token->type == TokenType::NEW_LINE) {
@@ -722,7 +751,7 @@ shared_ptr<ClassStatement> Parser::parseClassStatement() {
                 statement->constructorParamOptionals, statement->constructorDefaults);
             skipToken(TokenType::COLON);
             skipToken(TokenType::NEW_LINE);
-            statement->constructorBody = parseBlockStatement();
+            statement->constructorBody = parseFunctionBody(/*isConstructor=*/true);
             continue;
         }
 
@@ -732,9 +761,15 @@ shared_ptr<ClassStatement> Parser::parseClassStatement() {
             continue;
         }
 
+        if (current_token->type == TokenType::클래스) {
+            parseClassStatement();
+            continue;
+        }
+
         break;
     }
 
+    blockDepth_--;
     skipToken(TokenType::END_BLOCK);
     return statement;
 }
@@ -785,7 +820,7 @@ shared_ptr<ForRangeStatement> Parser::parseForRangeStatement() {
     skipToken(TokenType::COLON);
     skipToken(TokenType::NEW_LINE);
 
-    statement->body = parseBlockStatement();
+    statement->body = parseLoopBody();
 
     return statement;
 }
