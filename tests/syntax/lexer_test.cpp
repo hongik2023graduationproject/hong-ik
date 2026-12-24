@@ -1,5 +1,6 @@
 #include "common/utf8.h"
 #include "syntax/lexer.h"
+#include "syntax/parse_error.h"
 #include <gtest/gtest.h>
 #include <memory>
 
@@ -357,6 +358,57 @@ TEST(LexerBlankLineTest, ReplStyleLineByLineEmptyLineClosesBlock) {
     auto tokens = lexer.Tokenize(utf8::toCodePoints("\n"));
     ASSERT_FALSE(tokens.empty());
     EXPECT_EQ(tokens.front()->type, TokenType::END_BLOCK);
+}
+
+// ===== 잘못 적은 소스 =====
+
+namespace {
+    ParseError lexError(const string& src) {
+        try {
+            Lexer().Tokenize(utf8::toCodePoints(src));
+        } catch (const ParseError& e) {
+            return e;
+        }
+        ADD_FAILURE() << "렉서 오류가 나지 않음:\n" << src;
+        return ParseError("", 0, 0, 0);
+    }
+} // namespace
+
+TEST(LexerIndentationTest, RejectsCodeLineThatIsNotAMultipleOfFour) {
+    for (const int width : {1, 2, 3, 5, 6, 7}) {
+        const auto error = lexError("만약 a 라면:\n    b\n" + string(width, ' ') + "c\n");
+        EXPECT_EQ(
+            string(error.what()), "[줄 3] 들여쓰기는 공백 4칸 단위입니다. 이 줄은 " + to_string(width) + "칸입니다.");
+        EXPECT_EQ(error.line, 3);
+        EXPECT_EQ(error.column, 0);
+        EXPECT_EQ(error.endColumn, width);
+    }
+}
+
+TEST(LexerIndentationTest, TabCountsAsFourSpaces) {
+    EXPECT_EQ(blockTokenTypes("만약 a 라면:\n\tb\n"), blockTokenTypes("만약 a 라면:\n    b\n"));
+    EXPECT_EQ(
+        string(lexError("만약 a 라면:\n\t  b\n").what()), "[줄 2] 들여쓰기는 공백 4칸 단위입니다. 이 줄은 6칸입니다.");
+}
+
+TEST(LexerIndentationTest, IgnoresBracketsBlankLinesAndComments) {
+    EXPECT_NO_THROW(blockTokenTypes("배열 a = [\n  1,\n   2\n ]\n"));
+    EXPECT_NO_THROW(blockTokenTypes("만약 a 라면:\n  \n   // 주석\n /* 여러\n  줄 */\n    b\n"));
+    EXPECT_NO_THROW(blockTokenTypes("만약 a 라면:\n    b\n  "));
+    EXPECT_NO_THROW(blockTokenTypes("만약 a 라면:\n    b\n  // 주석\n"));
+    EXPECT_NO_THROW(blockTokenTypes("문자 a = \"가\n  나\"\n"));
+}
+
+TEST(LexerCommentTest, UnclosedBlockCommentPointsAtItsOpening) {
+    const auto error = lexError("출력(1)\n출력(2) /* 설명\n출력(3)\n");
+    EXPECT_EQ(string(error.what()), "[줄 2] 여기서 연 주석을 닫는 */가 없습니다.");
+    EXPECT_EQ(error.line, 2);
+    EXPECT_EQ(error.column, 6);
+    EXPECT_EQ(error.endColumn, 8);
+
+    EXPECT_EQ(lexError("출력(1)\n\n  /* 설명").line, 3);
+    EXPECT_EQ(lexError("/*/\n").line, 1);
+    EXPECT_NO_THROW(blockTokenTypes("a /**/ b // /* 줄 주석\n문자 c = \"/*\"\n"));
 }
 
 // ===== Lexer Column Tests =====

@@ -61,3 +61,12 @@ TEST(ParseMessageTest, BrokenStatementIsNotBlamedOnItsPlace) {
     EXPECT_EQ(firstLine("클래스 A:\n    생성():\n        리턴 = 3\n"),
         "[3행] 에러: 값이나 식이 와야 할 자리에 등호(=)가 있습니다.");
 }
+
+TEST(ParseMessageTest, CarelessSourceStopsBeforeRunningOnBothBackends) {
+    for (const bool useVM : {true, false}) {
+        EXPECT_EQ(runSourceFile("만약 거짓 라면:\n    출력(1)\n   출력(2)\n", useVM, TypeCheckMode::Off).output,
+            "[3행] 에러: 들여쓰기는 공백 4칸 단위입니다. 이 줄은 3칸입니다.\n     출력(2)\n");
+        EXPECT_EQ(runSourceFile("출력(1)\n/* 설명\n출력(2)\n", useVM, TypeCheckMode::Off).output,
+            "[2행] 에러: 여기서 연 주석을 닫는 */가 없습니다.\n  /* 설명\n");
+    }
+}

@@ -325,6 +325,16 @@ Inside a method, `부모` (parent/super) calls the parent class's method.
 가져오기 "파일명.hik"    // import "filename.hik"
 ```
 
+### Indentation and Comments
+Blocks are indented in steps of 4 spaces, and a tab counts as 4. A line whose indentation is not a multiple of 4 is an error. Blank lines, comment-only lines, and lines inside brackets are not checked.
+```
+만약 참 라면:
+    출력("네 칸")    // comment to the end of the line
+/* comment over
+   several lines */
+```
+A comment opened with `/*` must be closed with `*/`.
+
 ### Negative Indexing
 
 ```

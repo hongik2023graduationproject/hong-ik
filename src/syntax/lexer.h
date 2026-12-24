@@ -40,6 +40,7 @@ private:
 
     void readIndentation();
     int skipIndentSpaces();
+    void requireIndentUnit(int spaces) const;
     void skipBlankLine();
     void changeIndent(int current_indent);
     void readToken();

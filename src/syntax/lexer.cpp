@@ -8,6 +8,10 @@
 
 using namespace std;
 
+namespace {
+    constexpr int kIndentWidth = 4;
+} // namespace
+
 Lexer::Lexer() {
     singleCharacterTokens = {
         {"+", TokenType::PLUS},
@@ -111,8 +115,20 @@ void Lexer::readIndentation() {
         skipBlankLine();
         return;
     }
-    changeIndent(spaces / 4);
+    if (!isBlankLine(current_read_position)) {
+        requireIndentUnit(spaces);
+    }
+    changeIndent(spaces / kIndentWidth);
     at_line_start = false;
+}
+
+void Lexer::requireIndentUnit(int spaces) const {
+    if (spaces % kIndentWidth == 0) {
+        return;
+    }
+    throw ParseError("[줄 " + to_string(line) + "] 들여쓰기는 공백 " + to_string(kIndentWidth)
+                         + "칸 단위입니다. 이 줄은 " + to_string(spaces) + "칸입니다.",
+        line, 0, current_read_position - line_start_pos);
 }
 
 int Lexer::skipIndentSpaces() {
@@ -124,7 +140,7 @@ int Lexer::skipIndentSpaces() {
         }
 
         if (characters[current_read_position] == "\t") {
-            space_counter += 4;
+            space_counter += kIndentWidth;
         }
 
         current_read_position++;
@@ -531,6 +547,8 @@ void Lexer::skipLineComment() {
 
 void Lexer::skipBlockComment() {
     // "/*" 이후 "*/" 까지 무시
+    const long long openedLine   = line;
+    const long long openedColumn = token_start - line_start_pos;
     current_read_position += 2;
     next_read_position += 2;
 
@@ -553,6 +571,9 @@ void Lexer::skipBlockComment() {
         current_read_position++;
         next_read_position++;
     }
+
+    throw ParseError("[줄 " + to_string(openedLine) + "] 여기서 연 주석을 닫는 */가 없습니다.", openedLine,
+        openedColumn, openedColumn + 2);
 }
 
 // literal이 주어지지 않는 경우 lexer가 바라보는 토큰을 literal으로 전달한다.

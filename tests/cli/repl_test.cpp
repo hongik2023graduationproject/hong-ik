@@ -1999,6 +1999,33 @@ TEST_F(ReplTest, EofFlushesPendingBlockBothBackends) {
     }
 }
 
+TEST_F(ReplTest, WrongIndentDropsBlockAndNextInputRunsBothBackends) {
+    for (bool useVM : {false, true}) {
+        auto output = runRepl("만약 거짓 라면:\n    출력(\"안\")\n   출력(\"밖\")\n출력(\"다음\")\n", useVM);
+        EXPECT_NE(output.find("들여쓰기는 공백 4칸 단위입니다. 이 줄은 3칸입니다."), string::npos) << output;
+        EXPECT_EQ(output.find("밖\n"), string::npos) << output;
+        EXPECT_NE(output.find("다음\n"), string::npos) << output;
+    }
+}
+
+TEST_F(ReplTest, BlankLineWithOddSpacesClosesBlockBothBackends) {
+    for (bool useVM : {false, true}) {
+        auto output = runRepl("만약 참 라면:\n    출력(\"블록\")\n  \n출력(\"다음\")\n", useVM);
+        EXPECT_NE(output.find("블록\n"), string::npos) << output;
+        EXPECT_NE(output.find("다음\n"), string::npos) << output;
+        EXPECT_EQ(output.find("Error"), string::npos) << output;
+    }
+}
+
+TEST_F(ReplTest, UnclosedCommentIsReportedOnItsLineBothBackends) {
+    for (bool useVM : {false, true}) {
+        auto output = runRepl("출력(\"앞\") /* 설명\n출력(\"다음\")\n", useVM);
+        EXPECT_NE(output.find("여기서 연 주석을 닫는 */가 없습니다."), string::npos) << output;
+        EXPECT_EQ(output.find("앞\n"), string::npos) << output;
+        EXPECT_NE(output.find("다음\n"), string::npos) << output;
+    }
+}
+
 // 파일 실행의 런타임 오류는 줄 위치와 그 줄의 소스를 함께 보여 준다.
 // 깨지면: 파일 실행 중 오류가 나도 어느 줄인지 원문이 안 보여 사용자가 줄 번호를 세어 찾아야 한다.
 TEST(ReplFileModeTest, RuntimeErrorShowsLineAndSource) {
