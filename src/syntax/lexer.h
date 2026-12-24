@@ -12,10 +12,13 @@ public:
     Lexer();
 
     std::vector<std::shared_ptr<Token>> Tokenize(const std::vector<std::string>& characters);
+    // 괄호 안처럼 줄바꿈과 들여쓰기를 보지 않고 식 하나를 읽는다.
+    std::vector<std::shared_ptr<Token>> TokenizeExpression(const std::vector<std::string>& characters);
 
 
 private:
     bool at_line_start = true;
+    bool joinLines     = false;
     int indent         = 0;
     std::vector<std::string> characters;
     std::vector<std::shared_ptr<Token>> tokens;

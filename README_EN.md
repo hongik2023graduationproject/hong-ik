@@ -86,7 +86,7 @@ x = 3               // an Optional can also hold a regular value
 출력("첫 점수: {점수[0]}, 합: {점수[0] + 점수[1]}")   // 첫 점수: 90, 합: 175
 ```
 
-Any expression works inside `{...}` — indexing, member access, arithmetic, calls. For a literal brace write `{{`/`}}` or `\{`/`\}` (`"{{\"a\": 1}}"` → `{"a": 1}`). An unmatched `{` or an empty `{}` is printed as is.
+Any expression works inside `{...}` — indexing, member access, arithmetic, calls. For a literal brace write `{{`/`}}` or `\{`/`\}` (`"{{\"a\": 1}}"` → `{"a": 1}`). An unmatched `{` or an empty `{}` is printed as is. The expression may span several lines.
 
 ### Conditionals
 

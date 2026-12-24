@@ -171,6 +171,13 @@ TEST(InterpolationParserTest, TrailingTokensAreRejected) {
         << err;
 }
 
+TEST(InterpolationParserTest, TextOnNextLineIsNotDropped) {
+    for (const std::string gap : {"\n", "\n  ", "\n    "}) {
+        auto err = firstParseError("출력(\"{a" + gap + "b}\")\n");
+        EXPECT_NE(err.find("식 뒤에 'b'이(가) 더 있습니다."), std::string::npos) << err;
+    }
+}
+
 TEST(InterpolationParserTest, JsonLikeTextWithoutEscapeExplainsBraceRule) {
     auto err = firstParseError("출력(\"{\\\"이름\\\": 1}\")\n");
     EXPECT_NE(err.find("문자열 보간 {\"이름\": 1} 안의 식을 해석할 수 없습니다"), std::string::npos) << err;
@@ -236,6 +243,14 @@ TEST(InterpolationRunTest, IndexingArithmeticMemberAndCalls) {
                                     "첫째 10, 마지막 30\n"
                                     "철수: 95점\n"
                                     "영희 / 저는 영희입니다 / 42 / 4\n");
+}
+
+TEST(InterpolationRunTest, ExpressionMaySpanLinesWithAnyIndent) {
+    expectSameOutputOnBoth("정수 x = 3\n"
+                           "출력(\"{x\n+ 2}\")\n"
+                           "출력(\"{x\n  + 2 // 설명\n    + 1}\")\n"
+                           "출력(\"{\n  x +\n   1\n}\")\n",
+        "5\n6\n4\n");
 }
 
 TEST(InterpolationRunTest, FormattingMatchesPrint) {

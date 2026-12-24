@@ -88,6 +88,11 @@ std::vector<std::shared_ptr<Token>> Lexer::Tokenize(const std::vector<std::strin
     return tokens;
 }
 
+vector<shared_ptr<Token>> Lexer::TokenizeExpression(const vector<string>& characters) {
+    joinLines = true;
+    return Tokenize(characters);
+}
+
 void Lexer::trackBracket(const string& character) {
     if (character == "(" || character == "[" || character == "{") {
         openBrackets.push_back({character, line, token_start - line_start_pos});
@@ -198,7 +203,7 @@ void Lexer::readToken() {
     if (current_character == "\n") {
         current_read_position++;
         next_read_position++;
-        if (openBrackets.empty()) {
+        if (openBrackets.empty() && !joinLines) {
             addToken(TokenType::NEW_LINE, "\n");
             at_line_start = true;
         }
