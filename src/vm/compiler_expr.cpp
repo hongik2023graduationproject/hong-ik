@@ -566,7 +566,7 @@ void Compiler::compileCall(CallExpression* expr) {
     if (expr->arguments.size() > 255) {
         throw RuntimeException("함수 호출의 인자 개수가 255개를 초과했습니다.", 0);
     }
-    chunk().emitByte(static_cast<uint8_t>(OpCode::OP_CALL), 0);
+    chunk().emitOp(expr->withParticles ? OpCode::OP_CALL_WITH_PARTICLES : OpCode::OP_CALL, 0);
     chunk().emitByte(static_cast<uint8_t>(expr->arguments.size()), 0);
 }
 

@@ -65,6 +65,7 @@ class CallExpression : public Expression {
 public:
     std::shared_ptr<Expression> function;
     std::vector<std::shared_ptr<Expression>> arguments;
+    bool withParticles = false; // 명단에 3을 추가
 
     std::string String() override {
         std::string s = ":" + (function ? function->String() : "<null>");

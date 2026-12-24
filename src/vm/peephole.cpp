@@ -39,6 +39,7 @@ namespace {
         case OpCode::OP_SET_MEMBER_POP:
             return 2;
         case OpCode::OP_CALL:
+        case OpCode::OP_CALL_WITH_PARTICLES:
         case OpCode::OP_SLICE:
             return 1;
         case OpCode::OP_INVOKE:

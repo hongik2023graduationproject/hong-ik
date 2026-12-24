@@ -2,14 +2,17 @@
 #include "../run_source_helper.h"
 #include "runtime/builtin_registry.h"
 #include "syntax/particles.h"
+#include <set>
 
 using test_helper::expectSameOutputOnBoth;
 using test_helper::runSourceFile;
 
 namespace {
     void expectError(const std::string& source, const std::string& message) {
-        const auto result = runSourceFile(source, /*useVM=*/true, TypeCheckMode::Off);
-        EXPECT_NE(result.output.find(message), std::string::npos) << source << "\n→ " << result.output;
+        for (const bool useVM : {true, false}) {
+            const auto result = runSourceFile(source, useVM, TypeCheckMode::Off);
+            EXPECT_NE(result.output.find(message), std::string::npos) << source << "\n→ " << result.output;
+        }
     }
 } // namespace
 
@@ -156,6 +159,25 @@ TEST(ParticleCallTest, SubjectParticles) {
         "1\n3\n3\n");
     expectSameOutputOnBoth(
         "정수 가 = 1\n정수 이 = 2\n배열 나 = [1, 2]\n만약 나에 가가 포함 라면:\n    출력(가, 이)\n", "1 2\n");
+}
+
+// 깨지면: '번호에서 1을 삭제'가 값 1이 아니라 둘째 원소를 말없이 지운다.
+TEST(ParticleCallTest, RemovingFromArrayNeedsParentheses) {
+    const std::string message = "[2행] 에러: 배열에는 '삭제'를 조사로 부를 수 없습니다. 자리로 지우려면 삭제(배열, "
+                                "인덱스), 값으로 지우려면 삭제(배열, 찾기(배열, 값))으로 씁니다.";
+    expectError("배열 번호 = [1, 2, 3]\n번호에서 1을 삭제\n", message);
+    expectError("배열 번호 = [1, 2, 3]\n1을 번호에서 삭제\n", message);
+    expectError("배열 번호 = [1, 2, 3]\n출력(번호에서 1을 삭제)\n", message);
+    expectSameOutputOnBoth("배열 번호 = [1, 2, 3]\n시도:\n    번호에서 1을 삭제\n실패 오류:\n    번호를 출력\n"
+                           "삭제(번호, 0)\n번호.삭제(0)\n번호를 출력\n삭제(번호, 찾기(번호, 3))\n번호를 출력\n"
+                           "사전 표 = {\"가\": 1, \"나\": 2}\n표에서 \"가\"를 삭제\n표를 출력\n",
+        "[1, 2, 3]\n[3]\n[]\n{\"나\": 2}\n");
+}
+
+TEST(ParticleCallTest, UserFunctionNamedRemoveTakesArrays) {
+    expectSameOutputOnBoth("함수 삭제(배열 것 에서, 정수 값 을) -> 정수:\n    리턴 값\n"
+                           "배열 번호 = [1, 2]\n(번호에서 7을 삭제)를 출력\n",
+        "7\n");
 }
 
 TEST(ParticleCallTest, ErrorsExplainTheFix) {

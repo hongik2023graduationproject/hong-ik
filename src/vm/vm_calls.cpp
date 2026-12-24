@@ -14,6 +14,20 @@ void VM::opCall() {
     call(readByte());
 }
 
+void VM::opCallWithParticles() {
+    checkLimits();
+    const uint8_t argCount = readByte();
+    auto& callee           = peek(argCount);
+    if (callee.isObject()) {
+        if (auto* builtin = dynamic_cast<Builtin*>(callee.asObject().get())) {
+            if (const string error = builtin->particleCallError(*peek(argCount - 1).toObject()); !error.empty()) {
+                throw RuntimeException(error, currentLine());
+            }
+        }
+    }
+    call(argCount);
+}
+
 // 스택의 [부를 값, 인자…]로 호출을 시작한다.
 void VM::call(uint8_t argCount) {
     auto& callee = peek(argCount);

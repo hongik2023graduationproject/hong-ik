@@ -168,9 +168,10 @@ shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
 // 조사를 보고 인자를 매개변수 순서로 놓는다
 shared_ptr<Expression> Parser::callWithParticles(
     const shared_ptr<IdentifierExpression>& function, const vector<ParticleArgument>& arguments) const {
-    auto call      = make_shared<CallExpression>();
-    call->function = function;
-    call->line     = function->line;
+    auto call           = make_shared<CallExpression>();
+    call->function      = function;
+    call->line          = function->line;
+    call->withParticles = true;
 
     const string& name = function->name;
     const auto found   = names_->functions.find(name);

@@ -52,6 +52,7 @@ enum class OpCode : uint8_t {
 
     // 함수 및 호출
     OP_CALL, // [uint8 argCount]
+    OP_CALL_WITH_PARTICLES, // [uint8 argCount] 조사로 불러도 되는지 확인하고 OP_CALL처럼 부른다
     OP_RETURN,
     OP_CLOSURE, // [uint16 constIdx] [upvalue count * (uint8 isLocal, uint16 index)]
     OP_GET_UPVALUE, // [uint16 slot]

@@ -137,3 +137,10 @@ std::shared_ptr<Object> Remove::function(const std::vector<std::shared_ptr<Objec
 
     throw runtime_error("삭제 함수는 사전 또는 배열만 지원합니다.");
 }
+
+std::string Remove::particleCallError(const Object& first) const {
+    return first.type == ObjectType::ARRAY
+             ? "배열에는 '삭제'를 조사로 부를 수 없습니다. 자리로 지우려면 삭제(배열, 인덱스), "
+               "값으로 지우려면 삭제(배열, 찾기(배열, 값))으로 씁니다."
+             : "";
+}

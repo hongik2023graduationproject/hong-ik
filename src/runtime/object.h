@@ -258,6 +258,10 @@ public:
 class Builtin : public Object {
 public:
     virtual std::shared_ptr<Object> function(const std::vector<std::shared_ptr<Object>>& args) = 0;
+    // 조사로 부르면 다른 뜻으로 읽히는 첫 인자일 때의 오류 문장(배열에서 1을 삭제). 불러도 되면 빈 문자열
+    virtual std::string particleCallError(const Object& /*first*/) const {
+        return "";
+    }
     std::vector<std::shared_ptr<Token>> parameterTypes;
     std::shared_ptr<Token> returnType;
 

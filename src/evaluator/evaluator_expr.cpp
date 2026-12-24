@@ -43,6 +43,14 @@ namespace {
         }
         return *result;
     }
+
+    HONGIK_NOINLINE void checkParticleCall(const Object& function, const Object& first, long long line) {
+        if (auto* builtin = dynamic_cast<const Builtin*>(&function)) {
+            if (const string error = builtin->particleCallError(first); !error.empty()) {
+                throw RuntimeException(error, line);
+            }
+        }
+    }
 #undef HONGIK_NOINLINE
 } // namespace
 
@@ -216,6 +224,9 @@ shared_ptr<Object> Evaluator::evalCallExpression(CallExpression* call_expression
 
     if (dynamic_cast<ClassDef*>(function.get())) {
         return instantiateClass(function, arguments, environment);
+    }
+    if (call_expression->withParticles) {
+        checkParticleCall(*function, *arguments.front(), current_line);
     }
 
     return applyFunction(function, arguments);

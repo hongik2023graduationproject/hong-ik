@@ -164,6 +164,7 @@ private:
 
     // 호출과 반환 (vm_calls.cpp)
     void opCall();
+    void opCallWithParticles();
     void call(uint8_t argCount);
     void callBuiltin(Builtin* builtin, uint8_t argCount);
     std::shared_ptr<Object> runBuiltin(Builtin* builtin);

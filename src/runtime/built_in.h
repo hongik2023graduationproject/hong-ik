@@ -58,6 +58,7 @@ class MapSet : public Builtin {
 
 class Remove : public Builtin {
     std::shared_ptr<Object> function(const std::vector<std::shared_ptr<Object>>& parameters) override;
+    std::string particleCallError(const Object& first) const override;
 };
 
 class FileRead : public Builtin {
