@@ -67,6 +67,17 @@ TEST(ParticleCallTest, SignBelongsToTheOwner) {
         "3\n있다\n");
 }
 
+TEST(ParticleCallTest, MinusNegatesTheWholePossessive) {
+    expectSameOutputOnBoth("정수 온도 = 3\n배열 명단 = [1, 2]\n클래스 계좌:\n    정수 잔액\n"
+                           "    생성():\n        자기.잔액 = 5\n    함수 빚() -> 정수:\n        리턴 자기의 잔액 * 2\n"
+                           "계좌 철수 = 계좌()\n"
+                           "출력(-온도의 절대값, -명단의 길이, -철수의 잔액, -철수의 빚)\n"
+                           "출력(-[1, 2]의 길이, 10 - 명단의 길이, -철수의 잔액의 절대값, - -3의 절대값)\n"
+                           "출력(-3의 절대값, -2.5의 절대값, -(3)의 절대값)\n"
+                           "-온도의 절대값을 출력\n\"{-온도의 절대값}\"을 출력\n",
+        "-3 -2 -5 -10\n-2 8 -5 -3\n3 2.5 -3\n-3\n-3\n");
+}
+
 TEST(ParticleCallTest, ParticleAfterLambdaBelongsToTheSentence) {
     expectSameOutputOnBoth("배열 명단 = [3, 1]\n(명단을 함수(정수 x) x * x로 매핑)을 출력\n", "[9, 1]\n");
 }
