@@ -63,6 +63,9 @@ inline std::string missingKeyMessage(const std::string& key) {
     return "사전에 키 " + withJosa("'" + key + "'", "이", "가") + " 없습니다.";
 }
 
+inline constexpr const char* kNotBooleanMessage =
+    "'!'는 논리 값 앞에만 씁니다. 문장 전체를 뒤집으려면 괄호로 묶습니다. (예: !(명단에 \"영희\"가 포함))";
+
 inline constexpr const char* kNotUnpackableMessage = "여러 자리에 나눠 담을 수 있는 값은 튜플과 배열입니다.";
 
 inline std::string unpackCountMessage(size_t values, size_t targets) {

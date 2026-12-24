@@ -208,6 +208,14 @@ TEST(ParticleCallTest, UserFunctionNamedRemoveTakesArrays) {
         "7\n");
 }
 
+TEST(ParticleCallTest, NotExplainsParentheses) {
+    const std::string advice = "문장 전체를 뒤집으려면 괄호로 묶습니다. (예: !(명단에 \"영희\"가 포함))";
+    expectError("배열 명단 = [\"영희\"]\n출력(!명단에 \"영희\"가 포함)\n", advice);
+    expectSameOutputOnBoth("배열 명단 = [\"영희\"]\n논리 회원 = 참\n"
+                           "출력(!(명단에 \"영희\"가 포함))\n!회원을 출력\n",
+        "거짓\n거짓\n");
+}
+
 TEST(ParticleCallTest, BuiltinsWithoutParticlesShowTheirCall) {
     expectError("1에서 10으로 난수\n", "'난수'는 값 2개를 조사로 받지 않습니다. 괄호로 부릅니다. (예: 난수(1, 10))");
     expectError("3.14159를 2로 반올림\n",

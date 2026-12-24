@@ -1,5 +1,6 @@
 // VM: 값 하나를 계산하거나 타입을 확인하는 명령
 #include "runtime/checked_int.h"
+#include "runtime/error_message.h"
 #include "runtime/runtime_exception.h"
 #include "runtime/type_match.h"
 #include "vm/vm.h"
@@ -30,7 +31,7 @@ void VM::opNot() {
     if (operand.isBool()) {
         push(VMValue::Bool(!operand.asBool()));
     } else {
-        throw RuntimeException("'!' 전위 연산자가 지원되지 않는 타입입니다.", currentLine());
+        throw RuntimeException(kNotBooleanMessage, currentLine());
     }
 }
 

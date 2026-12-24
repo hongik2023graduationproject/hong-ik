@@ -707,7 +707,7 @@ shared_ptr<Object> Evaluator::evalBangPrefixExpression(shared_ptr<Object> right)
     if (auto boolean = dynamic_cast<Boolean*>(right.get())) {
         return make_shared<Boolean>(!boolean->value);
     }
-    throw RuntimeException("'!' 전위 연산자가 지원되지 않는 타입입니다.", current_line);
+    throw RuntimeException(kNotBooleanMessage, current_line);
 }
 
 shared_ptr<Object> Evaluator::evalMemberAccess(shared_ptr<Object> obj, const string& member) {
