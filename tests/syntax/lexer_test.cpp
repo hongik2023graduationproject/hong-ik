@@ -1,5 +1,5 @@
-#include "syntax/lexer.h"
 #include "common/utf8.h"
+#include "syntax/lexer.h"
 #include <gtest/gtest.h>
 #include <memory>
 
@@ -121,18 +121,46 @@ TEST_F(LexerTest, KeywordTest) {
         make_shared<Token>(Token{TokenType::FALSE, "false", 1}),
     };
     auto actual = lexer.Tokenize({
-        "정", "수", " ",
-        "실", "수", " ",
-        "문", "자", " ",
-        "리", "턴", " ",
-        "만", "약", " ",
-        "라", "면", " ",
-        "함", "수", " ",
-        "반", "복", " ",
-        "동", "안", " ",
-        "중", "단", " ",
-        "t", "r", "u", "e", " ",
-        "f", "a", "l", "s", "e",
+        "정",
+        "수",
+        " ",
+        "실",
+        "수",
+        " ",
+        "문",
+        "자",
+        " ",
+        "리",
+        "턴",
+        " ",
+        "만",
+        "약",
+        " ",
+        "라",
+        "면",
+        " ",
+        "함",
+        "수",
+        " ",
+        "반",
+        "복",
+        " ",
+        "동",
+        "안",
+        " ",
+        "중",
+        "단",
+        " ",
+        "t",
+        "r",
+        "u",
+        "e",
+        " ",
+        "f",
+        "a",
+        "l",
+        "s",
+        "e",
     });
 
     ExpectTokensEqual(actual, expected);
@@ -169,9 +197,17 @@ TEST_F(LexerTest, FloatLiteralTest) {
         make_shared<Token>(Token{TokenType::INTEGER, "42", 1}),
     };
     auto actual = lexer.Tokenize({
-        "3", ".", "1", "4", " ",
-        "0", ".", "5", " ",
-        "4", "2",
+        "3",
+        ".",
+        "1",
+        "4",
+        " ",
+        "0",
+        ".",
+        "5",
+        " ",
+        "4",
+        "2",
     });
 
     ExpectTokensEqual(actual, expected);
@@ -186,11 +222,20 @@ TEST_F(LexerTest, CompoundAssignTest) {
         make_shared<Token>(Token{TokenType::PERCENT_ASSIGN, "%=", 1}),
     };
     auto actual = lexer.Tokenize({
-        "+", "=", " ",
-        "-", "=", " ",
-        "*", "=", " ",
-        "/", "=", " ",
-        "%", "=",
+        "+",
+        "=",
+        " ",
+        "-",
+        "=",
+        " ",
+        "*",
+        "=",
+        " ",
+        "/",
+        "=",
+        " ",
+        "%",
+        "=",
     });
 
     ExpectTokensEqual(actual, expected);
@@ -201,7 +246,14 @@ TEST_F(LexerTest, LineCommentTest) {
         make_shared<Token>(Token{TokenType::INTEGER, "42", 1}),
     };
     auto actual = lexer.Tokenize({
-        "4", "2", " ", "/", "/", " ", "주", "석",
+        "4",
+        "2",
+        " ",
+        "/",
+        "/",
+        " ",
+        "주",
+        "석",
     });
 
     ExpectTokensEqual(actual, expected);
@@ -214,7 +266,20 @@ TEST_F(LexerTest, BlockCommentTest) {
         make_shared<Token>(Token{TokenType::INTEGER, "2", 1}),
     };
     auto actual = lexer.Tokenize({
-        "1", " ", "/", "*", " ", "주", "석", " ", "*", "/", " ", "+", " ", "2",
+        "1",
+        " ",
+        "/",
+        "*",
+        " ",
+        "주",
+        "석",
+        " ",
+        "*",
+        "/",
+        " ",
+        "+",
+        " ",
+        "2",
     });
 
     ExpectTokensEqual(actual, expected);
@@ -302,45 +367,45 @@ protected:
 };
 
 TEST_F(LexerColumnTest, SingleCharOperatorColumn) {
-    auto utf8 = utf8::toCodePoints("1 + 2\n");
+    auto utf8   = utf8::toCodePoints("1 + 2\n");
     auto tokens = lexer.Tokenize(utf8);
     // tokens: 1(col 0-1), +(col 2-3), 2(col 4-5), \n
     ASSERT_GE(tokens.size(), 3u);
-    EXPECT_EQ(tokens[0]->column, 0);    // "1"
-    EXPECT_EQ(tokens[1]->column, 2);    // "+"
-    EXPECT_EQ(tokens[2]->column, 4);    // "2"
+    EXPECT_EQ(tokens[0]->column, 0); // "1"
+    EXPECT_EQ(tokens[1]->column, 2); // "+"
+    EXPECT_EQ(tokens[2]->column, 4); // "2"
 }
 
 TEST_F(LexerColumnTest, MultiCharOperatorColumn) {
-    auto utf8 = utf8::toCodePoints("1 == 2\n");
+    auto utf8   = utf8::toCodePoints("1 == 2\n");
     auto tokens = lexer.Tokenize(utf8);
     ASSERT_GE(tokens.size(), 3u);
-    EXPECT_EQ(tokens[0]->column, 0);      // "1"
-    EXPECT_EQ(tokens[1]->column, 2);      // "=="
-    EXPECT_EQ(tokens[1]->endColumn, 4);   // "==" 끝
-    EXPECT_EQ(tokens[2]->column, 5);      // "2"
+    EXPECT_EQ(tokens[0]->column, 0); // "1"
+    EXPECT_EQ(tokens[1]->column, 2); // "=="
+    EXPECT_EQ(tokens[1]->endColumn, 4); // "==" 끝
+    EXPECT_EQ(tokens[2]->column, 5); // "2"
 }
 
 TEST_F(LexerColumnTest, StringLiteralColumn) {
-    auto utf8 = utf8::toCodePoints("\"hello\"\n");
+    auto utf8   = utf8::toCodePoints("\"hello\"\n");
     auto tokens = lexer.Tokenize(utf8);
     ASSERT_GE(tokens.size(), 1u);
-    EXPECT_EQ(tokens[0]->column, 0);      // 문자열 시작 (")
-    EXPECT_EQ(tokens[0]->endColumn, 7);   // 문자열 끝 (closing " 뒤)
+    EXPECT_EQ(tokens[0]->column, 0); // 문자열 시작 (")
+    EXPECT_EQ(tokens[0]->endColumn, 7); // 문자열 끝 (closing " 뒤)
 }
 
 TEST_F(LexerColumnTest, IdentifierColumn) {
-    auto utf8 = utf8::toCodePoints("abc def\n");
+    auto utf8   = utf8::toCodePoints("abc def\n");
     auto tokens = lexer.Tokenize(utf8);
     ASSERT_GE(tokens.size(), 2u);
-    EXPECT_EQ(tokens[0]->column, 0);      // "abc"
+    EXPECT_EQ(tokens[0]->column, 0); // "abc"
     EXPECT_EQ(tokens[0]->endColumn, 3);
-    EXPECT_EQ(tokens[1]->column, 4);      // "def"
+    EXPECT_EQ(tokens[1]->column, 4); // "def"
     EXPECT_EQ(tokens[1]->endColumn, 7);
 }
 
 TEST_F(LexerColumnTest, NumberColumn) {
-    auto utf8 = utf8::toCodePoints("123 45\n");
+    auto utf8   = utf8::toCodePoints("123 45\n");
     auto tokens = lexer.Tokenize(utf8);
     ASSERT_GE(tokens.size(), 2u);
     EXPECT_EQ(tokens[0]->column, 0);

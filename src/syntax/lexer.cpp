@@ -163,7 +163,8 @@ void Lexer::changeIndent(int current_indent) {
 
 void Lexer::readToken() {
     string current_character = characters[current_read_position];
-    string next_character    = (next_read_position < static_cast<long long>(characters.size())) ? characters[next_read_position] : "";
+    string next_character =
+        (next_read_position < static_cast<long long>(characters.size())) ? characters[next_read_position] : "";
 
     if (current_character == " " || current_character == "\t") {
         current_read_position++;
@@ -236,7 +237,7 @@ void Lexer::readToken() {
 
     // 숫자 (정수 또는 실수)
     if (isNumber(current_character)) {
-        bool isFloat = false;
+        bool isFloat         = false;
         string number_string = readNumber(isFloat);
         if (isFloat) {
             addToken(TokenType::FLOAT, number_string);
@@ -256,8 +257,7 @@ void Lexer::readToken() {
     // DOT 또는 ELLIPSIS
     if (current_character == ".") {
         // ... (ELLIPSIS) 체크
-        if (next_character == "."
-            && next_read_position + 1 < static_cast<long long>(characters.size())
+        if (next_character == "." && next_read_position + 1 < static_cast<long long>(characters.size())
             && characters[next_read_position + 1] == ".") {
             current_read_position += 3;
             next_read_position += 3;
@@ -281,7 +281,7 @@ bool Lexer::isBlankLine(long long pos) const {
 // pos부터 줄 끝까지 공백과 주석뿐이면 그 줄바꿈의 위치(입력 끝이면 크기), 코드가 있으면 -1.
 // 여러 줄 주석은 주석이 끝나는 줄까지 한 줄로 본다.
 long long Lexer::blankLineEnd(long long pos) const {
-    const auto size = static_cast<long long>(characters.size());
+    const auto size       = static_cast<long long>(characters.size());
     const auto startsWith = [&](const char* first, const char* second) {
         return pos + 1 < size && characters[pos] == first && characters[pos + 1] == second;
     };
@@ -536,8 +536,8 @@ void Lexer::skipBlockComment() {
 
     while (current_read_position < static_cast<long long>(characters.size())) {
         string current_character = characters[current_read_position];
-        string next_character = (next_read_position < static_cast<long long>(characters.size()))
-                                    ? characters[next_read_position] : "";
+        string next_character =
+            (next_read_position < static_cast<long long>(characters.size())) ? characters[next_read_position] : "";
 
         if (current_character == "\n") {
             line++;
@@ -563,10 +563,14 @@ void Lexer::addToken(TokenType type) {
 }
 
 void Lexer::addToken(TokenType type, string literal) {
-    long long col = token_start - line_start_pos;
+    long long col    = token_start - line_start_pos;
     long long endCol = current_read_position - line_start_pos;
-    if (col < 0) col = 0;
-    if (endCol < col) endCol = col;
+    if (col < 0) {
+        col = 0;
+    }
+    if (endCol < col) {
+        endCol = col;
+    }
     tokens.push_back(make_shared<Token>(Token{type, std::move(literal), line, col, endCol}));
 }
 
