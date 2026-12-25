@@ -196,7 +196,13 @@ void VM::opImport() {
     }
 
     Compiler importCompiler(path);
-    auto importedFn = importCompiler.Compile(parsed.program);
+    shared_ptr<CompiledFunction> importedFn;
+    try {
+        importedFn = importCompiler.Compile(parsed.program);
+    } catch (RuntimeException& e) {
+        e.setSource(path);
+        throw;
+    }
     for (const auto& [name, typeName] : importCompiler.declaredGlobalTypes()) {
         importedTypes_[name] = typeName;
     }

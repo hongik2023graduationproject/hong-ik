@@ -134,6 +134,14 @@ TEST(RaiseErrorTest, ImportedFileIsNamedOnlyWhenUncaught) {
     std::remove(file.c_str());
 }
 
+TEST(RaiseErrorTest, ImportedFileIsNamedWhenItCannotBeCompiled) {
+    const std::string file = "raise_error_redeclared.hik";
+    std::ofstream(file) << "정수 가 = 1\n정수 가 = 2\n";
+    expectSameOutputOnBoth(
+        "가져오기 \"" + file + "\"\n출력(1)\n", "Error: [" + file + " 줄 2] 이미 선언된 변수명입니다: 가\n");
+    std::remove(file.c_str());
+}
+
 TEST(RaiseErrorTest, LineInsideAMessageIsNotTakenForThisFile) {
     const std::string outer = "raise_error_outer.hik";
     const std::string inner = "raise_error_inner.hik";
