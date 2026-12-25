@@ -131,16 +131,16 @@ shared_ptr<Object> Evaluator::assignVariable(const string& name, shared_ptr<Obje
 
 shared_ptr<Object> Evaluator::evalMemberAssignmentStatement(
     MemberAssignmentStatement* statement, Environment* environment) {
-    auto target    = eval(statement->object.get(), environment);
-    auto* instance = dynamic_cast<Instance*>(target.get());
-    if (!instance) {
-        throw RuntimeException("멤버 설정은 인스턴스에서만 사용할 수 있습니다.", current_line);
-    }
+    auto target         = eval(statement->object.get(), environment);
     const string& field = statement->member;
     // 새 필드는 클래스 안에서 '자기'로만 만들 수 있다. 복합 대입은 어디서든 있는 필드여야 한다.
     auto* identifier          = dynamic_cast<IdentifierExpression*>(statement->object.get());
     const bool mayCreateField = identifier && identifier->name == "자기" && !statement->op;
     auto before               = mayCreateField ? nullptr : evalMemberAccess(target, field);
+    auto* instance            = dynamic_cast<Instance*>(target.get());
+    if (!instance) {
+        throw RuntimeException("멤버 설정은 인스턴스에서만 사용할 수 있습니다.", current_line);
+    }
 
     auto value = eval(statement->value.get(), environment);
     if (statement->op) {

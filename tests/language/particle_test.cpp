@@ -254,6 +254,13 @@ TEST(ParticleCallTest, UndefinedNameIsReportedWithoutItsParticle) {
     expectError("없는이름을 출력\n", "'없는이름'을 찾을 수 없습니다");
 }
 
+TEST(ParticleCallTest, AssigningThroughNonInstanceReadsTheSameOnBoth) {
+    const std::string message = "[2행] 에러: 멤버 접근은 인스턴스에서만 사용할 수 있습니다.";
+    expectError("정수 온도 = 3\n온도의 눈금 = 5\n", message);
+    expectError("정수 온도 = 3\n합계의 눈금 = 5\n", message);
+    expectError("배열 명단 = [1]\n명단의 길이 = 5\n", "[2행] 에러: 멤버 설정은 인스턴스에서만 사용할 수 있습니다.");
+}
+
 // 깨지면: 내장 함수를 더하거나 이름을 바꿨는데 조사 표가 그대로라, 그 이름 뒤의 조사나 오류 문장의 예가 틀린다.
 TEST(ParticleCallTest, EveryBuiltinHasParticlesOrExampleCall) {
     std::set<std::string> known;
