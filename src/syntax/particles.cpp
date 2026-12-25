@@ -363,7 +363,8 @@ KnownNames::KnownNames()
           {"파일쓰기", {"에", "을"}},
           {"매핑", {"을", "로"}},
           {"걸러내기", {"을", "로"}},
-      } {}
+      },
+      logicalSentences{"포함", "시작확인", "끝확인"} {}
 
 void KnownNames::collect(const TokenList& tokens, const SourceReader& readImport) {
     unreadImports.clear();
@@ -427,7 +428,11 @@ void KnownNames::collectDeclared(const TokenList& tokens) {
             declared.insert(name);
         }
 
-        const bool isMethod = !classBodies.empty() && classBodies.back() == depth;
+        const bool isMethod = !classBodies.empty() && classBodies.back() == depth && previous == TokenType::함수
+                           && next == TokenType::LPAREN;
+        if (typed && !isMethod) {
+            logicalSentences.erase(name);
+        }
         if (previous != TokenType::함수 || next != TokenType::LPAREN || isMethod) {
             continue;
         }

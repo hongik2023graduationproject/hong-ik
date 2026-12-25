@@ -20,6 +20,8 @@ struct KnownNames {
     std::unordered_set<std::string> declared;
     // 함수 이름 → 매개변수마다 받는 조사("을", "에게" …). 조사를 정하지 않은 매개변수는 빈 문자열이다.
     std::unordered_map<std::string, std::vector<std::string>> functions;
+    // 논리를 돌려주는 내장 함수. 이 이름으로 끝난 문장은 '그리고'와 '또는'으로 잇는다. 다시 선언한 이름은 뺀다.
+    std::unordered_set<std::string> logicalSentences;
 
     // 읽지 못한 가져오기 파일. 그 안의 함수가 받는 조사를 모르는 까닭을 알릴 때 쓴다.
     std::vector<std::string> unreadImports;

@@ -46,6 +46,7 @@ void Parser::initialization() {
     inConstructor_         = false;
     lostPlace_             = false;
     readsStatement_        = false;
+    joinsSentence_         = false;
     setToken();
 }
 

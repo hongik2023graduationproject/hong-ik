@@ -260,6 +260,65 @@ TEST(ParticleCallTest, AssigningThroughNonInstanceReadsTheSameOnBoth) {
     expectError("배열 명단 = [1]\n명단의 길이 = 5\n", "[2행] 에러: 멤버 설정은 인스턴스에서만 사용할 수 있습니다.");
 }
 
+namespace {
+    const std::string kTwoLists = "배열 a = [1, 2]\n배열 c = [3]\n문자 이름 = \"김철수\"\n논리 b = 참\n논리 x = 참\n"
+                                  "논리 y = 거짓\n배열 논리들 = [거짓]\n";
+}
+
+TEST(ParticleLogicTest, SentencesJoinWithLogicalOperators) {
+    for (const std::string both : {"그리고", "&&"}) {
+        expectSameOutputOnBoth(kTwoLists + "만약 a에 1이 포함 " + both + " a에 2가 포함 라면:\n    출력(1)\n"
+                                   + "만약 b " + both + " a에 1이 포함이라면:\n    출력(2)\n" + "만약 a의 길이 > 1 "
+                                   + both + " a에 1이 포함 라면:\n    출력(3)\n" + "만약 a에 1이 포함 " + both
+                                   + " a의 길이 > 1 라면:\n    출력(4)\n" + "논리 결과 = a에 1이 포함 " + both
+                                   + " a에 3이 포함\n출력(결과)\n",
+            "1\n2\n3\n4\n거짓\n");
+    }
+    for (const std::string either : {"또는", "||"}) {
+        expectSameOutputOnBoth(kTwoLists + "출력(a에 9가 포함 " + either + " 이름이 \"김\"으로 시작확인, y " + either
+                                   + " 이름이 \"김\"으로 끝확인)\n\"{a에 9가 포함 " + either
+                                   + " c에 3이 포함}\"을 출력\n",
+            "참 거짓\n참\n");
+    }
+}
+
+// 깨지면: 조사 문장을 이은 식에서만 '또는'이 '그리고'보다 먼저 묶인다.
+TEST(ParticleLogicTest, JoinedSentencesKeepOperatorPrecedence) {
+    expectSameOutputOnBoth(kTwoLists
+                               + "출력(a에 1이 포함 또는 a에 1이 포함 그리고 y)\n출력(b 또는 a에 1이 포함 그리고 y)\n"
+                                 "출력(y 그리고 a에 1이 포함 또는 b)\n출력(a에 9가 포함 그리고 b 또는 c에 3이 포함)\n"
+                                 "출력(y 또는 b 그리고 c에 3이 포함 그리고 이름이 \"수\"로 끝확인)\n",
+        "참\n참\n참\n참\n참\n");
+}
+
+// 깨지면: 전부터 돌던 문장의 뜻이 말없이 바뀐다.
+TEST(ParticleLogicTest, LogicalOperatorsInsideAnArgumentKeepTheirMeaning) {
+    expectSameOutputOnBoth(kTwoLists
+                               + "출력((x 그리고 y가 논리들에 포함), (논리들에 x 그리고 y가 포함))\n"
+                                 "(x 그리고 y가 논리들에 포함)을 출력\nx 그리고 y를 출력\nx 또는 y를 출력\n"
+                                 "출력((\"김\" + 이름이 \"김김\"으로 시작확인), ([[3, 1]]에 c + [1]이 포함))\n",
+        "참 참\n참\n거짓\n참\n참 참\n");
+    expectSameOutputOnBoth(
+        "함수 포함(논리 것 에, 논리 값 이) -> 문자:\n    리턴 \"{것} {값}\"\n논리 b = 참\n논리 a = 거짓\n"
+        "(b 그리고 a에 b가 포함)을 출력\n",
+        "거짓 참\n");
+    expectSameOutputOnBoth(
+        "함수 둘(논리 것 에, 논리 값 을) -> 문자:\n    리턴 \"{것} {값}\"\n논리 포함 = 참\n논리 a = 거짓\n"
+        "(a에 포함 그리고 a를 둘)을 출력\n",
+        "거짓 거짓\n");
+}
+
+TEST(ParticleLogicTest, LogicalOperatorsJoinSentencesInLambdasAndBesideMethodsNamedAlike) {
+    expectSameOutputOnBoth(kTwoLists + "(걸러내기([1, 2, 3], 함수(정수 n) n > 1 그리고 a에 n이 포함))을 출력\n"
+                               + "클래스 집합:\n    배열 것들 = [1]\n    함수 포함(정수 n) -> 논리:\n"
+                                 "        리턴 자기.것들에 n이 포함 그리고 n > 0\n출력(집합().포함(1))\n",
+        "[2]\n참\n");
+}
+
+TEST(ParticleLogicTest, SentenceAfterJoinedSentencesNeedsParentheses) {
+    expectError(kTwoLists + "a에 1이 포함 그리고 y를 출력\n", "안쪽 문장은 괄호로 묶습니다");
+}
+
 // 깨지면: 내장 함수를 더하거나 이름을 바꿨는데 조사 표가 그대로라, 그 이름 뒤의 조사나 오류 문장의 예가 틀린다.
 TEST(ParticleCallTest, EveryBuiltinHasParticlesOrExampleCall) {
     std::set<std::string> known;

@@ -67,11 +67,77 @@ namespace {
 } // namespace
 
 shared_ptr<Expression> Parser::parseExpression(Precedence precedence) {
-    auto expression = parseOperatorExpression(precedence);
-    if (precedence == Precedence::LOWEST && next_token != nullptr && next_token->type == TokenType::조사) {
-        return parseSentence(std::move(expression));
+    if (precedence != Precedence::LOWEST) {
+        auto expression = parseOperatorExpression(precedence);
+        const bool isLogical = precedence == Precedence::LOGICAL_AND || precedence == Precedence::LOGICAL_OR;
+        if (!isLogical || !startsLogicalSentence()) {
+            return expression;
+        }
+        joinsSentence_ = true;
+        return parseFollowingOperators(parseSentence(std::move(expression)), precedence);
     }
+    auto expression = parseSentenceValue();
+    if (next_token == nullptr || next_token->type != TokenType::조사) {
+        return expression;
+    }
+    expression = parseFollowingOperators(parseSentence(std::move(expression)), precedence);
+    rejectParticleAfterJoinedSentence();
     return expression;
+}
+
+// 조사나 식의 끝이 뒤에 오는 값
+shared_ptr<Expression> Parser::parseSentenceValue() {
+    const bool outerJoins = std::exchange(joinsSentence_, false);
+    auto value            = parseOperatorExpression(Precedence::LOWEST);
+    if (std::exchange(joinsSentence_, outerJoins)) {
+        rejectParticleAfterJoinedSentence();
+    }
+    return value;
+}
+
+// 명단에 3이 포함 그리고 이름을 출력
+void Parser::rejectParticleAfterJoinedSentence() const {
+    if (next_token != nullptr && next_token->type == TokenType::조사) {
+        throw ParseError("[줄 " + to_string(next_token->line)
+                             + "] '그리고'나 '또는'으로 이은 문장 뒤에는 조사를 붙일 수 없습니다. 안쪽 문장은 괄호로 "
+                               "묶습니다. (예: (명단에 \"영희\"가 포함 그리고 켜짐)을 출력)",
+            next_token->line, next_token->column, next_token->endColumn);
+    }
+}
+
+// 논리 연산자 뒤의 값이 새 문장의 시작인지: 켜짐 그리고 명단에 "영희"가 포함
+// 첫 조사가 함수의 첫 자리일 때만 그렇다. '목록에 켜짐 그리고 밝음이 포함'은 전부터 이은 값 하나를 넘긴다.
+bool Parser::startsLogicalSentence() const {
+    if (next_token == nullptr || next_token->type != TokenType::조사) {
+        return false;
+    }
+    int depth = 0;
+    for (auto i = static_cast<size_t>(current_read_position) + 1; i + 1 < tokens.size(); i++) {
+        const auto type = tokens[i]->type;
+        if (type == TokenType::LPAREN || type == TokenType::LBRACKET || type == TokenType::LBRACE) {
+            depth++;
+        } else if (type == TokenType::RPAREN || type == TokenType::RBRACKET || type == TokenType::RBRACE) {
+            depth--;
+        }
+        const bool endsExpression = type == TokenType::COMMA || type == TokenType::COLON || type == TokenType::NEW_LINE;
+        if (depth < 0 || (depth == 0 && endsExpression)) {
+            return false;
+        }
+        if (depth == 0 && type == TokenType::조사 && endsLogicalSentence(i + 1)) {
+            return particles::canonical(next_token->text) == names_->functions.at(tokens[i + 1]->text).front();
+        }
+    }
+    return false;
+}
+
+// 논리를 돌려주는 함수의 이름으로 문장이 끝나는지. 뒤에는 논리 연산자만 더 올 수 있다.
+bool Parser::endsLogicalSentence(size_t position) const {
+    if (tokens[position]->type != TokenType::IDENTIFIER || !names_->logicalSentences.contains(tokens[position]->text)) {
+        return false;
+    }
+    const auto after = position + 1 < tokens.size() ? tokens[position + 1]->type : TokenType::END_OF_FILE;
+    return after == TokenType::LOGICAL_AND || after == TokenType::LOGICAL_OR
+        || (after != TokenType::조사 && !getPrecedence.contains(after));
 }
 
 shared_ptr<Expression> Parser::parseOperatorExpression(Precedence precedence) {
@@ -97,8 +163,16 @@ shared_ptr<Expression> Parser::parseOperatorExpression(Precedence precedence) {
 
     PrefixParseFunction prefixParseFunction = prefixParseFunctions[current_token->type];
     shared_ptr<Expression> expression       = (this->*prefixParseFunction)();
-    int depth                               = nestedExpressionDepth_ + 1;
+    nestedExpressionDepth_++;
+    expression             = parseFollowingOperators(std::move(expression), precedence);
+    nestedExpressionDepth_ = std::max(outerNestedDepth, nestedExpressionDepth_);
+    return expression;
+}
 
+// expression 뒤에 이어지는 연산자를 읽는다. nestedExpressionDepth_는 expression의 깊이에서 시작해 이은 식의 깊이가
+// 된다.
+shared_ptr<Expression> Parser::parseFollowingOperators(shared_ptr<Expression> expression, Precedence precedence) {
+    int depth = nestedExpressionDepth_;
     while (next_token != nullptr) {
         auto precIt         = getPrecedence.find(next_token->type);
         Precedence nextPrec = (precIt != getPrecedence.end()) ? precIt->second : Precedence::LOWEST;
@@ -121,7 +195,7 @@ shared_ptr<Expression> Parser::parseOperatorExpression(Precedence precedence) {
     if (depth > kMaxExpressionDepth) {
         throw ExpressionTooDeepException(*current_token, kMaxExpressionDepth);
     }
-    nestedExpressionDepth_ = std::max(outerNestedDepth, depth);
+    nestedExpressionDepth_ = depth;
     return expression;
 }
 
@@ -147,7 +221,8 @@ shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
         setNextToken();
         arguments.push_back({current_token, std::move(value)});
         setNextToken();
-        value = parseOperatorExpression(Precedence::LOWEST);
+        const bool endsHere = endsLogicalSentence(static_cast<size_t>(current_read_position));
+        value               = endsHere ? parseIdentifierExpression() : parseSentenceValue();
     }
 
     if (dynamic_cast<CallExpression*>(value.get()) || dynamic_cast<MethodCallExpression*>(value.get())) {

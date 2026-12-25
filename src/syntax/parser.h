@@ -39,6 +39,9 @@ private:
     // 식 문장을 읽는 중인지. 한 문장으로 쓴 '배열[0]++'만 받는다.
     bool readsStatement_ = false;
 
+    // 지금 읽는 값에 괄호 없이 이은 조사 문장이 들었는지: 켜짐 그리고 명단에 3이 포함
+    bool joinsSentence_ = false;
+
     // 문자열 보간 안의 식도 바깥에서 선언한 이름을 본다.
     std::shared_ptr<KnownNames> names_ = std::make_shared<KnownNames>();
 
@@ -232,12 +235,17 @@ private:
 
     // 연산자로 이은 식. 조사로 부르는 문장(명단에 3을 추가)은 parseExpression이 이것을 이어서 만든다.
     std::shared_ptr<Expression> parseOperatorExpression(Precedence precedence);
+    std::shared_ptr<Expression> parseFollowingOperators(std::shared_ptr<Expression> expression, Precedence precedence);
 
     struct ParticleArgument {
         std::shared_ptr<Token> particle;
         std::shared_ptr<Expression> value;
     };
     std::shared_ptr<Expression> parseSentence(std::shared_ptr<Expression> first);
+    std::shared_ptr<Expression> parseSentenceValue();
+    bool startsLogicalSentence() const;
+    bool endsLogicalSentence(size_t position) const;
+    void rejectParticleAfterJoinedSentence() const;
     std::shared_ptr<Expression> callWithParticles(
         const std::shared_ptr<IdentifierExpression>& function, const std::vector<ParticleArgument>& arguments) const;
     std::shared_ptr<Expression> parsePossessive(std::shared_ptr<Expression> owner);
