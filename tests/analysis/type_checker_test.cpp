@@ -1766,6 +1766,36 @@ TEST(FieldNarrowingTest, OnlyTheCheckedPathIsNarrowed) {
     }
 }
 
+TEST(FieldNarrowingTest, HiddenCallsCancelTheCheck) {
+    const std::string node    = kNode + "    함수 비우기() -> 정수:\n        자기.다음 = 없음\n        리턴 1\n";
+    const std::string larger  = "클래스 큰노드 < 노드:\n    함수 길이() -> 정수:\n        자기.다음 = 없음\n        리턴 1\n";
+    const std::string remove  = "함수 반올림(노드 a) -> 정수:\n    a.다음 = 없음\n    리턴 1\n";
+    const std::string checked = "함수 f(노드 a):\n    만약 a.다음 == 없음 라면:\n        리턴\n";
+    const std::string use     = "    노드? q = a.다음\n    출력(q.값)\n";
+    const std::string sources[] = {
+        checked + "    a의 비우기\n" + use + node,
+        "함수 f(노드 a):\n    만약 a.다음 == 없음 || a의 비우기 == 2 라면:\n        리턴\n" + use + node,
+        node + checked + "    배열 b = [a]\n    b[0]의 비우기\n" + use,
+        node + remove + checked + "    배열 b = [a]\n    b[0]의 반올림\n" + use,
+        node + checked + "    배열 b = [a]\n    b[0]의 반올림\n" + use + remove,
+        node + larger + checked + "    출력(a의 길이)\n" + use,
+        node + checked + "    출력(a의 길이)\n" + use + larger,
+        node + checked + "    출력(반올림(a))\n" + use + remove,
+    };
+    for (const auto& source : sources) {
+        EXPECT_EQ(codesOf(source), Codes{"TC501"}) << source;
+    }
+    EXPECT_EQ(codesOf(node + checked + "    배열 b = [a]\n    출력(b[0]의 값, b의 길이)\n" + use), Codes{});
+}
+
+TEST(TypeCheckerCallTest, AFunctionBelowReplacesTheBuiltinOfTheSameName) {
+    const std::string find = "함수 찾기(정수 값) -> 문자?:\n    만약 값 == 1 라면:\n        리턴 \"하나\"\n    리턴 없음\n";
+    EXPECT_EQ(codesOf("함수 f():\n    문자? 답 = 찾기(1)\n    만약 답 != 없음 라면:\n        출력(답 + \"!\")\n" + find),
+        Codes{});
+    EXPECT_EQ(codesOf("함수 f():\n    문자? 답 = 찾기(1)\n    출력(답 + \"!\")\n" + find), Codes{"TC501"});
+    EXPECT_EQ(codesOf("함수 f(배열 칸):\n    정수 길이 = 길이(칸, 1)\n    출력(길이)\n"), Codes{"TC101"});
+}
+
 // 깨지면: 필드를 확인하는 반복문을 겹칠 때마다 검사 시간이 몇 배로 늘어 실행이 시작되지 않는다.
 TEST(FieldNarrowingTest, DeeplyNestedChecksAreFast) {
     constexpr int kDepth = 30;

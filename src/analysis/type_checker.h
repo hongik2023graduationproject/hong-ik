@@ -96,6 +96,8 @@ private:
         std::map<std::string, std::shared_ptr<FunctionType>> methods;
     };
     std::map<std::string, ClassInfo> classInfos_;
+    std::set<std::string> functionNames_; // 맨 바깥에 선언한 함수. 아래에서 선언한 것까지
+    std::set<std::string> methodNames_;   // 모든 클래스의 메서드. 아래에서 선언한 것까지
     std::string currentClassName_;  // 클래스 본문 검사 중인 클래스 (자기.필드 대입용)
     std::vector<TypeDiagnostic> diagnostics_;
     std::shared_ptr<Type> currentReturnType_;
@@ -113,6 +115,9 @@ private:
     void checkStatement(const std::shared_ptr<Statement>& stmt);
     void checkStatements(const std::vector<std::shared_ptr<Statement>>& statements);
     bool isDeclaredLater(const std::string& name) const;
+    void collectCallableNames(const Program& program);
+    // '앞말의 이름'이 사용자 코드를 돌릴 수 있는가? 앞말의 클래스를 모를 때도 쓴다.
+    bool mayCallUserCode(const std::string& name);
     void warnRepeatedName(const std::string& name, long long line, std::map<std::string, long long>& declaredLines);
     void warnRepeatedParameters(const std::vector<std::shared_ptr<IdentifierExpression>>& parameters);
     void checkDiscardedValue(const std::shared_ptr<Expression>& expression); // type_checker_discard.cpp

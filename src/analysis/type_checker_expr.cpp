@@ -179,7 +179,7 @@ std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Express
         }
         if (auto* inst = dynamic_cast<InstanceType*>(objectType.get())) {
             if (auto fieldType = lookupField(inst->className, member->member)) {
-                // 필드는 '없음' 검사로 좁히지 못하므로, 읽을 때는 Optional을 벗겨 거짓 경고를 막는다.
+                // 바로 쓰는 필드는 확인했는지 따지지 않는다. Optional을 벗겨 거짓 경고를 막는다.
                 auto* optional = dynamic_cast<OptionalType*>(fieldType.get());
                 return optional ? optional->inner : fieldType;
             }
@@ -345,6 +345,11 @@ std::shared_ptr<Type> TypeChecker::inferCallExpression(CallExpression& call) {
 std::shared_ptr<Type> TypeChecker::inferPossessive(PossessiveExpression& possessive) {
     const std::string& name = possessive.name->name;
     auto ownerType          = inferExpression(possessive.owner);
+    auto* instance          = dynamic_cast<InstanceType*>(ownerType.get());
+    const auto field        = instance ? lookupField(instance->className, name) : nullptr;
+    if (!field && !dynamic_cast<PrimType*>(ownerType.get()) && mayCallUserCode(name)) {
+        forgetValuesAfterCall();
+    }
     if (auto* optional = dynamic_cast<OptionalType*>(ownerType.get())) {
         warnUnresolvedOptional(*optional);
         return makeAny();
@@ -352,18 +357,24 @@ std::shared_ptr<Type> TypeChecker::inferPossessive(PossessiveExpression& possess
     if (dynamic_cast<AnyType*>(ownerType.get()) || dynamic_cast<NeverType*>(ownerType.get())) {
         return ownerType; // 객체일 수도 있어 어느 쪽인지 모른다
     }
-    if (auto* instance = dynamic_cast<InstanceType*>(ownerType.get())) {
-        if (auto field = lookupField(instance->className, name)) {
+    if (instance) {
+        if (field) {
             auto* optional = dynamic_cast<OptionalType*>(field.get());
             return optional ? optional->inner : field;
         }
         if (auto method = lookupMethod(instance->className, name)) {
             checkCallArguments(*method, name, {});
-            forgetValuesAfterCall();
             return method->ret;
         }
     }
     return inferCallResult(name, inferExpression(possessive.name), {ownerType});
+}
+
+bool TypeChecker::mayCallUserCode(const std::string& name) {
+    const auto known = lookup(name);
+    return hasImports_ || methodNames_.contains(name) || functionNames_.contains(name) || runsGivenFunction(name)
+        || dynamic_cast<AnyType*>(known.get()) || dynamic_cast<FunctionType*>(known.get())
+        || dynamic_cast<ClassType*>(known.get());
 }
 
 std::shared_ptr<Type> TypeChecker::inferCallResult(const std::string& calleeName,
@@ -376,10 +387,12 @@ std::shared_ptr<Type> TypeChecker::inferCallResult(const std::string& calleeName
     }
 
     auto* builtin = dynamic_cast<BuiltinFunctionType*>(calleeType.get());
-    if (!builtin || runsGivenFunction(builtin->name)) {
+    // 함수 본문은 나중에 실행되므로, 아래에서 같은 이름의 함수를 선언하면 내장 함수 대신 그 함수를 부른다.
+    const bool replaced = builtin && functionDepth_ > 0 && functionNames_.contains(calleeName);
+    if (!builtin || replaced || runsGivenFunction(builtin->name)) {
         forgetValuesAfterCall();
     }
-    if (dynamic_cast<AnyType*>(calleeType.get())) {
+    if (replaced || dynamic_cast<AnyType*>(calleeType.get())) {
         return makeAny();
     }
 

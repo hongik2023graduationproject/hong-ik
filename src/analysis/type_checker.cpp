@@ -29,6 +29,7 @@ TypeChecker::Result TypeChecker::check(const std::shared_ptr<Program>& program) 
     shownStatement_ = nullptr;
     if (program && !program->statements.empty()) {
         shownStatement_ = program->statements.back().get();
+        collectCallableNames(*program);
         checkProgram(*program);
     }
     return Result{diagnostics_};
@@ -49,6 +50,18 @@ void TypeChecker::checkProgram(const Program& program) {
         *this                = before;
         emptiedAnywhere_     = std::move(emptied);
         membersMaybeNothing_ = std::move(members);
+    }
+}
+
+void TypeChecker::collectCallableNames(const Program& program) {
+    for (const auto& statement : program.statements) {
+        if (auto* function = dynamic_cast<FunctionStatement*>(statement.get())) {
+            functionNames_.insert(function->name);
+        } else if (auto* cls = dynamic_cast<ClassStatement*>(statement.get())) {
+            for (const auto& method : cls->methods) {
+                methodNames_.insert(method->name);
+            }
+        }
     }
 }
 
