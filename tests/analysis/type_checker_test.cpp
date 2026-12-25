@@ -1213,6 +1213,12 @@ TEST(DiscardedResultTest, LeavesRedefinedNamesAlone) {
                     "b의 정렬\n");
 }
 
+// 점 호출은 배열, 문자, 사전, 튜플에만 된다. 실행 오류가 바른 호출을 알려 준다.
+TEST(DiscardedResultTest, LeavesDotCallsThatDoNotWorkAlone) {
+    expectNoWarning("정수 n = -3\nn.절대값()\n");
+    expectNoWarning("참.문자변환()\n");
+}
+
 TEST(DiscardedResultTest, LeavesAValueCheckedByTryAlone) {
     expectNoWarning("시도:\n    정수변환(\"가\")\n실패 오류:\n    출력(\"숫자를 적으세요\")\n");
 }

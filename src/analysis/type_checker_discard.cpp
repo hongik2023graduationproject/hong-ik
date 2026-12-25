@@ -52,6 +52,11 @@ namespace {
         return dynamic_cast<const IdentifierExpression*>(expression) != nullptr;
     }
 
+    bool takesDotCalls(const Type& type) {
+        return isPrimKind(type, ObjectType::ARRAY) || isPrimKind(type, ObjectType::STRING)
+            || isPrimKind(type, ObjectType::HASH_MAP) || isPrimKind(type, ObjectType::TUPLE);
+    }
+
     std::string nounFor(const Type& type) {
         return isPrimKind(type, ObjectType::ARRAY)  ? "새 배열을"
              : isPrimKind(type, ObjectType::STRING) ? "새 문자를"
@@ -98,6 +103,9 @@ void TypeChecker::checkDiscardedValue(const std::shared_ptr<Expression>& express
     }
     auto subjectType = typeWithoutDiagnostics(call.subject);
     if (call.onSubject && !dynamic_cast<PrimType*>(subjectType.get())) {
+        return;
+    }
+    if (dynamic_cast<MethodCallExpression*>(expression.get()) && !takesDotCalls(*subjectType)) {
         return;
     }
     if (signature->use == BuiltinUse::Computes) {
