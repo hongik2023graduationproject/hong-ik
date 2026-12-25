@@ -36,6 +36,9 @@ private:
     // 방금 끝난 하위 parseExpression들이 만든 AST 깊이의 최댓값. 왼쪽 결합 체인처럼 루프로 깊어지는 식까지 센다.
     int nestedExpressionDepth_ = 0;
 
+    // 식 문장을 읽는 중인지. 한 문장으로 쓴 '배열[0]++'만 받는다.
+    bool readsStatement_ = false;
+
     // 문자열 보간 안의 식도 바깥에서 선언한 이름을 본다.
     std::shared_ptr<KnownNames> names_ = std::make_shared<KnownNames>();
 
@@ -97,6 +100,7 @@ private:
     static void checkAssignable(const Expression& target, const Token& op);
     static std::shared_ptr<Statement> makeAssignment(const std::shared_ptr<Expression>& target,
         const std::shared_ptr<Token>& op, const std::shared_ptr<Expression>& value);
+    static bool isPlace(const Expression& expression);
     static std::shared_ptr<Statement> increment(const std::shared_ptr<Expression>& expression);
 
     void parseParameters(std::vector<std::shared_ptr<Token>>& types,

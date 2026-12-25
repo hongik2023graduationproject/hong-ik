@@ -315,7 +315,9 @@ shared_ptr<Expression> Parser::parseUnpackedValue(const vector<shared_ptr<Unpack
 // 식 하나, 또는 '식 = 값'·'식 += 값' 꼴의 대입
 shared_ptr<Statement> Parser::parseExpressionStatement() {
     const long long line = current_token->line;
+    readsStatement_      = true;
     auto expression      = parseExpression(Precedence::LOWEST);
+    readsStatement_      = false;
 
     if (next_token != nullptr && (next_token->type == TokenType::ASSIGN || isCompoundAssignToken(next_token->type))) {
         setNextToken();
@@ -351,10 +353,7 @@ shared_ptr<Statement> Parser::parseAssignment(const shared_ptr<Expression>& targ
 
 void Parser::checkAssignable(const Expression& target, const Token& op) {
     auto* variable        = dynamic_cast<const IdentifierExpression*>(&target);
-    const bool assignable = variable ? variable->name != "자기" && variable->name != "부모"
-                                     : dynamic_cast<const MemberAccessExpression*>(&target)
-                                           || dynamic_cast<const PossessiveExpression*>(&target)
-                                           || dynamic_cast<const IndexExpression*>(&target);
+    const bool assignable = variable ? variable->name != "자기" && variable->name != "부모" : isPlace(target);
     if (!assignable) {
         throw ParseError(
             "[줄 " + to_string(op.line) + "] '" + op.text + "'의 왼쪽에는 변수, 인덱스, 필드만 올 수 있습니다.",
@@ -401,13 +400,16 @@ shared_ptr<Statement> Parser::makeAssignment(
     return statement;
 }
 
+// 필드나 원소처럼 값을 담을 수 있는 식인가? 변수는 뺀다.
+bool Parser::isPlace(const Expression& expression) {
+    return dynamic_cast<const MemberAccessExpression*>(&expression)
+        || dynamic_cast<const PossessiveExpression*>(&expression) || dynamic_cast<const IndexExpression*>(&expression);
+}
+
 // 한 문장으로 쓴 '필드++'와 '배열[0]++'는 '+= 1'과 같다. 그 밖의 식이면 nullptr
 shared_ptr<Statement> Parser::increment(const shared_ptr<Expression>& expression) {
     auto* postfix = dynamic_cast<PostfixExpression*>(expression.get());
-    if (!postfix
-        || (!dynamic_cast<MemberAccessExpression*>(postfix->left.get())
-            && !dynamic_cast<PossessiveExpression*>(postfix->left.get())
-            && !dynamic_cast<IndexExpression*>(postfix->left.get()))) {
+    if (!postfix || !isPlace(*postfix->left)) {
         return nullptr;
     }
     const bool increasing = postfix->token->type == TokenType::INCREMENT;

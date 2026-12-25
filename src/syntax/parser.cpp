@@ -45,6 +45,7 @@ void Parser::initialization() {
     loopDepth_             = 0;
     inConstructor_         = false;
     lostPlace_             = false;
+    readsStatement_        = false;
     setToken();
 }
 

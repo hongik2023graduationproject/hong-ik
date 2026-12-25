@@ -678,6 +678,12 @@ shared_ptr<Expression> Parser::parseLambdaExpression() {
 
 // 후위 표현식: 변수++ 또는 변수--
 shared_ptr<Expression> Parser::parsePostfixExpression(shared_ptr<Expression> left) {
+    const bool isWholeStatement = readsStatement_ && expressionNesting_ == 1 && next_token != nullptr
+                               && next_token->type == TokenType::NEW_LINE && isPlace(*left);
+    if (!isWholeStatement && !dynamic_cast<IdentifierExpression*>(left.get())) {
+        throw ParseError("[줄 " + to_string(current_token->line) + "] 증감 연산자는 변수에만 사용할 수 있습니다.",
+            current_token->line, current_token->column, current_token->endColumn);
+    }
     auto postfix   = make_shared<PostfixExpression>();
     postfix->line  = current_token->line;
     postfix->token = current_token;

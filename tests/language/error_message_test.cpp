@@ -296,3 +296,12 @@ TEST(ErrorMessageTest, OperatorsThatDoNotFitTheTypeNameBothSides) {
 TEST(ErrorMessageTest, UndeclaredIndexIsNotTakenForAFunction) {
     expectLastLineError("출력(index)", "'index'을(를) 찾을 수 없습니다. 먼저 선언했는지, 이름이 맞는지 확인하세요.");
 }
+
+TEST(ErrorMessageTest, IncrementInsideAnExpressionIsRejectedBeforeRunning) {
+    const std::string message = " 에러: 증감 연산자는 변수에만 사용할 수 있습니다.\n  ";
+    for (const std::string line : {"출력(명단의 길이++)", "출력(명단[0]++)", "정수 x = 명단[0]--",
+             "명단[0] = 명단[0]++", "명단[0]++ + 1", "출력(3++)", "3++", "길이(명단)++"}) {
+        expectSameErrorOnBoth("배열 명단 = [1]\n출력(1)\n" + line + "\n", "[3행]" + message + line + "\n");
+    }
+    expectSameOutputOnBoth("배열 명단 = [1]\n명단[0]++\n정수 x = 1\n출력(x++ + 1, 명단)\n", "2 [2]\n");
+}
