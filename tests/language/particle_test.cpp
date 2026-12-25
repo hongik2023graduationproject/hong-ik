@@ -78,6 +78,18 @@ TEST(ParticleCallTest, MinusNegatesTheWholePossessive) {
         "-3 -2 -5 -10\n-2 8 -5 -3\n3 2.5 -3\n-3\n-3\n");
 }
 
+// 깨지면: '철수의 점수들[0]'은 되는데 부호를 붙인 '-철수의 점수들[0]'은 배열에 '-'를 쓴 것이 되어 오류가 난다.
+TEST(ParticleCallTest, PrefixCoversIndexAndMemberAfterThePossessive) {
+    expectSameOutputOnBoth(
+        "클래스 상자:\n    정수 무게\n    배열 칸들\n    상자? 안쪽\n"
+        "    생성(정수 무게):\n        자기.무게 = 무게\n        자기.칸들 = [무게, 참]\n"
+        "    함수 두배() -> 정수:\n        리턴 자기.무게 * 2\n"
+        "상자 큰것 = 상자(3)\n큰것.안쪽 = 상자(4)\n"
+        "출력(-큰것의 칸들[0], !큰것의 칸들[1], -큰것의 안쪽.무게, -큰것의 안쪽.두배(), -큰것의 안쪽의 무게)\n"
+        "출력(2 ** -큰것의 칸들[0], -큰것의 칸들[0] ** 2, -3의 절대값 ** 2)\n",
+        "-3 거짓 -4 -8 -4\n0.125 9 9\n");
+}
+
 TEST(ParticleCallTest, ParticleAfterLambdaBelongsToTheSentence) {
     expectSameOutputOnBoth("배열 명단 = [3, 1]\n(명단을 함수(정수 x) x * x로 매핑)을 출력\n", "[9, 1]\n");
 }

@@ -280,16 +280,8 @@ shared_ptr<Expression> Parser::parsePrefixExpression() {
 
     const bool signedNumber = prefixExpression->token->type == TokenType::MINUS
                            && (current_token->type == TokenType::INTEGER || current_token->type == TokenType::FLOAT);
-    prefixExpression->right = parseExpression(Precedence::PREFIX);
     // -명단의 길이 는 -(명단의 길이), -3의 절대값 은 (-3)의 절대값
-    while (!signedNumber && next_token != nullptr && next_token->type == TokenType::의) {
-        setNextToken();
-        prefixExpression->right = parsePossessive(prefixExpression->right);
-        if (++nestedExpressionDepth_ > kMaxExpressionDepth) {
-            throw ExpressionTooDeepException(*current_token, kMaxExpressionDepth);
-        }
-    }
-
+    prefixExpression->right = parseExpression(signedNumber ? Precedence::PREFIX : Precedence::POWER_P);
     return prefixExpression;
 }
 
