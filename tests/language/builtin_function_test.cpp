@@ -62,3 +62,7 @@ TEST(BuiltinFunctionTest, ReplaceRejectsAnEmptyTarget) {
     expectSameOutputOnBoth("출력(치환(\"가나\", \"나\", \"\"))\n치환(\"가나\", \"\", \"x\")\n",
         "가\n[2행] 에러: 치환 함수의 두 번째 인자는 빈 문자열일 수 없습니다.\n  치환(\"가나\", \"\", \"x\")\n");
 }
+
+TEST(BuiltinFunctionTest, EulersNumberKeepsItsOldName) {
+    expectSameOutputOnBoth("출력(자연상수())\n출력(자연상수() == 자연수e())\n", "2.718281828459045\n참\n");
+}

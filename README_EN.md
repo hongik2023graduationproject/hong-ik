@@ -407,9 +407,9 @@ Other integer arithmetic (`+`, `-`, `*`, ...) raises a runtime error ("정수 �
 
 > `~` is not bitwise NOT -- it is only used for range patterns in `비교` (`경우 1~5:`). `...` is recognized by the lexer, but variadic parameters are not implemented yet.
 
-## Built-in Functions (51 + 3 higher-order)
+## Built-in Functions (52 + 3 higher-order)
 
-There are 51 regular built-ins (registered in `src/runtime/builtin_registry.cpp`) plus 3 higher-order functions (`매핑`, `걸러내기`, `줄이기`) executed directly by each backend.
+There are 52 regular built-ins (registered in `src/runtime/builtin_registry.cpp`) plus 3 higher-order functions (`매핑`, `걸러내기`, `줄이기`) executed directly by each backend.
 
 ### I/O (4)
 
@@ -489,7 +489,7 @@ There are 51 regular built-ins (registered in `src/runtime/builtin_registry.cpp`
 | `자연로그(number)` | Natural log (ln) | `자연로그(1)` -> `0.0` |
 | `거듭제곱(base, exp)` | Power | `거듭제곱(2, 10)` -> `1024.0` |
 | `파이()` | Pi constant | `파이()` -> `3.14159...` |
-| `자연수e()` | Euler's number e | `자연수e()` -> `2.71828...` |
+| `자연상수()` | Euler's number e. The old name `자연수e()` also works | `자연상수()` -> `2.71828...` |
 | `반올림(number)` | Round | `반올림(3.6)` -> `4` |
 | `올림(number)` | Ceiling | `올림(3.1)` -> `4` |
 | `내림(number)` | Floor | `내림(3.9)` -> `3` |

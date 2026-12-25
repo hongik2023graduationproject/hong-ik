@@ -43,6 +43,7 @@ inline constexpr BuiltinSignature kBuiltinSignatures[] = {
     {"자연로그", 1, 1, true, ObjectType::FLOAT, false}, // math.cpp:166
     {"거듭제곱", 2, 2, true, ObjectType::FLOAT, false}, // math.cpp:184
     {"파이", 0, 0, true, ObjectType::FLOAT, false}, // math.cpp:208
+    {"자연상수", 0, 0, true, ObjectType::FLOAT, false},
     {"자연수e", 0, 0, true, ObjectType::FLOAT, false}, // math.cpp:215
     {"반올림", 1, 2, true, ObjectType::INTEGER, true}, // math.cpp:224
     {"올림", 1, 1, true, ObjectType::INTEGER, false}, // math.cpp:237
@@ -94,6 +95,6 @@ inline constexpr BuiltinSignature kBuiltinSignatures[] = {
 inline constexpr std::size_t kBuiltinSignatureCount =
     sizeof(kBuiltinSignatures) / sizeof(kBuiltinSignatures[0]);
 
-static_assert(kBuiltinSignatureCount == 51, "빌트인 시그니처는 레지스트리와 같은 51개");
+static_assert(kBuiltinSignatureCount == 52, "빌트인 시그니처는 레지스트리와 같은 52개");
 
 #endif // BUILTIN_SIGNATURES_H
