@@ -86,7 +86,7 @@ private:
     void rejectNothingAsReturnType() const;
     std::shared_ptr<UnpackStatement> parseUnpackedDeclarations(std::shared_ptr<InitializationStatement> first);
     std::shared_ptr<UnpackStatement> parseUnpackedAssignments(std::shared_ptr<Expression> first, long long line);
-    std::shared_ptr<Expression> parseUnpackedValue();
+    std::shared_ptr<Expression> parseUnpackedValue(const std::vector<std::shared_ptr<UnpackedElement>>& elements);
 
     std::shared_ptr<Statement> parseExpressionStatement();
     std::shared_ptr<Statement> parseAssignment(const std::shared_ptr<Expression>& target, long long line);

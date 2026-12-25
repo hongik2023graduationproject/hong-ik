@@ -12,6 +12,7 @@
 using namespace std;
 using vm_internal::checkedConstant;
 using vm_internal::valueMatchesTypeName;
+using vm_internal::vmValueToObjectType;
 
 namespace {
     // 같은 이름의 필드는 부모의 자리에 두고 타입만 자식 것으로 바꾼다.
@@ -73,7 +74,7 @@ void VM::instantiateClass(CompiledClassDef* classDef, const std::shared_ptr<Obje
     if (classDef->compiledConstructor) {
         auto* ctorFn = classDef->compiledConstructor.get();
         fillDefaults(ctorFn, argCount, "'" + classDef->name + "' 생성자");
-        checkArgumentTypes(ctorFn);
+        checkArgumentTypes(ctorFn, "생성자");
         // 스택: [classDef, arg1, arg2, ..., defaults...]
         // 생성자 로컬: [자기(slot0), param1, param2, ...]
         stack[stack.size() - ctorFn->arity - 1] = VMValue::Obj(instance);
@@ -112,22 +113,29 @@ void VM::opGetMember() {
         push(VMValue::Int(length));
         return;
     }
-    throw RuntimeException("멤버 접근은 인스턴스에서만 사용할 수 있습니다.", currentLine());
+    throw RuntimeException(
+        noMemberMessage(*obj.toObject(), memberName->value, /*called=*/false, isDeclaredFunction(memberName->value)),
+        currentLine());
 }
 
 void VM::opSetMember() {
-    auto& frame      = currentFrame();
-    uint16_t nameIdx = readUint16();
-    auto* memberName = static_cast<String*>(checkedConstant(frame.function->constants, nameIdx, currentLine()).get());
-    auto value       = pop();
-    auto target      = pop();
-    auto* instance   = target.isObject() ? dynamic_cast<Instance*>(target.asObject().get()) : nullptr;
+    auto& frame       = currentFrame();
+    uint16_t nameIdx  = readUint16();
+    auto* memberName  = static_cast<String*>(checkedConstant(frame.function->constants, nameIdx, currentLine()).get());
+    const auto source = static_cast<ValueSource>(readByte());
+    auto value        = pop();
+    auto target       = pop();
+    auto* instance    = target.isObject() ? dynamic_cast<Instance*>(target.asObject().get()) : nullptr;
     if (instance) {
         const auto& declared = instance->classDef->declaredFields;
         if (auto field = declared.find(memberName->value); field != declared.end()) {
-            if (value.isNull() ? !field->second.optional : !valueMatchesTypeName(value, field->second.typeName)) {
+            if (value.isNull() && !field->second.optional) {
+                throw RuntimeException(assignment_error::kNull, currentLine());
+            }
+            if (!value.isNull() && !valueMatchesTypeName(value, field->second.typeName)) {
                 throw RuntimeException(
-                    value.isNull() ? assignment_error::kNull : assignment_error::kAssignment, currentLine());
+                    typeMismatchMessage(memberName->value, field->second.typeName, vmValueToObjectType(value), source),
+                    currentLine());
             }
         }
         instance->fields->Set(memberName->value, value.toObject());
@@ -181,7 +189,9 @@ void VM::opInvoke() {
             throw RuntimeException("VM에서 지원하지 않는 클래스 형식입니다.", currentLine());
         }
     }
-    throw RuntimeException("메서드 호출은 인스턴스에서만 사용할 수 있습니다.", currentLine());
+    throw RuntimeException(
+        noMemberMessage(*obj.toObject(), methodName->value, /*called=*/true, isDeclaredFunction(methodName->value)),
+        currentLine());
 }
 
 void VM::opPossess() {
@@ -193,6 +203,12 @@ void VM::opPossess() {
     auto* instance = peek(0).isObject() ? dynamic_cast<Instance*>(peek(0).asObject().get()) : nullptr;
     auto* classDef = instance ? dynamic_cast<CompiledClassDef*>(instance->classDef.get()) : nullptr;
     if (!classDef) {
+        // 이름을 찾지 못하면 뒤의 OP_GET_GLOBAL이 오류를 낸다. 사전이면 키를 읽는 법을 알려야 해서 먼저 본다.
+        auto* map              = peek(0).isObject() ? dynamic_cast<HashMap*>(peek(0).asObject().get()) : nullptr;
+        const bool readsGlobal = static_cast<OpCode>(frame.function->code[frame.ip]) == OpCode::OP_GET_GLOBAL;
+        if (map && readsGlobal && !globals.contains(name) && !builtins.contains(name)) {
+            throw RuntimeException(dictionaryNameMessage(*map, name, knownNames()), currentLine());
+        }
         return;
     }
     if (auto field = instance->fields->Get(name)) {
@@ -215,7 +231,7 @@ void VM::callMethod(const CompiledClassDef* classDef, const string& name, uint8_
     auto* method = construct ? classDef->compiledConstructor.get() : it->second.get();
     fillDefaults(
         method, static_cast<int>(argCount), construct ? "'" + classDef->name + "' 생성자" : "메서드 '" + name + "'");
-    checkArgumentTypes(method);
+    checkArgumentTypes(method, construct ? "생성자" : "메서드", construct ? nullptr : &name);
 
     CallFrame frame;
     frame.function    = method;

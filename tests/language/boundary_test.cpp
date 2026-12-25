@@ -207,7 +207,7 @@ TEST(BoundaryTest, EvalReportsRecursionLimitInsteadOfCrashing) {
         bench::runEval(sp);
         FAIL() << "재귀 한도 초과가 오류로 보고되지 않음";
     } catch (const std::exception& e) {
-        EXPECT_NE(std::string(e.what()).find("최대 재귀 깊이"), std::string::npos) << e.what();
+        EXPECT_NE(std::string(e.what()).find("함수 호출이 너무 많이 겹쳤습니다"), std::string::npos) << e.what();
     }
 }
 
@@ -224,7 +224,7 @@ TEST(BoundaryTest, VmReportsFrameLimitInsteadOfCrashing) {
         bench::runVm(sp);
         FAIL() << "프레임 한도 초과가 오류로 보고되지 않음";
     } catch (const std::exception& e) {
-        EXPECT_NE(std::string(e.what()).find("최대 호출 프레임 수"), std::string::npos) << e.what();
+        EXPECT_NE(std::string(e.what()).find("함수 호출이 너무 많이 겹쳤습니다"), std::string::npos) << e.what();
     }
 }
 

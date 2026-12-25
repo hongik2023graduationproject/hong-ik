@@ -64,7 +64,8 @@ TEST(UnpackTest, MismatchesAreExplained) {
     expectError("정수 a, 정수 b = 1, 2, 3\n", "[1행] 에러: 값은 3개인데 받을 자리는 2개입니다.");
     expectError("정수 a, 정수 b = [1]\n", "[1행] 에러: 값은 1개인데 받을 자리는 2개입니다.");
     expectError("정수 a, 정수 b = 3\n", "[1행] 에러: 여러 자리에 나눠 담을 수 있는 값은 튜플과 배열입니다.");
-    expectError("정수 a, 문자 b = 1, 2\n", "[1행] 에러: 선언에서 자료형과 값의 타입이 일치하지 않습니다.");
+    expectError(
+        "정수 a, 문자 b = 1, 2\n", "[1행] 에러: 'b'은(는) 문자인데 정수 값을 넣었습니다. 문자변환(값)으로 바꾸세요.");
 }
 
 TEST(UnpackTest, MalformedListsAreExplained) {

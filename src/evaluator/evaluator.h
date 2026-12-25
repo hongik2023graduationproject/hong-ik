@@ -6,6 +6,7 @@
 #include "runtime/execution_limiter.h"
 #include "runtime/io_interface.h"
 #include "runtime/object.h"
+#include "runtime/value_source.h"
 #include "syntax/ast/literals.h"
 #include "syntax/ast/program.h"
 #include <functional>
@@ -39,10 +40,11 @@ private:
 
     std::shared_ptr<Object> evalStatement(Statement* statement, Environment* environment);
     std::shared_ptr<Object> evalInitializationStatement(InitializationStatement* initialization_statement, Environment* environment);
-    void checkDeclaredType(
-        const Object& value, const std::string& typeName, bool optional, const char* mismatchMessage) const;
+    void checkDeclaredType(const Object& value, const std::string& typeName, bool optional, const std::string& name,
+        ValueSource source) const;
+    long long evalRangePart(Expression* expression, RangePart part, Environment* environment);
     std::shared_ptr<Object> assignVariable(
-        const std::string& name, std::shared_ptr<Object> value, Environment* environment);
+        const std::string& name, std::shared_ptr<Object> value, ValueSource source, Environment* environment);
     std::shared_ptr<Object> evalAssignmentStatement(AssignmentStatement* assignment_statement, Environment* environment);
     std::shared_ptr<Object> evalMemberAssignmentStatement(
         MemberAssignmentStatement* statement, Environment* environment);
@@ -109,7 +111,8 @@ private:
     Array* activeGenerator = nullptr; // 지금 '생산'한 값이 들어갈 곳. 제너레이터 밖에서는 nullptr
     std::shared_ptr<Object> callBuiltin(Builtin& builtin, const std::vector<std::shared_ptr<Object>>& arguments);
     std::shared_ptr<Object> runFunctionBody(Function* fn, Environment* environment);
-    std::shared_ptr<Object> applyFunction(std::shared_ptr<Object> function, std::vector<std::shared_ptr<Object>> arguments);
+    std::shared_ptr<Object> applyFunction(std::shared_ptr<Object> function,
+        std::vector<std::shared_ptr<Object>> arguments, const std::string& name = "");
 
     std::shared_ptr<Environment> extendFunctionEnvironment(Function* function, std::vector<std::shared_ptr<Object>> arguments);
 
@@ -146,6 +149,8 @@ private:
 
     std::shared_ptr<Object> evalMethodCall(std::shared_ptr<Object> obj, const std::string& method,
                                             std::vector<std::shared_ptr<Object>> arguments, Environment* environment);
+
+    [[noreturn]] void throwNoMember(const Object& owner, const std::string& name, bool called) const;
 
     // 고차 함수
     std::shared_ptr<Object> evalHigherOrderCall(

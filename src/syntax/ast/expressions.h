@@ -12,6 +12,7 @@ class Expression : public Node {};
 class UnpackedElement : public Expression {
 public:
     size_t index;
+    std::shared_ptr<Expression> written; // 그 자리에 적은 식. 값을 늘어놓지 않았으면 nullptr
 
     explicit UnpackedElement(size_t index) : index(index) {}
 

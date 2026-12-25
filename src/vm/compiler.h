@@ -1,6 +1,7 @@
 #ifndef COMPILER_H
 #define COMPILER_H
 
+#include "runtime/value_source.h"
 #include "syntax/ast/expressions.h"
 #include "syntax/ast/literals.h"
 #include "syntax/ast/program.h"
@@ -44,6 +45,7 @@ struct CompilerState {
     bool isUnreachable = false;
     bool isConstructor    = false;
     uint16_t unpackedSlot = 0; // 지금 여러 자리에 나눠 담는 튜플이 있는 슬롯
+    std::unordered_map<std::string, uint16_t> nameConstants; // 이미 상수로 넣은 이름
     int tryDepth = 0; // 현재 함수 안에서 열려 있는 시도 블록 수
 };
 
@@ -109,6 +111,7 @@ private:
     void compileIdentifier(IdentifierExpression* expr);
     void compileIdentifier(const std::string& name, long long line);
     void compileCall(CallExpression* expr);
+    void emitCall(OpCode op, uint8_t argCount, const std::string& name, long long line);
     void compileMemberAccess(MemberAccessExpression* expr);
     void compileMethodCall(MethodCallExpression* expr);
     void compilePossessive(PossessiveExpression* expr);
@@ -116,7 +119,9 @@ private:
     void compileSlice(SliceExpression* expr);
 
     // 변수의 선언과 대입
-    void storeVariable(const std::string& name, long long line);
+    void storeVariable(const std::string& name, ValueSource source, long long line);
+    void emitDeclCheck(const std::string& typeName, const std::string& name, ValueSource source, long long line);
+    void emitRangePartCheck(RangePart part, long long line);
     static std::string declaredTypeName(const std::shared_ptr<Token>& type, bool optional);
     std::string declaredTypeOf(CompilerState* state, const std::string& name);
     void rejectRedeclaration(const std::string& name, long long line);

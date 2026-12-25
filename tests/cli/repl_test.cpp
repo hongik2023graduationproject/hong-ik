@@ -437,7 +437,7 @@ TEST_F(ReplTest, booleanTypeMismatchTest) {
 
     string output = runRepl(user_input);
 
-    EXPECT_NE(output.find("일치하지 않습니다"), std::string::npos);
+    EXPECT_NE(output.find("'x'은(는) 논리인데 정수 값을 넣었습니다."), std::string::npos) << output;
 }
 
 
@@ -1898,15 +1898,13 @@ TEST_F(ReplTest, indexAssignmentHashMap) {
 TEST_F(ReplTest, VariableInitTypeCheck) {
     string user_input = "정수 x = \"hello\"\n종료하기\n";
     auto output       = runRepl(user_input);
-    EXPECT_TRUE(output.find("자료형") != string::npos || output.find("일치") != string::npos)
-        << "Expected type error, got: " << output;
+    EXPECT_NE(output.find("'x'은(는) 정수인데 문자 값을 넣었습니다."), string::npos) << output;
 }
 
 TEST_F(ReplTest, VariableReassignTypeCheck) {
     string user_input = "정수 x = 10\nx = \"hello\"\n종료하기\n";
     auto output       = runRepl(user_input);
-    EXPECT_TRUE(output.find("형식") != string::npos || output.find("일치") != string::npos)
-        << "Expected type error, got: " << output;
+    EXPECT_NE(output.find("'x'은(는) 정수인데 문자 값을 넣었습니다."), string::npos) << output;
 }
 
 TEST_F(ReplTest, OptionalAllowsNull) {

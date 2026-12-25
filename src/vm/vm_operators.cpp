@@ -10,6 +10,7 @@
 using namespace std;
 using vm_internal::checkedConstant;
 using vm_internal::valueMatchesTypeName;
+using vm_internal::vmValueToObjectType;
 
 void VM::opNegate() {
     auto operand = pop();
@@ -55,7 +56,7 @@ void VM::opInterpolate() {
 // 단락 평가로 평가되지 않은 피연산자는 검사 대상이 아니다 (evaluator 시맨틱 합치).
 void VM::opAssertBool() {
     if (!peek(0).isBool()) {
-        throw RuntimeException("논리 연산자(&&, ||)의 피연산자는 논리 타입이어야 합니다.", currentLine());
+        throw RuntimeException(kLogicalOperandMessage, currentLine());
     }
 }
 
@@ -133,15 +134,19 @@ void VM::opTypeCheck() {
 }
 
 // 스택 맨 위의 값이 명령에 적힌 타입 이름에 맞는지 본다. 값은 그대로 둔다 (다음 명령이 변수에 넣는다).
-void VM::checkDeclaredType(const char* mismatchMessage) {
-    const uint16_t typeIdx = readUint16();
-    checkDeclaredType(
-        static_cast<String*>(checkedConstant(currentFrame().function->constants, typeIdx, currentLine()).get())->value,
-        mismatchMessage);
-}
+void VM::opDeclCheck() {
+    const string* declared = &readName();
+    const uint16_t nameIdx = readUint16();
+    const auto source      = static_cast<ValueSource>(readByte());
+    if (declared->empty()) {
+        const auto imported = importedTypes_.find(nameAt(nameIdx));
+        if (imported == importedTypes_.end()) {
+            return;
+        }
+        declared = &imported->second;
+    }
 
-void VM::checkDeclaredType(const string& declared, const char* mismatchMessage) {
-    const bool optional  = declared.ends_with('?');
+    const bool optional  = declared->ends_with('?');
     const VMValue& value = peek(0);
     if (value.isNull()) {
         if (!optional) {
@@ -149,8 +154,16 @@ void VM::checkDeclaredType(const string& declared, const char* mismatchMessage) 
         }
         return;
     }
-    const bool matches = valueMatchesTypeName(value, optional ? declared.substr(0, declared.size() - 1) : declared);
-    if (!matches) {
-        throw RuntimeException(mismatchMessage, currentLine());
+    const string typeName = optional ? declared->substr(0, declared->size() - 1) : *declared;
+    if (!valueMatchesTypeName(value, typeName)) {
+        throw RuntimeException(
+            typeMismatchMessage(nameAt(nameIdx), typeName, vmValueToObjectType(value), source), currentLine());
+    }
+}
+
+void VM::opRangePartCheck() {
+    const auto part = static_cast<RangePart>(readByte());
+    if (!peek(0).isInt()) {
+        throw RuntimeException(rangePartMessage(part, vmValueToObjectType(peek(0))), currentLine());
     }
 }

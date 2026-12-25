@@ -240,13 +240,15 @@ shared_ptr<UnpackStatement> Parser::parseUnpackedDeclarations(shared_ptr<Initial
         }
         declarations.push_back(parseDeclaredName());
     }
+    vector<shared_ptr<UnpackedElement>> elements;
     for (size_t i = 0; i < declarations.size(); i++) {
-        declarations[i]->value = make_shared<UnpackedElement>(i);
+        elements.push_back(make_shared<UnpackedElement>(i));
+        declarations[i]->value = elements.back();
         statement->targets.push_back(declarations[i]);
     }
 
     skipToken(TokenType::ASSIGN);
-    statement->value = parseUnpackedValue();
+    statement->value = parseUnpackedValue(elements);
     return statement;
 }
 
@@ -264,20 +266,22 @@ shared_ptr<UnpackStatement> Parser::parseUnpackedAssignments(shared_ptr<Expressi
         setNextToken();
     }
     checkToken(TokenType::ASSIGN);
+    vector<shared_ptr<UnpackedElement>> elements;
     for (size_t i = 0; i < targets.size(); i++) {
         checkAssignable(*targets[i], *current_token);
-        auto target  = makeAssignment(targets[i], nullptr, make_shared<UnpackedElement>(i));
+        elements.push_back(make_shared<UnpackedElement>(i));
+        auto target  = makeAssignment(targets[i], nullptr, elements.back());
         target->line = line;
         statement->targets.push_back(target);
     }
 
     skipToken(TokenType::ASSIGN);
-    statement->value = parseUnpackedValue();
+    statement->value = parseUnpackedValue(elements);
     return statement;
 }
 
 // 나눠 담을 값. '1, 2'처럼 늘어놓으면 튜플로 묶는다.
-shared_ptr<Expression> Parser::parseUnpackedValue() {
+shared_ptr<Expression> Parser::parseUnpackedValue(const vector<shared_ptr<UnpackedElement>>& elements) {
     auto value = parseExpression(Precedence::LOWEST);
     setNextToken();
     if (current_token != nullptr && current_token->type == TokenType::COMMA) {
@@ -292,6 +296,11 @@ shared_ptr<Expression> Parser::parseUnpackedValue() {
         value = tuple;
     }
     skipToken(TokenType::NEW_LINE);
+    if (auto* tuple = dynamic_cast<TupleLiteral*>(value.get())) {
+        for (size_t i = 0; i < min(elements.size(), tuple->elements.size()); i++) {
+            elements[i]->written = tuple->elements[i];
+        }
+    }
     return value;
 }
 

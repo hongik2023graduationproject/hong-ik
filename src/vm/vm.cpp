@@ -131,6 +131,19 @@ uint16_t VM::readUint16() {
     return static_cast<uint16_t>((hi << 8) | lo);
 }
 
+const string& VM::nameAt(uint16_t index) {
+    const auto& constants = currentFrame().function->constants;
+    if (index >= constants.size()) {
+        throw RuntimeException("상수 인덱스가 범위 밖입니다: " + to_string(index), currentLine());
+    }
+    return static_cast<String*>(constants[index].get())->value;
+}
+
+// 피연산자가 가리키는 이름 상수. 컴파일러는 이 자리에 언제나 String 상수를 넣는다.
+const string& VM::readName() {
+    return nameAt(readUint16());
+}
+
 long long VM::currentLine() {
     auto& frame = currentFrame();
     if (frame.ip > 0 && frame.ip - 1 < frame.function->lines.size()) {
@@ -614,10 +627,10 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
                 opTypeCheck();
                 break;
             case OpCode::OP_DECL_CHECK:
-                checkDeclaredType(assignment_error::kDeclaration);
+                opDeclCheck();
                 break;
-            case OpCode::OP_ASSIGN_CHECK:
-                checkDeclaredType(assignment_error::kAssignment);
+            case OpCode::OP_RANGE_PART_CHECK:
+                opRangePartCheck();
                 break;
             case OpCode::OP_ASSERT_BOOL:
                 opAssertBool();

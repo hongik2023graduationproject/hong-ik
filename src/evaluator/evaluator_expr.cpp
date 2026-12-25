@@ -136,7 +136,7 @@ shared_ptr<Object> Evaluator::evalInfixExpression(InfixExpression* infix_express
         auto left = eval(infix_expression->left.get(), environment);
         auto* lb  = dynamic_cast<Boolean*>(left.get());
         if (!lb) {
-            throw RuntimeException("논리곱(&&)의 좌항은 논리 값이어야 합니다.", current_line);
+            throw RuntimeException(kLogicalOperandMessage, current_line);
         }
         if (!lb->value) {
             return make_shared<Boolean>(false);
@@ -144,7 +144,7 @@ shared_ptr<Object> Evaluator::evalInfixExpression(InfixExpression* infix_express
         auto right = eval(infix_expression->right.get(), environment);
         auto* rb   = dynamic_cast<Boolean*>(right.get());
         if (!rb) {
-            throw RuntimeException("논리곱(&&)의 우항은 논리 값이어야 합니다.", current_line);
+            throw RuntimeException(kLogicalOperandMessage, current_line);
         }
         return make_shared<Boolean>(rb->value);
     }
@@ -152,7 +152,7 @@ shared_ptr<Object> Evaluator::evalInfixExpression(InfixExpression* infix_express
         auto left = eval(infix_expression->left.get(), environment);
         auto* lb  = dynamic_cast<Boolean*>(left.get());
         if (!lb) {
-            throw RuntimeException("논리합(||)의 좌항은 논리 값이어야 합니다.", current_line);
+            throw RuntimeException(kLogicalOperandMessage, current_line);
         }
         if (lb->value) {
             return make_shared<Boolean>(true);
@@ -160,7 +160,7 @@ shared_ptr<Object> Evaluator::evalInfixExpression(InfixExpression* infix_express
         auto right = eval(infix_expression->right.get(), environment);
         auto* rb   = dynamic_cast<Boolean*>(right.get());
         if (!rb) {
-            throw RuntimeException("논리합(||)의 우항은 논리 값이어야 합니다.", current_line);
+            throw RuntimeException(kLogicalOperandMessage, current_line);
         }
         return make_shared<Boolean>(rb->value);
     }
@@ -182,9 +182,8 @@ vector<string> Evaluator::variableNames(const Environment* environment) {
 
 vector<string> Evaluator::knownNames(const Environment* environment) const {
     vector<string> names = variableNames(environment);
-    for (const auto& [name, builtin] : builtins) {
-        names.push_back(name);
-    }
+    const auto builtin   = builtinNames();
+    names.insert(names.end(), builtin.begin(), builtin.end());
     return names;
 }
 
@@ -229,7 +228,9 @@ shared_ptr<Object> Evaluator::evalCallExpression(CallExpression* call_expression
         checkParticleCall(*function, *arguments.front(), current_line);
     }
 
-    return applyFunction(function, arguments);
+    static const string kUnnamed;
+    auto* named = dynamic_cast<IdentifierExpression*>(call_expression->function.get());
+    return applyFunction(function, arguments, named ? named->name : kUnnamed);
 }
 
 shared_ptr<Object> Evaluator::evalMemberAccessExpression(
@@ -253,11 +254,15 @@ shared_ptr<Object> Evaluator::evalPossessiveExpression(PossessiveExpression* pos
     if (isHigherOrderCall(name, 1) && environment->Get(name) == nullptr) {
         return evalHigherOrderCall(name, {owner});
     }
+    if (owner->type == ObjectType::HASH_MAP && !environment->Get(name) && !builtins.contains(name)) {
+        throw RuntimeException(
+            dictionaryNameMessage(static_cast<HashMap&>(*owner), name, knownNames(environment)), current_line);
+    }
     auto function = eval(possessive->name.get(), environment);
     if (dynamic_cast<ClassDef*>(function.get())) {
         return instantiateClass(function, {owner}, environment);
     }
-    return applyFunction(function, {owner});
+    return applyFunction(function, {owner}, name);
 }
 
 shared_ptr<Object> Evaluator::evalMethodCallExpression(MethodCallExpression* method_call, Environment* environment) {
@@ -338,7 +343,7 @@ shared_ptr<Object> Evaluator::evalHashMapLiteral(HashMapLiteral* hashmap_literal
         auto value    = eval(hashmap_literal->values[i].get(), environment);
         auto* str_key = dynamic_cast<String*>(key.get());
         if (!str_key) {
-            throw RuntimeException("사전의 키는 문자열이어야 합니다.", current_line);
+            throw RuntimeException(kDictionaryKeyMessage, current_line);
         }
         hashmap->pairs[str_key->value] = value;
     }
@@ -597,13 +602,22 @@ shared_ptr<Object> Evaluator::evalIndexExpression(shared_ptr<Object> left, share
         const auto size           = static_cast<long long>(tuple->elements.size());
         const long long actualIdx = idx->value < 0 ? idx->value + size : idx->value;
         if (actualIdx < 0 || actualIdx >= size) {
-            throw RuntimeException(
-                "튜플의 범위 밖 인덱스입니다: 인덱스 " + to_string(idx->value) + ", 튜플 크기 " + to_string(size),
-                current_line);
+            throw RuntimeException(indexRangeMessage("튜플", idx->value, tuple->elements.size()), current_line);
         }
         return tuple->elements[actualIdx];
     }
-    throw RuntimeException("인덱스 연산이 지원되지 않는 형식입니다.", current_line);
+    switch (left->type) {
+    case ObjectType::ARRAY:
+        throw RuntimeException(indexTypeMessage("배열"), current_line);
+    case ObjectType::STRING:
+        throw RuntimeException(indexTypeMessage("문자열"), current_line);
+    case ObjectType::TUPLE:
+        throw RuntimeException(indexTypeMessage("튜플"), current_line);
+    case ObjectType::HASH_MAP:
+        throw RuntimeException(kDictionaryKeyMessage, current_line);
+    default:
+        throw RuntimeException("인덱스 연산이 지원되지 않는 형식입니다.", current_line);
+    }
 }
 
 shared_ptr<Object> Evaluator::evalArrayIndexExpression(shared_ptr<Object> array, shared_ptr<Object> index) {
@@ -616,9 +630,7 @@ shared_ptr<Object> Evaluator::evalArrayIndexExpression(shared_ptr<Object> array,
     if (0 <= actualIdx && actualIdx < static_cast<long long>(arr->elements.size())) {
         return arr->elements[actualIdx];
     }
-    throw RuntimeException("배열의 범위 밖 인덱스입니다: 인덱스 " + to_string(idx->value) + ", 배열 크기 "
-                               + to_string(arr->elements.size()),
-        current_line);
+    throw RuntimeException(indexRangeMessage("배열", idx->value, arr->elements.size()), current_line);
 }
 
 shared_ptr<Object> Evaluator::evalStringIndexExpression(shared_ptr<Object> str, shared_ptr<Object> index) {
@@ -630,9 +642,7 @@ shared_ptr<Object> Evaluator::evalStringIndexExpression(shared_ptr<Object> str, 
         actualIdx = len + actualIdx;
     }
     if (actualIdx < 0 || actualIdx >= len) {
-        throw RuntimeException(
-            "문자열의 범위 밖 인덱스입니다: 인덱스 " + to_string(idx->value) + ", 문자열 길이 " + to_string(len),
-            current_line);
+        throw RuntimeException(indexRangeMessage("문자열", idx->value, static_cast<size_t>(len)), current_line);
     }
     return make_shared<String>(utf8::nthCodePoint(s->value, static_cast<size_t>(actualIdx)));
 }
@@ -712,7 +722,7 @@ shared_ptr<Object> Evaluator::evalBangPrefixExpression(shared_ptr<Object> right)
 
 shared_ptr<Object> Evaluator::evalMemberAccess(shared_ptr<Object> obj, const string& member) {
     // 내장 타입의 길이 프로퍼티 지원
-    if (member == "길이" && !dynamic_cast<Instance*>(obj.get())) {
+    if (member == "길이" && takesDotCalls(*obj)) {
         return callBuiltin(*builtins.at("길이"), {obj});
     }
 
@@ -735,7 +745,7 @@ shared_ptr<Object> Evaluator::evalMemberAccess(shared_ptr<Object> obj, const str
         }
         throw RuntimeException("인스턴스에 '" + member + "' 필드가 존재하지 않습니다.", current_line);
     }
-    throw RuntimeException("멤버 접근은 인스턴스에서만 사용할 수 있습니다.", current_line);
+    throwNoMember(*obj, member, /*called=*/false);
 }
 
 shared_ptr<Object> Evaluator::evalMethodCall(
@@ -798,7 +808,14 @@ shared_ptr<Object> Evaluator::evalMethodCall(
         }
         throw RuntimeException("인스턴스에 '" + method + "' 메서드가 존재하지 않습니다.", current_line);
     }
-    throw RuntimeException("메서드 호출은 인스턴스에서만 사용할 수 있습니다.", current_line);
+    throwNoMember(*obj, method, /*called=*/true);
+}
+
+void Evaluator::throwNoMember(const Object& owner, const string& name, bool called) const {
+    const auto declared = environment->store.find(name);
+    const bool isDeclaredFunction =
+        declared != environment->store.end() && declared->second->type == ObjectType::FUNCTION;
+    throw RuntimeException(noMemberMessage(owner, name, called, isDeclaredFunction), current_line);
 }
 
 // '부모'는 같은 필드를 나눠 쓰면서 클래스만 한 단계 위인 인스턴스다. 물려받은 코드가 다시 자기 자신을 부르지

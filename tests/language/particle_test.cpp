@@ -255,9 +255,8 @@ TEST(ParticleCallTest, UndefinedNameIsReportedWithoutItsParticle) {
 }
 
 TEST(ParticleCallTest, AssigningThroughNonInstanceReadsTheSameOnBoth) {
-    const std::string message = "[2행] 에러: 멤버 접근은 인스턴스에서만 사용할 수 있습니다.";
-    expectError("정수 온도 = 3\n온도의 눈금 = 5\n", message);
-    expectError("정수 온도 = 3\n합계의 눈금 = 5\n", message);
+    expectError("정수 온도 = 3\n온도의 눈금 = 5\n", "[2행] 에러: 정수에는 '눈금'이 없습니다.");
+    expectError("정수 온도 = 3\n합계의 눈금 = 5\n", "[2행] 에러: 내장함수에는 '눈금'이 없습니다.");
     expectError("배열 명단 = [1]\n명단의 길이 = 5\n", "[2행] 에러: 멤버 설정은 인스턴스에서만 사용할 수 있습니다.");
 }
 

@@ -51,6 +51,11 @@ vector<string> VM::knownNames() {
     return names;
 }
 
+bool VM::isDeclaredFunction(const string& name) const {
+    const auto found = globals.find(name);
+    return found != globals.end() && vmValueToObjectType(found->second) == ObjectType::FUNCTION;
+}
+
 void VM::opSetGlobal() {
     auto& frame      = currentFrame();
     uint16_t nameIdx = readUint16();
@@ -59,11 +64,6 @@ void VM::opSetGlobal() {
     if (it == globals.end()) {
         throw RuntimeException(
             undeclaredAssignmentMessage(name->value, vmValueToObjectType(peek(0)), variableNames()), currentLine());
-    }
-    if (!importedTypes_.empty()) {
-        if (auto type = importedTypes_.find(name->value); type != importedTypes_.end()) {
-            checkDeclaredType(type->second, assignment_error::kAssignment);
-        }
     }
     it->second = peek(0);
 }

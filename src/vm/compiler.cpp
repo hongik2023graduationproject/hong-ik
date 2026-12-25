@@ -24,7 +24,11 @@ void Compiler::emitConstant(shared_ptr<Object> value, long long line) {
 
 
 uint16_t Compiler::identifierConstant(const string& name) {
-    return chunk().addConstant(make_shared<String>(name));
+    const auto known = current->nameConstants.find(name);
+    if (known != current->nameConstants.end()) {
+        return known->second;
+    }
+    return current->nameConstants[name] = chunk().addConstant(make_shared<String>(name));
 }
 
 

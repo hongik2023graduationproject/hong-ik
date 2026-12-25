@@ -92,14 +92,14 @@ shared_ptr<Object> Evaluator::evalInitializationStatement(InitializationStatemen
         throw RuntimeException(assignment_error::kRedeclared + name, current_line);
     }
     auto value = eval(initialization_statement->value.get(), environment);
-    checkDeclaredType(*value, initialization_statement->type->text, initialization_statement->isOptional,
-        assignment_error::kDeclaration);
+    checkDeclaredType(*value, initialization_statement->type->text, initialization_statement->isOptional, name,
+        valueSourceOf(initialization_statement->value.get()));
     environment->Declare(name, value, initialization_statement->type->text, initialization_statement->isOptional);
     return value;
 }
 
 void Evaluator::checkDeclaredType(
-    const Object& value, const string& typeName, bool optional, const char* mismatchMessage) const {
+    const Object& value, const string& typeName, bool optional, const string& name, ValueSource source) const {
     if (value.type == ObjectType::NULL_OBJ) {
         if (!optional) {
             throw RuntimeException(assignment_error::kNull, current_line);
@@ -107,23 +107,25 @@ void Evaluator::checkDeclaredType(
         return;
     }
     if (!typeName.empty() && !matchesTypeName(value, typeName)) {
-        throw RuntimeException(mismatchMessage, current_line);
+        throw RuntimeException(typeMismatchMessage(name, typeName, value.type, source), current_line);
     }
 }
 
 shared_ptr<Object> Evaluator::evalAssignmentStatement(AssignmentStatement* assignment_statement, Environment* environment) {
+    auto value = eval(assignment_statement->value.get(), environment);
     return assignVariable(
-        assignment_statement->name, eval(assignment_statement->value.get(), environment), environment);
+        assignment_statement->name, value, valueSourceOf(assignment_statement->value.get()), environment);
 }
 
-shared_ptr<Object> Evaluator::assignVariable(const string& name, shared_ptr<Object> value, Environment* environment) {
+shared_ptr<Object> Evaluator::assignVariable(
+    const string& name, shared_ptr<Object> value, ValueSource source, Environment* environment) {
     auto* owner = environment->Owner(name);
     if (!owner) {
         throw RuntimeException(
             undeclaredAssignmentMessage(name, value->type, variableNames(environment)), current_line);
     }
     if (auto declared = owner->declarations.find(name); declared != owner->declarations.end()) {
-        checkDeclaredType(*value, declared->second.typeName, declared->second.optional, assignment_error::kAssignment);
+        checkDeclaredType(*value, declared->second.typeName, declared->second.optional, name, source);
     }
     owner->store[name] = value;
     return value;
@@ -148,7 +150,8 @@ shared_ptr<Object> Evaluator::evalMemberAssignmentStatement(
     }
     const auto& declared = instance->classDef->declaredFields;
     if (auto type = declared.find(field); type != declared.end()) {
-        checkDeclaredType(*value, type->second.typeName, type->second.optional, assignment_error::kAssignment);
+        checkDeclaredType(*value, type->second.typeName, type->second.optional, field,
+            statement->op ? ValueSource::Plain : valueSourceOf(statement->value.get()));
     }
     instance->fields->Set(field, value);
     return value;
@@ -173,17 +176,15 @@ shared_ptr<Object> Evaluator::evalIndexAssignmentStatement(IndexAssignmentStatem
 
     if (auto* arr = dynamic_cast<Array*>(collection.get())) {
         auto* idx = dynamic_cast<Integer*>(index.get());
-        if (!idx) throw RuntimeException("배열 인덱스는 정수여야 합니다.", current_line);
+        if (!idx) throw RuntimeException(indexTypeMessage("배열"), current_line);
         long long actualIdx = idx->value;
         if (actualIdx < 0) actualIdx += static_cast<long long>(arr->elements.size());
         if (actualIdx < 0 || actualIdx >= static_cast<long long>(arr->elements.size()))
-            throw RuntimeException("배열의 범위 밖 인덱스입니다: 인덱스 " + to_string(idx->value) + ", 배열 크기 "
-                                       + to_string(arr->elements.size()),
-                current_line);
+            throw RuntimeException(indexRangeMessage("배열", idx->value, arr->elements.size()), current_line);
         arr->elements[actualIdx] = value;
     } else if (auto* hm = dynamic_cast<HashMap*>(collection.get())) {
         auto* key = dynamic_cast<String*>(index.get());
-        if (!key) throw RuntimeException("사전 키는 문자열이어야 합니다.", current_line);
+        if (!key) throw RuntimeException(kDictionaryKeyMessage, current_line);
         hm->pairs[key->value] = value;
     } else {
         throw RuntimeException("인덱스 대입이 지원되지 않는 형식입니다.", current_line);
@@ -202,7 +203,7 @@ shared_ptr<Object> Evaluator::evalCompoundAssignmentStatement(CompoundAssignment
     auto rhs = eval(compound_statement->value.get(), environment);
 
     auto result = applyCompoundOperator(*compound_statement->op, before, rhs);
-    return assignVariable(compound_statement->name, result, environment);
+    return assignVariable(compound_statement->name, result, ValueSource::Plain, environment);
 }
 
 shared_ptr<Object> Evaluator::evalUnpackStatement(UnpackStatement* unpack, Environment* environment) {
@@ -292,7 +293,7 @@ shared_ptr<Object> Evaluator::evalForEachStatement(ForEachStatement* foreach_sta
             auto element = elements[i]; // 본문이 배열을 바꿔도 안전하도록 색인으로 돈다
             if (limiter) limiter->incrementLoopCounter();
             checkDeclaredType(*element, foreach_statement->elementType->text, foreach_statement->elementOptional,
-                assignment_error::kDeclaration);
+                foreach_statement->elementName, ValueSource::Iteration);
             auto loopEnv = make_shared<Environment>(environment->shared_from_this());
             loopEnv->Declare(foreach_statement->elementName, element, foreach_statement->elementType->text,
                 foreach_statement->elementOptional);
@@ -307,7 +308,7 @@ shared_ptr<Object> Evaluator::evalForEachStatement(ForEachStatement* foreach_sta
             if (limiter) limiter->incrementLoopCounter();
             auto ch = make_shared<String>(codePoints[i]);
             checkDeclaredType(*ch, foreach_statement->elementType->text, foreach_statement->elementOptional,
-                assignment_error::kDeclaration);
+                foreach_statement->elementName, ValueSource::Iteration);
             auto loopEnv = make_shared<Environment>(environment->shared_from_this());
             loopEnv->Declare(foreach_statement->elementName, ch, foreach_statement->elementType->text,
                 foreach_statement->elementOptional);
@@ -330,27 +331,28 @@ static long long checkedStep(long long value, long long step, long long line) {
     return *next;
 }
 
-shared_ptr<Object> Evaluator::evalForRangeStatement(ForRangeStatement* for_range, Environment* environment) {
-    auto startVal = eval(for_range->startExpr.get(), environment);
-    auto endVal = eval(for_range->endExpr.get(), environment);
-    auto* startInt = dynamic_cast<Integer*>(startVal.get());
-    auto* endInt = dynamic_cast<Integer*>(endVal.get());
-    if (!startInt || !endInt) {
-        throw RuntimeException("반복 범위의 시작과 끝은 정수이어야 합니다.", current_line);
+long long Evaluator::evalRangePart(Expression* expression, RangePart part, Environment* environment) {
+    auto value    = eval(expression, environment);
+    auto* integer = dynamic_cast<Integer*>(value.get());
+    if (!integer) {
+        throw RuntimeException(rangePartMessage(part, value->type), current_line);
     }
-    long long step = 1;
+    return integer->value;
+}
+
+shared_ptr<Object> Evaluator::evalForRangeStatement(ForRangeStatement* for_range, Environment* environment) {
+    const long long start = evalRangePart(for_range->startExpr.get(), RangePart::Start, environment);
+    const long long end   = evalRangePart(for_range->endExpr.get(), RangePart::End, environment);
+    long long step        = 1;
     if (for_range->stepExpr) {
-        auto stepValue = eval(for_range->stepExpr.get(), environment);
-        checkDeclaredType(*stepValue, "정수", false, assignment_error::kDeclaration);
-        step = static_cast<Integer&>(*stepValue).value;
+        step = evalRangePart(for_range->stepExpr.get(), RangePart::Step, environment);
         if (step == 0) {
             throw RuntimeException(kZeroStepMessage, current_line);
         }
     }
-    const long long end       = endInt->value;
     shared_ptr<Object> result = nullptr;
     const bool includesEnd    = for_range->includesEnd;
-    for (long long i = startInt->value; (step > 0 ? i < end : i > end) || (includesEnd && i == end);) {
+    for (long long i = start; (step > 0 ? i < end : i > end) || (includesEnd && i == end);) {
         if (limiter) limiter->incrementLoopCounter();
         auto loopEnv = make_shared<Environment>(environment->shared_from_this());
         loopEnv->Declare(for_range->varName, make_shared<Integer>(i), "정수", false);

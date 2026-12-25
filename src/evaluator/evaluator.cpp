@@ -64,7 +64,7 @@ shared_ptr<Object> Evaluator::eval(Node* node, Environment* environment) {
     // 재귀 깊이 제한 확인
     if (++recursionDepth > MAX_RECURSION_DEPTH) {
         recursionDepth--;
-        throw RuntimeException("최대 재귀 깊이(" + to_string(MAX_RECURSION_DEPTH) + ")를 초과했습니다.", current_line);
+        throw RuntimeException(kTooManyCallsMessage, current_line);
     }
     // 나갈 때 깊이와 줄 번호를 되돌린다. 함수를 부르고 돌아온 뒤의 오류가 함수 안쪽 줄을 가리키지 않게 한다.
     struct EvalScope {
@@ -119,7 +119,9 @@ shared_ptr<Object> Evaluator::evalBlockStatement(const std::vector<std::shared_p
     return result;
 }
 
-shared_ptr<Object> Evaluator::applyFunction(shared_ptr<Object> function, std::vector<shared_ptr<Object>> arguments) {
+// name은 부를 수 없는 값일 때 오류 문장에 쓴다.
+shared_ptr<Object> Evaluator::applyFunction(
+    shared_ptr<Object> function, std::vector<shared_ptr<Object>> arguments, const string& name) {
     if (auto* fn = dynamic_cast<Function*>(function.get())) {
         checkArguments("함수", functionLabel(fn->name), fn->parameterTypes, fn->parameters, fn->parameterOptionals,
             fn->defaultValues, fn->env.get(), arguments);
@@ -139,7 +141,7 @@ shared_ptr<Object> Evaluator::applyFunction(shared_ptr<Object> function, std::ve
         return evaluated;
     }
 
-    throw RuntimeException("함수가 존재하지 않습니다.", current_line);
+    throw RuntimeException(notCallableMessage(name, function->type), current_line);
 }
 
 // 다른 파일에서 온 코드를 실행하는 동안 오류에 그 파일의 이름이 붙게 한다.
@@ -354,37 +356,42 @@ void Evaluator::runConstructor(
     runInSource(classDef.source, [&] { return eval(classDef.constructorBody.get(), constructorEnv.get()); });
 }
 
-// 빠진 인자를 기본값으로 채운 뒤 개수와 타입을 확인한다.
+// 넘긴 인자의 개수와 타입을 확인하고 빠진 인자를 기본값으로 채운다.
 void Evaluator::checkArguments(const string& callee, const string& label, const vector<shared_ptr<Token>>& types,
     const vector<shared_ptr<IdentifierExpression>>& names, const vector<bool>& optionals,
     const vector<shared_ptr<Expression>>& defaults, Environment* definitionEnv, vector<shared_ptr<Object>>& arguments) {
-    const size_t given = arguments.size();
-    if (arguments.size() < types.size()) {
-        // 기본값은 바깥 변수와 앞에 적은 매개변수를 쓸 수 있다.
-        auto scope = make_shared<Environment>(definitionEnv->shared_from_this());
-        for (size_t i = 0; i < arguments.size(); i++) {
-            scope->Set(names[i]->name, arguments[i]);
-        }
-        while (arguments.size() < defaults.size() && defaults[arguments.size()]) {
-            const size_t index = arguments.size();
-            arguments.push_back(eval(defaults[index].get(), scope.get()));
-            scope->Set(names[index]->name, arguments[index]);
-        }
-    }
-    if (types.size() != arguments.size()) {
-        const auto required = static_cast<size_t>(ranges::count(defaults, nullptr)) + types.size() - defaults.size();
+    const size_t given  = arguments.size();
+    const auto required = static_cast<size_t>(
+        ranges::find(defaults.rbegin(), defaults.rend(), nullptr).base() - defaults.begin())
+                        + types.size() - defaults.size();
+    if (given < required || given > types.size()) {
         throw RuntimeException(argumentCountMessage(label, required, types.size(), given), current_line);
     }
-    for (size_t i = 0; i < types.size(); i++) {
-        const string position = callee + " 인자 타입 오류: " + to_string(i + 1) + "번째 인자";
-        if (arguments[i]->type == ObjectType::NULL_OBJ) {
-            if (i >= optionals.size() || !optionals[i]) {
-                throw RuntimeException(position + " (선택적 타입이 아닌 매개변수에 '없음' 전달)", current_line);
-            }
-        } else if (!matchesTypeName(*arguments[i], types[i]->text)) {
+    for (size_t i = 0; i < given; i++) {
+        const bool matches = arguments[i]->type == ObjectType::NULL_OBJ
+                               ? i < optionals.size() && optionals[i]
+                               : matchesTypeName(*arguments[i], types[i]->text);
+        if (!matches) {
             throw RuntimeException(
-                position + " (" + types[i]->text + " 필요, " + typeToKorean(arguments[i]->type) + " 전달)",
-                current_line);
+                argumentTypeMessage(callee, i + 1, types[i]->text, arguments[i]->type), current_line);
         }
     }
+    if (given == types.size()) {
+        return;
+    }
+
+    // 기본값은 바깥 변수와 앞에 적은 매개변수를 쓸 수 있다.
+    const long long callLine = current_line;
+    auto scope               = make_shared<Environment>(definitionEnv->shared_from_this());
+    for (size_t i = 0; i < given; i++) {
+        scope->Set(names[i]->name, arguments[i]);
+    }
+    for (size_t i = given; i < types.size(); i++) {
+        current_line = defaults[i]->line;
+        arguments.push_back(eval(defaults[i].get(), scope.get()));
+        checkDeclaredType(*arguments[i], types[i]->text, i < optionals.size() && optionals[i], names[i]->name,
+            valueSourceOf(defaults[i].get()));
+        scope->Set(names[i]->name, arguments[i]);
+    }
+    current_line = callLine;
 }

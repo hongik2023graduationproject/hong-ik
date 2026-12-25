@@ -109,7 +109,7 @@ p.늘리기()
 }
 
 TEST(SyntaxTest, FieldAssignmentKeepsTheDeclaredType) {
-    expectErrorOnBoth(kPoint + "점 p = 점(1)\np.x = \"a\"\n", "값의 형식이 변수의 형식과 일치하지 않습니다.");
+    expectErrorOnBoth(kPoint + "점 p = 점(1)\np.x = \"a\"\n", "'x'은(는) 정수인데 문자 값을 넣었습니다.");
     expectErrorOnBoth(kPoint + "점 p = 점(1)\np.y = 1\n", "인스턴스에 'y' 필드가 존재하지 않습니다.");
 }
 

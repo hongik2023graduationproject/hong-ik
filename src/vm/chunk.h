@@ -57,10 +57,14 @@ struct CompiledFunction : public Object {
         return emitByte(static_cast<uint8_t>(op), line);
     }
 
-    size_t emitOpAndUint16(OpCode op, uint16_t operand, long long line) {
-        emitByte(static_cast<uint8_t>(op), line);
+    void emitUint16(uint16_t operand, long long line) {
         emitByte(static_cast<uint8_t>((operand >> 8) & 0xff), line);
         emitByte(static_cast<uint8_t>(operand & 0xff), line);
+    }
+
+    size_t emitOpAndUint16(OpCode op, uint16_t operand, long long line) {
+        emitOp(op, line);
+        emitUint16(operand, line);
         return code.size() - 3;
     }
 
