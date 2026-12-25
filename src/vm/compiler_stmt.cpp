@@ -631,6 +631,9 @@ void Compiler::compileFunctionBody(FunctionStatement* stmt) {
     setReturnType(stmt->returnType, stmt->returnTypeOptional);
     chunk().hasYield = containsYield(stmt->body.get());
     compileStatements(stmt->body->statements);
+    if (!stmt->body->statements.empty()) {
+        chunk().currentLine = stmt->body->statements.back()->line;
+    }
     chunk().emitOp(OpCode::OP_NULL, 0);
     chunk().emitOp(OpCode::OP_RETURN, 0);
     chunk().localCount = static_cast<int>(current->locals.size());
