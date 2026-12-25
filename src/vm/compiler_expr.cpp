@@ -138,17 +138,14 @@ void Compiler::compileExpressionNode(Expression* expr) {
         return;
     }
     if (auto* e = dynamic_cast<PostfixExpression*>(expr)) {
-        auto* ident = dynamic_cast<IdentifierExpression*>(e->left.get());
-        if (!ident) {
-            throw RuntimeException("증감 연산자는 변수에만 사용할 수 있습니다.", 0);
-        }
-        long long line = e->token ? e->token->line : 0;
+        const string& name = dynamic_cast<IdentifierExpression&>(*e->left).name;
+        long long line     = e->token ? e->token->line : 0;
 
         // 현재 값 로드 (반환용)
-        compileIdentifier(ident->name, line);
+        compileIdentifier(name, line);
 
         // 현재 값을 다시 로드하고 1을 더하거나 빼서 저장
-        compileIdentifier(ident->name, line);
+        compileIdentifier(name, line);
         emitConstant(make_shared<Integer>(1), line);
         if (e->token->type == TokenType::INCREMENT) {
             chunk().emitOp(OpCode::OP_ADD, line);
@@ -157,15 +154,15 @@ void Compiler::compileExpressionNode(Expression* expr) {
         }
 
         // 결과 저장
-        int slot = resolveLocal(current, ident->name);
+        int slot = resolveLocal(current, name);
         if (slot != -1) {
             chunk().emitOpAndUint16(OpCode::OP_SET_LOCAL, static_cast<uint16_t>(slot), line);
         } else {
-            int uv = resolveUpvalue(current, ident->name);
+            int uv = resolveUpvalue(current, name);
             if (uv != -1) {
                 chunk().emitOpAndUint16(OpCode::OP_SET_UPVALUE, static_cast<uint16_t>(uv), line);
             } else {
-                uint16_t nameIdx = identifierConstant(ident->name);
+                uint16_t nameIdx = identifierConstant(name);
                 chunk().emitOpAndUint16(OpCode::OP_SET_GLOBAL, nameIdx, line);
             }
         }

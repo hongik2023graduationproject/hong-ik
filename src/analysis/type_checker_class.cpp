@@ -28,6 +28,9 @@ void TypeChecker::checkClassStatement(ClassStatement& cls) {
     info.constructorArity = constructorArity;
     for (size_t i = 0; i < cls.fieldNames.size() && i < cls.fieldTypes.size(); i++) {
         info.fields[cls.fieldNames[i]] = typeFromToken(cls.fieldTypes[i], cls.fieldOptionals[i]);
+        if (!cls.fieldDefaults[i]) {
+            info.fieldsWithoutDefault.insert(cls.fieldNames[i]);
+        }
     }
     for (const auto& method : cls.methods) {
         if (!method) {
@@ -52,8 +55,97 @@ void TypeChecker::checkClassStatement(ClassStatement& cls) {
         info.methods[method->name] = funcType;
     }
     classInfos_[cls.name] = std::move(info);
+    noteMembersMaybeNothing(cls);
 
     checkClassBody(cls);
+}
+
+namespace {
+
+    // 생성자가 끝까지 돌면 반드시 하는 일
+    struct ConstructorWork {
+        std::set<std::string> filledFields;
+        bool callsParent = false;
+    };
+
+    bool isNamed(const Expression* expression, const std::string& name) {
+        auto* identifier = dynamic_cast<const IdentifierExpression*>(expression);
+        return identifier && identifier->name == name;
+    }
+
+    void noteWork(const Statement* statement, ConstructorWork& work) {
+        if (auto* assign = dynamic_cast<const MemberAssignmentStatement*>(statement)) {
+            if (isNamed(assign->object.get(), "자기")) {
+                work.filledFields.insert(assign->member);
+            }
+        } else if (auto* unpack = dynamic_cast<const UnpackStatement*>(statement)) {
+            for (const auto& target : unpack->targets) {
+                noteWork(target.get(), work);
+            }
+        } else if (auto* expression = dynamic_cast<const ExpressionStatement*>(statement)) {
+            auto* call = dynamic_cast<const MethodCallExpression*>(expression->expression.get());
+            work.callsParent |= call && call->method == "생성" && isNamed(call->object.get(), "부모");
+        }
+    }
+
+    ConstructorWork workOf(const BlockStatement& constructor) {
+        ConstructorWork work;
+        for (const auto& statement : constructor.statements) {
+            if (containsStatement<ReturnStatement>(statement.get())) {
+                break;
+            }
+            noteWork(statement.get(), work);
+        }
+        return work;
+    }
+
+} // namespace
+
+void TypeChecker::noteMembersMaybeNothing(const ClassStatement& cls) {
+    const ClassInfo& info = classInfos_.at(cls.name);
+    const auto work       = cls.constructorBody ? workOf(*cls.constructorBody) : ConstructorWork{{}, true};
+    const auto ancestors  = ancestorChainOf(cls.name);
+
+    std::set<std::string> names = info.fieldsWithoutDefault;
+    if (!work.callsParent) {
+        for (const auto& ancestor : ancestors) {
+            if (const auto* parent = findClassInfo(ancestor)) {
+                names.insert(parent->fieldsWithoutDefault.begin(), parent->fieldsWithoutDefault.end());
+            }
+        }
+    }
+    for (const auto& name : work.filledFields) {
+        names.erase(name);
+    }
+    for (const auto& [name, type] : info.fields) {
+        if (mayBeNothing(*type)) {
+            names.insert(name);
+        }
+    }
+    for (const auto& [name, method] : info.methods) {
+        if (mayBeNothing(*method->ret)) {
+            names.insert(name);
+        }
+    }
+
+    for (const auto& name : names) {
+        membersMaybeNothing_.insert(cls.name + "." + name);
+        for (const auto& ancestor : ancestors) {
+            membersMaybeNothing_.insert(ancestor + "." + name);
+        }
+    }
+}
+
+bool TypeChecker::memberMayBeNothing(const std::string& className, const std::string& member) const {
+    for (const ClassInfo* info = findClassInfo(className); info; info = findClassInfo(info->parentName)) {
+        if (membersMaybeNothing_.contains(info->name + "." + member)) {
+            return true;
+        }
+        if (info->fields.contains(member) || info->methods.contains(member)) {
+            return false;
+        }
+    }
+    return false;
 }
 
 // 클래스 본문 검사 (spec D5). 시그니처는 checkClassStatement에서 이미 classInfos_에 등록됨 —
@@ -67,46 +159,47 @@ void TypeChecker::checkClassBody(ClassStatement& cls) {
     std::shared_ptr<Type> parentType =
         cls.parentName.empty() ? nullptr : instanceTypeOf(cls.parentName);
 
-    pushScope();
-    declare("자기", self);
-    if (parentType) {
-        declare("부모", parentType);
-    }
-    functionDepth_++;
-    for (size_t i = 0; i < cls.fieldNames.size(); i++) {
-        if (!cls.fieldDefaults[i]) {
-            continue;
-        }
-        const auto declared  = typeFromToken(cls.fieldTypes[i], cls.fieldOptionals[i]);
-        const auto valueType = inferExpression(cls.fieldDefaults[i]);
-        if (!declared->isAssignableFrom(*valueType)) {
-            warnWrongInitialValue(*declared, cls.fieldNames[i], *valueType);
-        }
-    }
-    functionDepth_--;
-    popScope();
-
-    if (cls.constructorBody) {
-        pushScope();
+    const auto declareSelf = [&] {
         declare("자기", self);
         if (parentType) {
             declare("부모", parentType);
         }
-        for (size_t i = 0; i < cls.constructorParams.size(); i++) {
-            if (!cls.constructorParams[i]) {
+    };
+
+    checkFunctionScope([&] {
+        declareSelf();
+        functionDepth_++;
+        for (size_t i = 0; i < cls.fieldNames.size(); i++) {
+            if (!cls.fieldDefaults[i]) {
                 continue;
             }
-            declare(cls.constructorParams[i]->name,
-                typeFromToken(i < cls.constructorParamTypes.size() ? cls.constructorParamTypes[i] : nullptr,
-                    cls.constructorParamOptionals[i]));
+            const auto declared  = typeFromToken(cls.fieldTypes[i], cls.fieldOptionals[i]);
+            const auto valueType = inferExpression(cls.fieldDefaults[i]);
+            if (!declared->isAssignableFrom(*valueType)) {
+                warnWrongInitialValue(*declared, cls.fieldNames[i], *valueType);
+            }
         }
-        for (const auto& defaultValue : cls.constructorDefaults) {
-            inferExpression(defaultValue);
-        }
-        functionDepth_++;
-        checkFlowBody(cls.constructorBody);
         functionDepth_--;
-        popScope();
+    });
+
+    if (cls.constructorBody) {
+        checkFunctionScope([&] {
+            declareSelf();
+            for (size_t i = 0; i < cls.constructorParams.size(); i++) {
+                if (!cls.constructorParams[i]) {
+                    continue;
+                }
+                declare(cls.constructorParams[i]->name,
+                    typeFromToken(i < cls.constructorParamTypes.size() ? cls.constructorParamTypes[i] : nullptr,
+                        cls.constructorParamOptionals[i]));
+            }
+            for (const auto& defaultValue : cls.constructorDefaults) {
+                inferExpression(defaultValue);
+            }
+            functionDepth_++;
+            checkFlowBody(cls.constructorBody);
+            functionDepth_--;
+        });
     }
 
     for (const auto& method : cls.methods) {
@@ -114,10 +207,7 @@ void TypeChecker::checkClassBody(ClassStatement& cls) {
             continue;
         }
         pushScope();
-        declare("자기", self);
-        if (parentType) {
-            declare("부모", parentType);
-        }
+        declareSelf();
         checkFunctionLike(*method, false);
         popScope();
     }

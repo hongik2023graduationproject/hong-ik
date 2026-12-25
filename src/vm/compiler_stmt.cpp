@@ -126,7 +126,11 @@ void Compiler::compileStatement(Statement* stmt) {
 
 void Compiler::compileInitialization(InitializationStatement* stmt) {
     long long line = stmt->type ? stmt->type->line : 0;
-    rejectRedeclaration(stmt->name, line);
+    if (current->scopeDepth == 0) {
+        chunk().emitOpAndUint16(OpCode::OP_DECLARE_GLOBAL, identifierConstant(stmt->name), line);
+    } else if (isDeclaredInScope(stmt->name)) {
+        throw RuntimeException(assignment_error::kRedeclared + stmt->name, line);
+    }
     compileExpression(stmt->value.get());
 
     // 선언 타입 검사 (런타임 일관성 D1) — 타입명 상수 + Optional 표기('?')
@@ -136,7 +140,6 @@ void Compiler::compileInitialization(InitializationStatement* stmt) {
     if (current->scopeDepth > 0) {
         declareLocal(stmt->name, typeName);
     } else {
-        declaredGlobals.insert(stmt->name);
         uint16_t nameIdx = identifierConstant(stmt->name);
         chunk().emitOpAndUint16(OpCode::OP_DEFINE_GLOBAL, nameIdx, line);
     }
@@ -295,17 +298,7 @@ string Compiler::declaredTypeOf(CompilerState* state, const string& name) {
 }
 
 
-void Compiler::rejectRedeclaration(const string& name, long long line) {
-    if (isDeclaredInScope(name)) {
-        throw RuntimeException(assignment_error::kRedeclared + name, line);
-    }
-}
-
-
 bool Compiler::isDeclaredInScope(const string& name) const {
-    if (current->scopeDepth == 0) {
-        return declaredGlobals.contains(name);
-    }
     return any_of(current->locals.begin(), current->locals.end(),
         [&](const Local& local) { return local.depth == current->scopeDepth && local.name == name; });
 }
@@ -638,6 +631,9 @@ void Compiler::compileFunctionBody(FunctionStatement* stmt) {
     setReturnType(stmt->returnType, stmt->returnTypeOptional);
     chunk().hasYield = containsYield(stmt->body.get());
     compileStatements(stmt->body->statements);
+    if (!stmt->body->statements.empty()) {
+        chunk().currentLine = stmt->body->statements.back()->line;
+    }
     chunk().emitOp(OpCode::OP_NULL, 0);
     chunk().emitOp(OpCode::OP_RETURN, 0);
     chunk().localCount = static_cast<int>(current->locals.size());

@@ -1,5 +1,5 @@
 // TypeChecker — 진입점·문장 검사·스코프·진단 기록.
-// 표현식 추론은 type_checker_expr.cpp, 클래스 처리는 type_checker_class.cpp 참조.
+// 표현식 추론은 type_checker_expr.cpp, 클래스 처리는 type_checker_class.cpp, 좁힘은 type_checker_flow.cpp 참조.
 #include "analysis/type_checker.h"
 
 #include "analysis/type_checker_util.h"
@@ -28,9 +28,27 @@ TypeChecker::Result TypeChecker::check(const std::shared_ptr<Program>& program) 
     shownStatement_ = nullptr;
     if (program && !program->statements.empty()) {
         shownStatement_ = program->statements.back().get();
-        checkStatements(program->statements);
+        checkProgram(*program);
     }
     return Result{diagnostics_};
+}
+
+// 위의 함수가 믿은 것을 아래의 선언이 깨면, 알게 된 것을 들고 처음부터 다시 검사한다.
+void TypeChecker::checkProgram(const Program& program) {
+    const TypeChecker before = *this;
+    while (true) {
+        const size_t known = emptiedAnywhere_.size() + membersMaybeNothing_.size();
+        checkStatements(program.statements);
+        emptiedAnywhere_.insert(emptiedInFunctions_.begin(), emptiedInFunctions_.end());
+        if (emptiedAnywhere_.size() + membersMaybeNothing_.size() == known) {
+            return;
+        }
+        auto emptied         = std::move(emptiedAnywhere_);
+        auto members         = std::move(membersMaybeNothing_);
+        *this                = before;
+        emptiedAnywhere_     = std::move(emptied);
+        membersMaybeNothing_ = std::move(members);
+    }
 }
 
 void TypeChecker::checkStatements(const std::vector<std::shared_ptr<Statement>>& statements) {
@@ -77,6 +95,7 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
         }
         // 검사 통과/실패 무관하게 표기 타입으로 등록 (spec 2.1)
         declare(init->name, declared);
+        narrowByValue(init->name, *init->value, *valueType);
         return;
     }
 
@@ -107,10 +126,9 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
             return;
         }
         // TC002: 기존 타입 vs 새 값 타입.
-        // 재대입은 좁힘을 해제하고 원(선언) 타입 기준으로 검사 (spec D3)
+        // 재대입은 원(선언) 타입 기준으로 검사 (spec D3)
         auto valueType = inferExpression(assign->value);
-        forgetNarrowing(assign->name);
-        auto existing = lookup(assign->name);
+        auto existing  = declaredType(assign->name);
         if (!existing) {
             warnUnknownName(assign->name);
         } else if (!existing->isAssignableFrom(*valueType)) {
@@ -118,6 +136,7 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
                  "'" + existing->toKorean() + "' 타입 변수 '" + assign->name + "'에 '"
                      + valueType->toKorean() + "' 값을 대입할 수 없습니다.");
         }
+        narrowByValue(assign->name, *assign->value, *valueType);
         return;
     }
 
@@ -148,28 +167,23 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
     if (auto* ifStmt = dynamic_cast<IfStatement*>(stmt.get())) {
         // 블록 스코프 (런타임 일관성 D2 통일 이후 — 분기 내 선언은 밖에서 안 보임)
         inferExpression(ifStmt->condition);
-        auto whenTrue  = narrowingsWhen(ifStmt->condition, true);
-        auto whenFalse = narrowingsWhen(ifStmt->condition, false);
-        auto afterThen = checkBranch(std::move(whenTrue), ifStmt->consequence);
-        auto afterElse = checkBranch(std::move(whenFalse), ifStmt->then);
-        // 한쪽이 늘 빠져나가면 아래 문장에는 다른 쪽을 지나서만 온다.
-        if (alwaysLeaves(ifStmt->consequence.get())) {
-            currentNarrowings().merge(afterElse);
-        }
-        if (alwaysLeaves(ifStmt->then.get())) {
-            currentNarrowings().merge(afterThen);
-        }
+        const auto whenTrue  = checkBranch(narrowingsWhen(ifStmt->condition, true), ifStmt->consequence);
+        const auto whenFalse = checkBranch(narrowingsWhen(ifStmt->condition, false), ifStmt->then);
+        continueAfter({whenTrue, whenFalse});
         return;
     }
 
     if (auto* whileStmt = dynamic_cast<WhileStatement*>(stmt.get())) {
-        inferExpression(whileStmt->condition);
         // 런타임은 반복마다 새 env — 체커는 단일 블록 스코프로 근사
-        auto whenTrue = narrowingsWhen(whileStmt->condition, true);
-        pushScope();
-        currentNarrowings() = std::move(whenTrue);
-        checkFlowBody(whileStmt->body);
-        popScope();
+        checkRepeated([&, line = currentLine_] {
+            currentLine_ = line;
+            inferExpression(whileStmt->condition);
+            auto whenTrue = narrowingsWhen(whileStmt->condition, true);
+            pushScope();
+            currentNarrowings() = std::move(whenTrue);
+            checkFlowBody(whileStmt->body);
+            popScope();
+        });
         return;
     }
 
@@ -187,7 +201,7 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
                 "'" + iterableType->toKorean()
                     + "' 타입은 순회할 수 없습니다. 배열, 튜플, 사전 또는 문자만 가능합니다.");
         }
-        checkFlowBody(forEach->body);
+        checkRepeated([&] { checkFlowBody(forEach->body); });
         popScope();
         return;
     }
@@ -209,35 +223,51 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
         if (forRange->stepExpr) {
             checkBound(inferExpression(forRange->stepExpr));
         }
-        checkFlowBody(forRange->body);
+        checkRepeated([&] { checkFlowBody(forRange->body); });
         popScope();
         return;
     }
 
     if (auto* tryCatch = dynamic_cast<TryCatchStatement*>(stmt.get())) {
-        pushScope();  // 블록 스코프 (런타임 일관성 D2 통일 이후)
-        tryDepth_++;
-        checkFlowBody(tryCatch->tryBody);
-        tryDepth_--;
-        popScope();
-        pushScope();
-        declare(tryCatch->errorName, makeAny());
-        checkStatement(tryCatch->catchBody);
-        popScope();
+        Flow anywhereInBody; // 본문 어디에서 오류가 나도 맞는 좁힘
+        const auto finished = checkBranch({},
+            [&] {
+                tryDepth_++;
+                checkFlowBody(tryCatch->tryBody);
+                tryDepth_--;
+                anywhereInBody = currentFlow();
+                anywhereInBody.pop_back();
+            },
+            tryCatch->tryBody.get());
+        restoreFlow(std::move(anywhereInBody));
+        const auto failed = checkBranch({},
+            [&] {
+                declare(tryCatch->errorName, makeAny());
+                checkStatement(tryCatch->catchBody);
+            },
+            tryCatch->catchBody.get());
+        continueAfter({finished, failed});
         return;
     }
 
     if (auto* match = dynamic_cast<MatchStatement*>(stmt.get())) {
         inferExpression(match->subject);
+        std::vector<Branch> branches;
         for (size_t i = 0; i < match->caseValues.size(); i++) {
             inferExpression(match->caseValues[i]);
-            pushScope();
-            currentNarrowings() = narrowingsInCase(match->subject.get(), match->caseValues[i].get());
-            inferExpression(match->caseGuards[i]);
-            checkBranch(narrowingsWhen(match->caseGuards[i], true), match->caseBodies[i]);
-            popScope();
+            branches.push_back(checkBranch(
+                narrowingsInCase(match->subject.get(), match->caseValues[i].get()),
+                [&] {
+                    inferExpression(match->caseGuards[i]);
+                    for (auto& [name, narrowed] : narrowingsWhen(match->caseGuards[i], true)) {
+                        currentNarrowings().insert_or_assign(name, narrowed);
+                    }
+                    checkStatement(match->caseBodies[i]);
+                },
+                match->caseBodies[i].get()));
         }
-        checkBranch({}, match->defaultBody);
+        branches.push_back(checkBranch({}, match->defaultBody));
+        continueAfter(branches);
         return;
     }
 
@@ -308,6 +338,7 @@ void TypeChecker::checkMemberAssignment(MemberAssignmentStatement& assign) {
     if (target && target->name == "자기" && !currentClassName_.empty() && !assign.op) {
         // 동적 필드 등록 (부록 C — 양 런타임 허용). 첫 대입 값으로 타입 추론.
         classInfos_[currentClassName_].fields[assign.member] = valueType;
+        membersMaybeNothing_.insert(currentClassName_ + "." + assign.member);
         return;
     }
     warnUnknownMember(instance->className, assign.member);
@@ -338,23 +369,21 @@ void TypeChecker::checkFunctionLike(FunctionStatement& fn, bool declareName) {
         declare(fn.name, funcType);
     }
 
-    pushScope();
-    for (size_t i = 0; i < paramNames.size(); i++) {
-        declare(paramNames[i], params[i]);
-    }
-    for (const auto& defaultValue : fn.defaultValues) {
-        inferExpression(defaultValue);
-    }
-    auto prevReturnType = currentReturnType_;
-    auto prevFunctionName = currentFunctionName_;
-    currentReturnType_ = ret;
-    currentFunctionName_ = fn.name;
-    functionDepth_++;
-    checkFlowBody(fn.body);
-    functionDepth_--;
-    currentReturnType_ = prevReturnType;
-    currentFunctionName_ = prevFunctionName;
-    popScope();
+    checkFunctionScope([&] {
+        for (size_t i = 0; i < paramNames.size(); i++) {
+            declare(paramNames[i], params[i]);
+        }
+        for (const auto& defaultValue : fn.defaultValues) {
+            inferExpression(defaultValue);
+        }
+        auto prevReturnType   = std::exchange(currentReturnType_, ret);
+        auto prevFunctionName = std::exchange(currentFunctionName_, fn.name);
+        functionDepth_++;
+        checkFlowBody(fn.body);
+        functionDepth_--;
+        currentReturnType_   = prevReturnType;
+        currentFunctionName_ = prevFunctionName;
+    });
 }
 
 void TypeChecker::pushScope() {
@@ -378,97 +407,29 @@ void TypeChecker::declare(const std::string& name, std::shared_ptr<Type> type) {
 }
 
 std::shared_ptr<Type> TypeChecker::lookup(const std::string& name) {
-    const auto findIn = [&](const TypesByName& narrowed, const TypesByName& vars) -> std::shared_ptr<Type> {
+    const size_t declared = declaredDepth(name);
+    for (size_t depth = scopes_.size() + 1; depth-- > declared;) {
+        const auto& narrowed = narrowingsAt(depth);
         if (auto found = narrowed.find(name); found != narrowed.end()) {
-            return found->second;
-        }
-        auto found = vars.find(name);
-        return found == vars.end() ? nullptr : found->second;
-    };
-    for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
-        if (auto type = findIn(it->narrowed, it->vars)) {
-            return type;
+            return found->second.type;
         }
     }
-    return findIn(globalNarrowed_, globalTypes_);
+    return declaredType(name);
 }
 
-TypeChecker::TypesByName& TypeChecker::narrowingsAt(size_t depth) {
-    return depth == 0 ? globalNarrowed_ : scopes_[depth - 1].narrowed;
+size_t TypeChecker::declaredDepth(const std::string& name) const {
+    size_t depth = scopes_.size();
+    while (depth > 0 && !scopes_[depth - 1].vars.contains(name)) {
+        depth--;
+    }
+    return depth;
 }
 
-TypeChecker::TypesByName& TypeChecker::currentNarrowings() {
-    return narrowingsAt(scopes_.size());
-}
-
-// 안쪽 스코프부터 그 이름을 선언한 스코프까지 푼다. 더 바깥의 같은 이름은 다른 변수다.
-void TypeChecker::forgetNarrowing(const std::string& name) {
-    for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
-        it->narrowed.erase(name);
-        if (it->vars.contains(name)) {
-            return;
-        }
-    }
-    globalNarrowed_.erase(name);
-}
-
-TypeChecker::TypesByName TypeChecker::checkBranch(TypesByName narrowed, const std::shared_ptr<BlockStatement>& body) {
-    // 늘 빠져나가는 본문에서 다시 대입한 값은 아래 문장에 닿지 않는다.
-    std::vector<TypesByName> kept;
-    if (alwaysLeaves(body.get())) {
-        for (size_t depth = flowDepth_; depth <= scopes_.size(); depth++) {
-            kept.push_back(narrowingsAt(depth));
-        }
-    }
-    pushScope();
-    currentNarrowings() = std::move(narrowed);
-    checkStatement(body);
-    auto scope = std::move(scopes_.back());
-    popScope();
-    for (const auto& [name, type] : scope.vars) {
-        scope.narrowed.erase(name);
-    }
-    for (size_t i = 0; i < kept.size(); i++) {
-        narrowingsAt(flowDepth_ + i) = std::move(kept[i]);
-    }
-    return scope.narrowed;
-}
-
-void TypeChecker::checkFlowBody(const std::shared_ptr<BlockStatement>& body) {
-    const size_t outerDepth = std::exchange(flowDepth_, scopes_.size());
-    checkStatement(body);
-    flowDepth_ = outerDepth;
-}
-
-// 실행이 이 문장 다음으로 넘어가지 않는가? 리턴·계속·중단·오류내기로 늘 끝나는 본문을 찾는다.
-bool TypeChecker::alwaysLeaves(const Statement* statement) {
-    if (dynamic_cast<const ReturnStatement*>(statement) || dynamic_cast<const BreakStatement*>(statement)
-        || dynamic_cast<const ContinueStatement*>(statement)) {
-        return true;
-    }
-    if (auto* expression = dynamic_cast<const ExpressionStatement*>(statement)) {
-        auto* call   = dynamic_cast<const CallExpression*>(expression->expression.get());
-        auto* callee = call ? dynamic_cast<const IdentifierExpression*>(call->function.get()) : nullptr;
-        auto type    = callee ? lookup(callee->name) : nullptr;
-        auto* raises = dynamic_cast<const BuiltinFunctionType*>(type.get());
-        return raises && dynamic_cast<const NeverType*>(raises->ret.get());
-    }
-    if (auto* block = dynamic_cast<const BlockStatement*>(statement)) {
-        return std::any_of(block->statements.begin(), block->statements.end(),
-            [this](const auto& inner) { return alwaysLeaves(inner.get()); });
-    }
-    if (auto* branch = dynamic_cast<const IfStatement*>(statement)) {
-        return alwaysLeaves(branch->consequence.get()) && alwaysLeaves(branch->then.get());
-    }
-    if (auto* attempt = dynamic_cast<const TryCatchStatement*>(statement)) {
-        return alwaysLeaves(attempt->tryBody.get()) && alwaysLeaves(attempt->catchBody.get());
-    }
-    if (auto* match = dynamic_cast<const MatchStatement*>(statement)) {
-        return alwaysLeaves(match->defaultBody.get())
-            && std::all_of(match->caseBodies.begin(), match->caseBodies.end(),
-                [this](const auto& body) { return alwaysLeaves(body.get()); });
-    }
-    return false;
+std::shared_ptr<Type> TypeChecker::declaredType(const std::string& name) const {
+    const size_t depth = declaredDepth(name);
+    const auto& vars   = depth == 0 ? globalTypes_ : scopes_[depth - 1].vars;
+    const auto found   = vars.find(name);
+    return found == vars.end() ? nullptr : found->second;
 }
 
 void TypeChecker::warnWrongInitialValue(const Type& declared, const std::string& name, const Type& value) {

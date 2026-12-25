@@ -1,6 +1,7 @@
 // TypeChecker — 표현식 추론 (inferExpression 계열). spec 1.1.2/1.3/D2/D3/부록 A.
 #include "analysis/type_checker.h"
 #include "analysis/type_checker_util.h"
+#include "runtime/builtin_registry.h"
 
 #include <climits>
 
@@ -69,8 +70,8 @@ std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Express
         return inferInfixExpression(*infix);
     }
     if (auto* prefix = dynamic_cast<PrefixExpression*>(expr.get())) {
-        inferExpression(prefix->right);
-        return makeAny();
+        auto right = inferExpression(prefix->right);
+        return prefix->token->type == TokenType::MINUS && isNumeric(*right) ? right : makeAny();
     }
     if (auto* postfix = dynamic_cast<PostfixExpression*>(expr.get())) {
         inferExpression(postfix->left);
@@ -86,6 +87,7 @@ std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Express
         for (const auto& arg : methodCall->arguments) {
             argTypes.push_back(inferExpression(arg));
         }
+        forgetValuesAfterCall();
         if (auto* opt = dynamic_cast<OptionalType*>(objectType.get())) {
             warnUnresolvedOptional(*opt);  // TC501: 멤버 접근 좌항
             return makeAny();
@@ -281,6 +283,7 @@ std::shared_ptr<Type> TypeChecker::inferPossessive(PossessiveExpression& possess
         }
         if (auto method = lookupMethod(instance->className, name)) {
             checkCallArguments(*method, name, {});
+            forgetValuesAfterCall();
             return method->ret;
         }
     }
@@ -295,11 +298,16 @@ std::shared_ptr<Type> TypeChecker::inferCallResult(const std::string& calleeName
     if (dynamic_cast<NeverType*>(calleeType.get())) {
         return makeNever();
     }
+
+    auto* builtin = dynamic_cast<BuiltinFunctionType*>(calleeType.get());
+    if (!builtin || builtin->name == "정렬" || BuiltinRegistry::specialOperatorNames().contains(builtin->name)) {
+        forgetValuesAfterCall();
+    }
     if (dynamic_cast<AnyType*>(calleeType.get())) {
         return makeAny();
     }
 
-    if (auto* builtin = dynamic_cast<BuiltinFunctionType*>(calleeType.get())) {
+    if (builtin) {
         if (argCount < builtin->minArity || argCount > builtin->maxArity) {
             std::string expected = builtin->minArity == builtin->maxArity
                                        ? std::to_string(builtin->minArity) + "개의"
@@ -372,9 +380,9 @@ void TypeChecker::checkCallArguments(const FunctionType& func, const std::string
 }
 
 // spec D3: 이름과 '없음'의 ==/!= 비교를 &&, ||, !로 이은 조건을 읽는다. 멤버 접근은 미지원.
-TypeChecker::TypesByName TypeChecker::narrowingsWhen(const std::shared_ptr<Expression>& condition, bool holds) {
+TypeChecker::Narrowings TypeChecker::narrowingsWhen(const std::shared_ptr<Expression>& condition, bool holds) {
     if (auto* prefix = dynamic_cast<PrefixExpression*>(condition.get())) {
-        return prefix->token->type == TokenType::BANG ? narrowingsWhen(prefix->right, !holds) : TypesByName{};
+        return prefix->token->type == TokenType::BANG ? narrowingsWhen(prefix->right, !holds) : Narrowings{};
     }
     auto* infix = dynamic_cast<InfixExpression*>(condition.get());
     if (!infix || !infix->token) {
@@ -397,14 +405,15 @@ TypeChecker::TypesByName TypeChecker::narrowingsWhen(const std::shared_ptr<Expre
     IdentifierExpression* ident = (identLeft && nullRight) ? identLeft
                                 : (identRight && nullLeft) ? identRight
                                                            : nullptr;
-    auto type = ident ? lookup(ident->name) : nullptr;
-    if (auto* opt = dynamic_cast<OptionalType*>(type.get())) {
-        return {{ident->name, opt->inner}};
+    if (!ident || !dynamic_cast<OptionalType*>(declaredType(ident->name).get())) {
+        return {};
     }
-    return {};
+    auto type      = lookup(ident->name);
+    auto* optional = dynamic_cast<OptionalType*>(type.get());
+    return {{ident->name, {optional ? optional->inner : type}}};
 }
 
-TypeChecker::TypesByName TypeChecker::narrowingsInCase(const Expression* subject, const Expression* caseValue) {
+TypeChecker::Narrowings TypeChecker::narrowingsInCase(const Expression* subject, const Expression* caseValue) {
     auto* name = dynamic_cast<const IdentifierExpression*>(subject);
     auto type  = name ? lookup(name->name) : nullptr;
     if (!type) {
@@ -415,7 +424,7 @@ TypeChecker::TypesByName TypeChecker::narrowingsInCase(const Expression* subject
     }
 
     if (auto* pattern = dynamic_cast<const TypePatternExpression*>(caseValue)) {
-        return {{name->name, typeFromToken(pattern->typeToken, false)}};
+        return {{name->name, {typeFromToken(pattern->typeToken, false)}}};
     }
     auto* value = dynamic_cast<const IdentifierExpression*>(caseValue);
     if (!value) {
@@ -423,14 +432,14 @@ TypeChecker::TypesByName TypeChecker::narrowingsInCase(const Expression* subject
     }
     auto known = lookup(value->name);
     if (!known) {
-        return {{name->name, makeAny()}}; // 가져온 클래스일 수 있다.
+        return {{name->name, {makeAny()}}}; // 가져온 클래스일 수 있다.
     }
     auto* cls = dynamic_cast<ClassType*>(known.get());
     if (!cls) {
         return {};
     }
     auto matched = instanceTypeOf(cls->name);
-    return {{name->name, matched->isAssignableFrom(*type) ? type : matched}};
+    return {{name->name, {matched->isAssignableFrom(*type) ? type : matched}}};
 }
 
 void TypeChecker::warnUnresolvedOptional(const OptionalType& opt) {

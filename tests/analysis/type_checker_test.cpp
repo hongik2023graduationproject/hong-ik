@@ -316,7 +316,7 @@ TEST(TypeCheckerTest, HigherOrderSpecialOpsResolved) {
 
 TEST(TypeCheckerTest, TC501_BinaryOnOptional) {
     TypeChecker tc;
-    expectSingleDiagnostic(checkSource(tc, "정수? x = 10\nx + 1\n"), "TC501");
+    expectSingleDiagnostic(checkSource(tc, "정수? x = 없음\nx + 1\n"), "TC501");
 }
 
 TEST(TypeCheckerTest, TC501_EqualityExempt) {
@@ -328,13 +328,13 @@ TEST(TypeCheckerTest, TC501_EqualityExempt) {
 
 TEST(TypeCheckerTest, TC501_IndexOnOptional) {
     TypeChecker tc;
-    expectSingleDiagnostic(checkSource(tc, "배열? a = [1, 2]\na[0]\n"), "TC501");
+    expectSingleDiagnostic(checkSource(tc, "배열? a = 없음\na[0]\n"), "TC501");
 }
 
 TEST(TypeCheckerTest, TC501_OptionalToNonNullIsTC001) {
     TypeChecker tc;
     // 대입 검사가 먼저 — TC501 아님 (plan Task 9)
-    expectSingleDiagnostic(checkSource(tc, "정수? x = 10\n정수 y = x\n"), "TC001");
+    expectSingleDiagnostic(checkSource(tc, "정수? x = 없음\n정수 y = x\n"), "TC001");
 }
 
 TEST(TypeCheckerTest, NarrowingInThenBranch) {
@@ -382,7 +382,7 @@ TEST(TypeCheckerTest, NarrowingCanceledByReassign) {
 TEST(TypeCheckerTest, NoNarrowingOutsideBranch) {
     TypeChecker tc;
     auto result = checkSource(tc,
-        "정수? x = 10\n"
+        "정수? x = 없음\n"
         "만약 x != 없음 라면:\n"
         "    출력(\"ok\")\n"
         "x + 1\n");
@@ -392,7 +392,7 @@ TEST(TypeCheckerTest, NoNarrowingOutsideBranch) {
 TEST(TypeCheckerTest, NoNarrowingInElseOfNeq) {
     TypeChecker tc;
     auto result = checkSource(tc,
-        "정수? x = 10\n"
+        "정수? x = 없음\n"
         "만약 x != 없음 라면:\n"
         "    출력(\"ok\")\n"
         "아니면:\n"
@@ -973,11 +973,11 @@ TEST(TypeCheckerTest, NarrowingAppliesToTheRightOfAndAndOr) {
 
 TEST(TypeCheckerTest, NarrowingOnTheRightUsesTheMatchingSide) {
     TypeChecker tc;
-    expectSingleDiagnostic(checkSource(tc, "정수? a = 1\n출력(a == 없음 && a > 3)\n"), "TC501");
+    expectSingleDiagnostic(checkSource(tc, "정수? a = 없음\n출력(a == 없음 && a > 3)\n"), "TC501");
     TypeChecker tc2;
-    expectSingleDiagnostic(checkSource(tc2, "정수? a = 1\n출력(a != 없음 || a > 3)\n"), "TC501");
+    expectSingleDiagnostic(checkSource(tc2, "정수? a = 없음\n출력(a != 없음 || a > 3)\n"), "TC501");
     TypeChecker tc3;
-    expectSingleDiagnostic(checkSource(tc3, "정수? a = 1\n출력(a != 없음 && a > 3)\n출력(a + 1)\n"), "TC501");
+    expectSingleDiagnostic(checkSource(tc3, "정수? a = 없음\n출력(a != 없음 && a > 3)\n출력(a + 1)\n"), "TC501");
 }
 
 TEST(TypeCheckerTest, NarrowingAfterABranchIsCanceledByReassign) {
@@ -1119,6 +1119,196 @@ TEST(TypeCheckerTest, NarrowingIsNotLostToAnotherVariableOfTheSameName) {
     EXPECT_TRUE(result.diagnostics.empty());
 }
 
+namespace {
+
+    const std::string kPeople = "클래스 사람:\n"
+                                "    문자 이름\n"
+                                "    사람? 짝\n"
+                                "    생성(문자 이름):\n"
+                                "        자기.이름 = 이름\n"
+                                "    함수 찾은짝() -> 사람?:\n"
+                                "        리턴 자기.짝\n";
+
+    void expectPeopleDiagnostics(const std::string& body, const std::vector<std::string>& codes) {
+        TypeChecker tc;
+        std::vector<std::string> found;
+        for (const auto& diagnostic : checkSource(tc, kPeople + body).diagnostics) {
+            found.push_back(diagnostic.code);
+        }
+        EXPECT_EQ(found, codes) << body;
+    }
+
+} // namespace
+
+TEST(TypeCheckerTest, EveryPathThatFillsTheVariableEndsTheWarning) {
+    const std::string bodies[] = {
+        "사람? q = 없음\n만약 q == 없음 라면:\n    q = 사람(\"b\")\n출력(q.이름)\n",
+        "사람? q = 없음\nq = 사람(\"b\")\n출력(q.이름)\n",
+        "사람? q = 사람(\"b\")\n출력(q.이름)\n",
+        "정수? n = -3\n출력(n + 1)\n",
+        "실수? n = -1.5\n출력(n + 1)\n",
+        "사람? q, 정수 n = 없음, 1\nq, n = 사람(\"b\"), 2\n출력(q.이름)\n",
+        "함수 f(사람? q, 정수 n) -> 사람:\n"
+        "    만약 n == 1 라면:\n        q = 사람(\"b\")\n"
+        "    아니면 만약 n == 2 라면:\n        오류내기(\"둘\")\n"
+        "    아니면 만약 q == 없음 라면:\n        q = 사람(\"c\")\n"
+        "    리턴 q\n",
+        "함수 f(사람? q, 정수 n) -> 사람:\n"
+        "    비교 n:\n        경우 1:\n            q = 사람(\"b\")\n        경우 2:\n            리턴 사람(\"c\")\n"
+        "        기본:\n            q = 사람(\"d\")\n"
+        "    리턴 q\n",
+        "함수 f(사람? q) -> 사람:\n"
+        "    시도:\n        q = 사람(입력())\n    실패 오류:\n        q = 사람(\"없는 사람\")\n"
+        "    리턴 q\n",
+        "함수 f(사람? q) -> 사람:\n"
+        "    만약 q == 없음 라면:\n        q = 사람(\"b\")\n"
+        "    각각 정수 i [1, 2] 에서:\n        출력(q.이름)\n        q = 사람(\"c\")\n"
+        "    리턴 q\n",
+    };
+    for (const auto& body : bodies) {
+        expectPeopleDiagnostics(body, {});
+    }
+}
+
+TEST(TypeCheckerTest, ACheckedVariableStaysCheckedAfterAKnownValue) {
+    const std::string checked = "함수 f(사람? q, 논리 c) -> 사람:\n    만약 q == 없음 라면:\n        리턴 사람(\"a\")\n";
+    expectPeopleDiagnostics(checked + "    만약 c 라면:\n        q = 사람(\"b\")\n    리턴 q\n", {});
+    expectPeopleDiagnostics(
+        checked + "    반복 c 동안:\n        q = 사람(\"b\")\n        c = 거짓\n    리턴 q\n", {});
+    expectPeopleDiagnostics(checked
+                                + "    만약 c 라면:\n        q = 없음\n    아니면:\n        출력(q.이름)\n"
+                                  "    리턴 사람(\"b\")\n",
+        {});
+    expectPeopleDiagnostics("사람? q = 사람(\"a\")\n"
+                            "만약 q == 없음 라면:\n    오류내기(\"없다\")\n"
+                            "함수 f():\n    출력(q.이름)\n"
+                            "f()\n",
+        {});
+}
+
+TEST(TypeCheckerTest, APathThatMayLeaveNothingKeepsTheWarning) {
+    const std::string nothing = "사람 p = 사람(\"a\")\n사람? q = 없음\n";
+    for (const std::string value : {"없음", "p.짝", "p의 짝", "p.찾은짝()", "[p, 없음][1]", "q"}) {
+        expectPeopleDiagnostics(nothing + "만약 q == 없음 라면:\n    q = " + value + "\n출력(q.이름)\n", {"TC501"});
+        expectPeopleDiagnostics(nothing + "정수 n = 0\nq, n = " + value + ", 1\n출력(q.이름)\n", {"TC501"});
+    }
+    expectPeopleDiagnostics(nothing + "만약 p.이름 == \"a\" 라면:\n    q = p\n출력(q.이름)\n", {"TC501"});
+    expectPeopleDiagnostics(nothing + "비교 p.이름:\n    경우 \"a\":\n        q = p\n출력(q.이름)\n", {"TC501"});
+    expectPeopleDiagnostics(
+        nothing + "시도:\n    q = 사람(입력())\n실패 오류:\n    출력(오류)\n출력(q.이름)\n", {"TC501"});
+    expectPeopleDiagnostics(nothing
+                                + "q = p\n시도:\n    q = 없음\n    q = 사람(입력())\n실패 오류:\n    출력(q.이름)\n"
+                                  "출력(q.이름)\n",
+        {"TC501", "TC501"});
+    expectPeopleDiagnostics(
+        nothing + "각각 정수 i [1] 에서:\n    q = 사람(\"b\")\n출력(q.이름)\n", {"TC501"});
+}
+
+TEST(TypeCheckerTest, ALaterRoundOfTheLoopMayStartWithNothing) {
+    const std::string filled = "사람? q = 사람(\"a\")\n";
+    expectPeopleDiagnostics(filled + "각각 정수 i [1, 2] 에서:\n    출력(q.이름)\n    q = 없음\n", {"TC501"});
+    expectPeopleDiagnostics("함수 f(사람? q):\n    만약 q == 없음 라면:\n        리턴\n    q = 사람(\"b\")\n"
+                            "    각각 정수 i [1, 2] 에서:\n        출력(q.이름)\n        q = 없음\n",
+        {"TC501"});
+    expectPeopleDiagnostics(filled + "반복 q.이름 == \"a\" 동안:\n    q = 없음\n", {"TC501"});
+    expectPeopleDiagnostics(filled
+                                + "반복 정수 i = 0 부터 2 까지:\n    각각 정수 k [1, 2] 에서:\n        출력(q.이름)\n"
+                                  "    만약 i == 0 라면:\n        q = 없음\n",
+        {"TC501"});
+    expectPeopleDiagnostics(
+        filled + "반복 참 동안:\n    만약 참 라면:\n        q = 없음\n        중단\n    출력(1)\n출력(q.이름)\n",
+        {"TC501"});
+}
+
+TEST(TypeCheckerTest, ACallMayRunAFunctionThatEmptiesTheVariable) {
+    const std::string emptied = "사람? q = 없음\n함수 비우기():\n    q = 없음\n";
+    expectPeopleDiagnostics("사람? q = 없음\n"
+                            "함수 가():\n    q = 사람(\"b\")\n    나()\n    출력(q.이름)\n"
+                            "함수 나():\n    q = 없음\n",
+        {"TC501"});
+    expectPeopleDiagnostics("사람? q = 없음\n"
+                            "함수 가(정수 n):\n    q = 사람(\"b\")\n    만약 n > 0 라면:\n        가(n - 1)\n"
+                            "    출력(q.이름)\n    q = 없음\n",
+        {"TC501"});
+    expectPeopleDiagnostics("함수 가():\n    사람? q = 없음\n    함수 나():\n        q = 없음\n"
+                            "    q = 사람(\"b\")\n    나()\n    출력(q.이름)\n",
+        {"TC501"});
+    expectPeopleDiagnostics(emptied
+                                + "클래스 통:\n    함수 비우기():\n        q = 없음\n통 t = 통()\n"
+                                  "q = 사람(\"b\")\nt.비우기()\n출력(q.이름)\n"
+                                  "q = 사람(\"b\")\nt의 비우기\n출력(q.이름)\n",
+        {"TC501", "TC501"});
+    expectPeopleDiagnostics(
+        emptied + "함수 안():\n    비우기()\n안()\nq = 사람(\"b\")\n안()\n출력(q.이름)\n", {"TC501"});
+    expectPeopleDiagnostics(emptied
+                                + "함수 하나씩(정수 a) -> 정수:\n    q = 없음\n    리턴 a\n"
+                                  "q = 사람(\"b\")\n배열 b = 매핑([1], 하나씩)\n출력(q.이름)\n",
+        {"TC501"});
+    expectPeopleDiagnostics(emptied
+                                + "q = 사람(\"b\")\n시도:\n    비우기()\n    q = 사람(\"c\")\n실패 오류:\n"
+                                  "    출력(오류)\n출력(q.이름)\n",
+        {"TC501"});
+    expectPeopleDiagnostics(emptied + "q = 사람(\"b\")\n출력(q.이름)\n비우기()\n", {});
+    expectPeopleDiagnostics(emptied + "함수 얻기() -> 사람:\n    q = 사람(\"b\")\n    리턴 q\n", {});
+}
+
+TEST(TypeCheckerTest, AFieldThatNobodyFillsMayBeNothing) {
+    const auto readsOwner = [](const std::string& cls) {
+        return cls + "함수 f(통 t):\n    사람? q = t.주인\n    출력(q.이름)\n    q = t의 주인\n    출력(q.이름)\n";
+    };
+    const std::vector<std::string> twice = {"TC501", "TC501"};
+    const std::string filling            = "    생성(사람 p):\n        자기.주인 = p\n";
+    expectPeopleDiagnostics(readsOwner("클래스 통:\n    사람 주인\n"), twice);
+    expectPeopleDiagnostics(readsOwner("클래스 통:\n    사람 주인\n    생성(사람 p):\n        출력(p.이름)\n"), twice);
+    expectPeopleDiagnostics(readsOwner("클래스 통:\n    사람 주인\n    생성(논리 c):\n        만약 c 라면:\n"
+                                       "            리턴\n        자기.주인 = 사람(\"a\")\n"),
+        twice);
+    expectPeopleDiagnostics(
+        readsOwner("클래스 통:\n    사람? 뒤\n    함수 채우기():\n        자기.주인 = 자기.뒤\n"), twice);
+    expectPeopleDiagnostics(
+        readsOwner("클래스 통:\n    사람 주인\n" + filling + "클래스 새통 < 통:\n    생성():\n        출력(1)\n"),
+        twice);
+
+    expectPeopleDiagnostics(readsOwner("클래스 통:\n    사람 주인\n" + filling), {});
+    expectPeopleDiagnostics(readsOwner("클래스 통:\n    사람 주인 = 사람(\"a\")\n"), {});
+    expectPeopleDiagnostics(readsOwner("클래스 통:\n    사람 주인 = 사람(\"a\")\n"
+                                       "클래스 새통 < 통:\n    생성():\n        출력(1)\n"),
+        {});
+    expectPeopleDiagnostics(readsOwner("클래스 통:\n    사람 주인\n    정수 수\n    생성(사람 p):\n"
+                                       "        자기.주인, 자기.수 = p, 1\n"),
+        {});
+    expectPeopleDiagnostics(readsOwner("클래스 통:\n    사람 주인\n" + filling
+                                       + "클래스 새통 < 통:\n    생성():\n        부모.생성(사람(\"a\"))\n"
+                                         "클래스 헌통 < 통:\n    생성():\n        자기.주인 = 사람(\"a\")\n"),
+        {});
+}
+
+TEST(TypeCheckerTest, AnOverridingMethodMayReturnNothing) {
+    const std::string box = "클래스 통:\n    함수 얻기() -> 사람:\n        리턴 사람(\"a\")\n";
+    const std::string use =
+        "함수 f(통 t):\n    사람? q = t.얻기()\n    출력(q.이름)\n    q = t의 얻기\n    출력(q.이름)\n";
+    const std::string nothing = "클래스 빈통 < 통:\n    함수 얻기() -> 사람?:\n        리턴 없음\n";
+    expectPeopleDiagnostics(box + use, {});
+    expectPeopleDiagnostics(box + nothing + use, {"TC501", "TC501"});
+    expectPeopleDiagnostics(box + use + nothing, {"TC501", "TC501"});
+    expectPeopleDiagnostics(
+        box + nothing.substr(0, nothing.find(" -> ")) + ":\n        출력(1)\n" + use, {"TC501", "TC501"});
+}
+
+TEST(TypeCheckerTest, AFunctionMayRunWhenTheVariableIsEmpty) {
+    const std::string filled = "사람? q = 사람(\"a\")\n";
+    expectPeopleDiagnostics(filled + "함수 f():\n    출력(q.이름)\nq = 없음\nf()\n", {"TC501"});
+    expectPeopleDiagnostics(filled + "함수 비우기():\n    q = 없음\n비우기()\n출력(q.이름)\n", {"TC501"});
+    expectPeopleDiagnostics(
+        filled + "함수 비우기():\n    q = 없음\nq = 사람(\"b\")\n비우기()\n출력(q.이름)\n", {"TC501"});
+    expectPeopleDiagnostics("사람? q = 없음\n"
+                            "함수 얻기() -> 사람:\n"
+                            "    만약 q == 없음 라면:\n        q = 사람(\"b\")\n"
+                            "    리턴 q\n"
+                            "출력(얻기().이름)\n",
+        {});
+}
+
 TEST(TypeCheckerTest, NarrowingDoesNotLastIntoTheNextReplInput) {
     TypeChecker tc;
     EXPECT_TRUE(checkSource(tc, "정수? x = 1\n만약 x == 없음 라면:\n    리턴\n").diagnostics.empty());
@@ -1136,7 +1326,7 @@ TEST(TypeCheckerTest, CaseBodiesHaveTheirOwnScope) {
 
 TEST(TypeCheckerTest, NarrowingFromACaseGuardAppliesToItsBody) {
     TypeChecker tc;
-    auto result = checkSource(tc, "정수? x = 1\n"
+    auto result = checkSource(tc, "정수? x = 없음\n"
                                   "비교 1:\n"
                                   "    경우 1 만약 x != 없음:\n"
                                   "        출력(x + 1)\n"
@@ -1205,7 +1395,7 @@ TEST(TypeCheckerTest, CaseOfAnImportedClassAcceptsItsMembers) {
 
 TEST(TypeCheckerTest, TypeCaseNarrowsAnOptionalSubject) {
     TypeChecker tc;
-    auto result = checkSource(tc, "정수? x = 1\n"
+    auto result = checkSource(tc, "정수? x = 없음\n"
                                   "비교 x:\n"
                                   "    경우 정수:\n"
                                   "        출력(x + 1)\n"
@@ -1394,4 +1584,22 @@ TEST(SelfAssignmentTest, LeavesOtherAssignmentsAlone) {
                     "        자기.이름 = 이름\n"
                     "        이름 = 별명\n"
                     "        별명 = 별명\n");
+}
+
+// 깨지면: 반복문을 겹칠 때마다 검사 시간이 두 배로 늘어 실행이 시작되지 않는다.
+TEST(NarrowingTest, DeeplyNestedLoopsAreCheckedQuickly) {
+    constexpr int kDepth = 30;
+    std::string source   = "클래스 칸:\n    정수 값 = 1\n";
+    std::string emptying;
+    std::string indent;
+    for (int i = 0; i < kDepth; i++) {
+        const auto number = std::to_string(i);
+        source += indent + "칸? q" + number + " = 칸()\n";
+        source += indent + "반복 정수 i" + number + " = 0 부터 1 까지:\n";
+        indent += "    ";
+        emptying.insert(0, indent + "q" + number + " = 없음\n");
+    }
+    source += indent + "출력(q0.값)\n" + emptying;
+    TypeChecker tc;
+    expectSingleDiagnostic(checkSource(tc, source), "TC501");
 }

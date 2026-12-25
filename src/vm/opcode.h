@@ -42,6 +42,7 @@ enum class OpCode : uint8_t {
     OP_SET_LOCAL, // [uint16 slot]
     OP_GET_GLOBAL, // [uint16 nameIdx]
     OP_SET_GLOBAL, // [uint16 nameIdx]
+    OP_DECLARE_GLOBAL, // [uint16 nameIdx] 이번 실행에서 이미 선언한 이름이면 예외. 가져온 파일의 이름도 본다
     OP_DEFINE_GLOBAL, // [uint16 nameIdx]
 
     // 제어 흐름

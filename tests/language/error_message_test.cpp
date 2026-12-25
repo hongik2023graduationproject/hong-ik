@@ -296,3 +296,33 @@ TEST(ErrorMessageTest, OperatorsThatDoNotFitTheTypeNameBothSides) {
 TEST(ErrorMessageTest, UndeclaredIndexIsNotTakenForAFunction) {
     expectLastLineError("출력(index)", "'index'을(를) 찾을 수 없습니다. 먼저 선언했는지, 이름이 맞는지 확인하세요.");
 }
+
+TEST(ErrorMessageTest, IncrementInsideAnExpressionIsRejectedBeforeRunning) {
+    const std::string message = " 에러: 증감 연산자는 변수에만 사용할 수 있습니다.\n  ";
+    for (const std::string line : {"출력(명단의 길이++)", "출력(명단[0]++)", "정수 x = 명단[0]--",
+             "명단[0] = 명단[0]++", "명단[0]++ + 1", "출력(3++)", "3++", "길이(명단)++"}) {
+        expectSameErrorOnBoth("배열 명단 = [1]\n출력(1)\n" + line + "\n", "[3행]" + message + line + "\n");
+    }
+    expectSameOutputOnBoth("배열 명단 = [1]\n명단[0]++\n정수 x = 1\n출력(x++ + 1, 명단)\n", "2 [2]\n");
+}
+
+TEST(ErrorMessageTest, FunctionThatEndsWithoutReturningPointsAtItsLastStatement) {
+    const std::string message =
+        " 에러: 함수 반환 타입과 실제 반환의 타입이 일치하지 않습니다. (정수 필요, 없음 반환)\n  ";
+    const std::string head                              = "함수 f(정수 n) -> 정수:\n    정수 k = 0\n";
+    const std::pair<std::string, std::string> endings[] = {
+        {"만약 n > 9 라면:", "\n        리턴 1\n"},
+        {"만약 n > 9 라면:", "\n        리턴 1\n    아니면:\n        k = 1\n"},
+        {"반복 정수 i = 0 부터 2 까지:", "\n        k += i\n"},
+        {"반복 k < 2 동안:", "\n        k++\n"},
+        {"각각 정수 i [1, 2] 에서:", "\n        k += i\n"},
+        {"비교 n:", "\n        경우 9:\n            리턴 1\n        기본:\n            k = 1\n"},
+        {"시도:", "\n        k = 1\n    실패 오류:\n        리턴 1\n"},
+        {"함수 안():", "\n        리턴 1\n"},
+        {"k = 정수변환(", "\n        1)\n"},
+        {"정수 a, 정수 b = 1, 2", "\n"},
+    };
+    for (const auto& [first, rest] : endings) {
+        expectSameErrorOnBoth(head + "    " + first + rest + "f(1)\n", "[3행]" + message + "    " + first + "\n");
+    }
+}

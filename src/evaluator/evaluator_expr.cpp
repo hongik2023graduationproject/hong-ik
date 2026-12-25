@@ -285,19 +285,16 @@ shared_ptr<Object> Evaluator::evalLambdaExpression(LambdaExpression* lambda_expr
 }
 
 shared_ptr<Object> Evaluator::evalPostfixExpression(PostfixExpression* postfix_expression, Environment* environment) {
-    auto* ident = dynamic_cast<IdentifierExpression*>(postfix_expression->left.get());
-    if (!ident) {
-        throw RuntimeException("증감 연산자는 변수에만 사용할 수 있습니다.", current_line);
-    }
-    auto before = environment->Get(ident->name);
+    const string& name = dynamic_cast<IdentifierExpression&>(*postfix_expression->left).name;
+    auto before        = environment->Get(name);
     if (!before) {
-        throw RuntimeException(unknownNameMessage(ident->name, knownNames(environment)), current_line);
+        throw RuntimeException(unknownNameMessage(name, knownNames(environment)), current_line);
     }
     const bool increasing = postfix_expression->token->type == TokenType::INCREMENT;
     Token arithmetic      = *postfix_expression->token;
     arithmetic.type       = increasing ? TokenType::PLUS : TokenType::MINUS;
     arithmetic.text       = increasing ? "+" : "-";
-    environment->Update(ident->name, evalInfixExpression(&arithmetic, before, make_shared<Integer>(1)));
+    environment->Update(name, evalInfixExpression(&arithmetic, before, make_shared<Integer>(1)));
     return before; // 후위 연산: 변경 전 값 반환
 }
 
