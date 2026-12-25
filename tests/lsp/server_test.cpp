@@ -302,6 +302,23 @@ TEST_F(LspParticleTest, PossessiveReachesOwnerAndField) {
     }
 }
 
+// 깨지면: 철수의 잔액에서 F12를 누르면 필드가 아니라 이름이 같은 생성자 매개변수로 간다.
+TEST_F(LspParticleTest, MemberNameReachesFieldNotSameNamedParameter) {
+    open("클래스 회원:\n    정수 잔액\n    생성(정수 잔액):\n        자기.잔액 = 잔액\n"
+         "회원 철수 = 회원(5)\n철수의 잔액을 출력\n철수.잔액을 출력\n"
+         "함수 두배(정수 수):\n    리턴 수 * 2\n3의 두배를 출력\n");
+
+    const auto field = range(1, 7, 9);
+    EXPECT_EQ(ask("definition", 3, 11)["range"], field);
+    EXPECT_EQ(ask("definition", 3, 16)["range"], range(2, 10, 12));
+    for (const int line : {5, 6}) {
+        const int column = line == 5 ? 4 : 3;
+        EXPECT_EQ(ask("definition", line, column)["range"], field) << line;
+        EXPECT_NE(hoverText(line, column).find("필드 — 회원"), std::string::npos) << hoverText(line, column);
+    }
+    EXPECT_EQ(ask("definition", 9, 3)["range"], range(7, 3, 5));
+}
+
 TEST_F(LspParticleTest, ClauseWordsLeaveTheNameReadable) {
     open("정수 끝 = 3\n배열 명단 = [1]\n논리 회원 = 참\n"
          "반복 정수 i = 0 부터 끝까지:\n    출력(i)\n"
