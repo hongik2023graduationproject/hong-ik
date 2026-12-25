@@ -307,7 +307,7 @@ std::shared_ptr<Type> TypeChecker::inferCallExpression(CallExpression& call) {
         calleeName = ident->name;
     }
     if (!call.methodAdvice.empty() && !lookup(calleeName) && !hasImports_ && !isDeclaredLater(calleeName)) {
-        auto ownerType = inferExpression(call.arguments.front());
+        auto ownerType = typeWithoutDiagnostics(call.arguments.front());
         auto* owner    = dynamic_cast<InstanceType*>(ownerType.get());
         if (owner && lookupMethod(owner->className, calleeName)) {
             warn(currentLine_, "TC006", call.methodAdvice);
