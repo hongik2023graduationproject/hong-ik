@@ -1,6 +1,7 @@
 #include "common/utf8.h"
 #include "runtime/built_in.h"
 #include "runtime/equality.h"
+#include "runtime/error_message.h"
 #include <stdexcept>
 
 using namespace std;
@@ -67,7 +68,9 @@ std::shared_ptr<Object> Contains::function(const std::vector<std::shared_ptr<Obj
 
     if (auto* hashmap = dynamic_cast<HashMap*>(parameters[0].get())) {
         auto* key = dynamic_cast<String*>(parameters[1].get());
-        if (!key) throw runtime_error("사전의 키는 문자열이어야 합니다.");
+        if (!key) {
+            throw runtime_error(kDictionaryKeyMessage);
+        }
         return make_shared<Boolean>(hashmap->pairs.contains(key->value));
     }
     auto* array = dynamic_cast<Array*>(parameters[0].get());
@@ -82,7 +85,9 @@ std::shared_ptr<Object> Contains::function(const std::vector<std::shared_ptr<Obj
     }
     if (auto* str = dynamic_cast<String*>(parameters[0].get())) {
         auto* substr = dynamic_cast<String*>(parameters[1].get());
-        if (!substr) throw runtime_error("문자열 포함 검사는 문자열 인자가 필요합니다.");
+        if (!substr) {
+            throw runtime_error("문자열 포함 검사는 문자열 인자가 필요합니다.");
+        }
         return make_shared<Boolean>(str->value.find(substr->value) != string::npos);
     }
 
@@ -100,7 +105,7 @@ std::shared_ptr<Object> MapSet::function(const std::vector<std::shared_ptr<Objec
     }
     auto* key = dynamic_cast<String*>(parameters[1].get());
     if (!key) {
-        throw runtime_error("사전의 키는 문자열이어야 합니다.");
+        throw runtime_error(kDictionaryKeyMessage);
     }
     hashmap->pairs[key->value] = parameters[2];
     return make_shared<Null>();
@@ -113,19 +118,31 @@ std::shared_ptr<Object> Remove::function(const std::vector<std::shared_ptr<Objec
 
     if (auto* hashmap = dynamic_cast<HashMap*>(parameters[0].get())) {
         auto* key = dynamic_cast<String*>(parameters[1].get());
-        if (!key) throw runtime_error("사전의 키는 문자열이어야 합니다.");
+        if (!key) {
+            throw runtime_error(kDictionaryKeyMessage);
+        }
         hashmap->pairs.erase(key->value);
         return make_shared<Null>();
     }
     if (auto* array = dynamic_cast<Array*>(parameters[0].get())) {
         auto* index = dynamic_cast<Integer*>(parameters[1].get());
-        if (!index) throw runtime_error("배열 삭제의 두 번째 인자는 정수(인덱스)이어야 합니다.");
+        if (!index) {
+            throw runtime_error("배열 삭제의 두 번째 인자는 정수(인덱스)이어야 합니다.");
+        }
         if (index->value < 0 || index->value >= static_cast<long long>(array->elements.size())) {
-            throw runtime_error("배열의 범위 밖 인덱스입니다.");
+            throw runtime_error(indexRangeMessage("배열", index->value, array->elements.size())
+                                + (index->value < 0 ? ". 삭제는 음수 인덱스를 받지 않습니다." : ""));
         }
         array->elements.erase(array->elements.begin() + index->value);
         return make_shared<Null>();
     }
 
     throw runtime_error("삭제 함수는 사전 또는 배열만 지원합니다.");
+}
+
+std::string Remove::particleCallError(const Object& first) const {
+    return first.type == ObjectType::ARRAY
+             ? "배열에는 '삭제'를 조사로 부를 수 없습니다. 자리로 지우려면 삭제(배열, 인덱스), "
+               "값으로 지우려면 삭제(배열, 찾기(배열, 값))으로 씁니다."
+             : "";
 }

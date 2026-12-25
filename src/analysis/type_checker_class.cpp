@@ -85,7 +85,7 @@ void TypeChecker::checkClassBody(ClassStatement& cls) {
             inferExpression(defaultValue);
         }
         functionDepth_++;
-        checkStatement(cls.constructorBody);
+        checkFlowBody(cls.constructorBody);
         functionDepth_--;
         popScope();
     }

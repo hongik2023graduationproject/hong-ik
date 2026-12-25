@@ -110,7 +110,7 @@ TEST(FunctionTest, EndlessRecursionThroughCallbackStopsWithAnError) {
 )";
     for (bool useVM : {true, false}) {
         auto run = runSourceFile(source, useVM, TypeCheckMode::Off);
-        EXPECT_NE(run.output.find("깊"), std::string::npos) << run.output;
+        EXPECT_NE(run.output.find("함수 호출이 너무 많이 겹쳤습니다"), std::string::npos) << run.output;
     }
 }
 

@@ -115,13 +115,13 @@ TEST_F(WasmInterfaceBackendTest, ErrorJsonKeepsShapeReadByWeb) {
     WasmInterface w;
     EXPECT_EQ(w.Execute("출력(\"앞\")\n정수 x = 1 / 0\n"), R"({"success":false,"output":"앞\n","error":{"type":"RuntimeError","typeCode":1,"message":"[줄 2] 0으로 나눌 수 없습니다.","location":{"line":0,"column":0,"endLine":0,"endColumn":0}}})");
     EXPECT_EQ(w.Execute("정수 = 5\n"),
-        R"({"success":false,"output":"","error":{"type":"RuntimeError","typeCode":1,"message":"[줄 1] 값이나 식이 와야 할 자리에 '정수'가 있습니다.","location":{"line":0,"column":0,"endLine":0,"endColumn":0}}})");
+        R"({"success":false,"output":"","error":{"type":"RuntimeError","typeCode":1,"message":"[줄 1] 이름이 와야 할 자리에 등호(=)가 있습니다.","location":{"line":0,"column":0,"endLine":0,"endColumn":0}}})");
 }
 
 TEST(WasmInterfaceTest, ReportsTypeWarningsWithTheResult) {
     WasmInterface w;
     EXPECT_EQ(w.Execute("출력(1)\n정수 x = \"가\"\n"),
-        R"({"success":false,"output":"1\n","error":{"type":"RuntimeError","typeCode":1,"message":"[줄 2] 선언에서 자료형과 값의 타입이 일치하지 않습니다.","location":{"line":0,"column":0,"endLine":0,"endColumn":0}},"warnings":[{"line":2,"code":"TC001","message":"'정수' 타입 변수 'x'에 '문자' 값을 대입할 수 없습니다."}]})");
+        R"({"success":false,"output":"1\n","error":{"type":"RuntimeError","typeCode":1,"message":"[줄 2] 'x'은(는) 정수인데 문자 값을 넣었습니다. 정수변환(값)으로 바꾸세요.","location":{"line":0,"column":0,"endLine":0,"endColumn":0}},"warnings":[{"line":2,"code":"TC001","message":"'정수' 타입 변수 'x'에 '문자' 값을 대입할 수 없습니다."}]})");
     EXPECT_EQ(w.Execute("출력(1)\n").find("warnings"), std::string::npos);
 }
 

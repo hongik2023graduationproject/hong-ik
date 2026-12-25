@@ -51,7 +51,8 @@ enum class OpCode : uint8_t {
     OP_LOOP, // [uint16 offset] (뒤로 점프)
 
     // 함수 및 호출
-    OP_CALL, // [uint8 argCount]
+    OP_CALL, // [uint8 argCount] [uint16 nameIdx] 부른 이름은 오류 문장에 쓴다. 이름 없이 불렀으면 빈 문자열
+    OP_CALL_WITH_PARTICLES, // [uint8 argCount] [uint16 nameIdx] 조사로 불러도 되는지 확인하고 OP_CALL처럼 부른다
     OP_RETURN,
     OP_CLOSURE, // [uint16 constIdx] [upvalue count * (uint8 isLocal, uint16 index)]
     OP_GET_UPVALUE, // [uint16 slot]
@@ -69,7 +70,7 @@ enum class OpCode : uint8_t {
 
     // 클래스 및 인스턴스
     OP_GET_MEMBER, // [uint16 nameIdx]
-    OP_SET_MEMBER, // [uint16 nameIdx] pop value, pop instance, push value
+    OP_SET_MEMBER, // [uint16 nameIdx] [uint8 ValueSource] pop value, pop instance, push value
     OP_INVOKE, // [uint16 nameIdx] [uint8 argCount]
     OP_POSSESS, // [uint16 nameIdx] [uint16 offset] 맨 위 객체에 그 필드나 메서드가 있으면 값으로 바꾸고 건너뛴다
     OP_INVOKE_PARENT, // [uint16 nameIdx] [uint8 argCount] 메서드를 정의한 클래스의 부모에서 찾는다
@@ -93,13 +94,14 @@ enum class OpCode : uint8_t {
     OP_INTERPOLATE, // [uint16 segmentCount]
 
     // 패턴 매칭
-    OP_RANGE_CONTINUES, // [uint16 slot] [uint8 끝 값 포함] slot의 변수, 다음 slot의 끝, 그다음 slot의 간격으로 반복을
-                        // 이어 갈지 push
+    // [uint16 slot] [uint8 끝 값 포함] slot의 변수, 다음 slot의 끝, 그다음 slot의 간격으로 반복을 이어 갈지 push
+    OP_RANGE_CONTINUES,
     OP_CASE_EQUAL, // pop value, pop subject → push bool. OP_EQUAL과 달리 종류가 다르면 오류 없이 false
     OP_RANGE_CHECK, // pop end, pop start, pop subject → push bool (start <= subject <= end)
     OP_TYPE_CHECK, // [uint16 typeIdx] pop subject → push bool (subject의 타입이 typeIdx와 일치)
-    OP_DECL_CHECK, // [uint16 typeIdx] peek 값이 선언 타입과 호환되는지 검사, 불일치 시 예외 (런타임 일관성 D1)
-    OP_ASSIGN_CHECK, // [uint16 typeIdx] OP_DECL_CHECK와 같은 검사를 재대입에 쓴다 (오류 문구가 다르다)
+    OP_DECL_CHECK, // [uint16 typeIdx] [uint16 nameIdx] [uint8 ValueSource] peek 값이 선언 타입에 맞는지. 타입이 빈
+    // 문자열이면 가져온 파일의 전역 변수라서 실행할 때 타입을 찾는다
+    OP_RANGE_PART_CHECK, // [uint8 RangePart] peek 값이 정수인지
     OP_ASSERT_BOOL, // peek 값이 논리가 아니면 예외 — &&/|| 피연산자 검사 (런타임 일관성 D4)
 
     OP_IMPORT, // [uint16 nameIdx] 파일을 가져와 실행하고 그 결과(이미 가져왔으면 없음)를 push
@@ -110,7 +112,7 @@ enum class OpCode : uint8_t {
     OP_SET_LOCAL_POP, // [uint16 slot] SET_LOCAL 후 즉시 POP
     OP_SET_GLOBAL_POP, // [uint16 nameIdx]
     OP_SET_UPVALUE_POP, // [uint16 slot]
-    OP_SET_MEMBER_POP, // [uint16 nameIdx]
+    OP_SET_MEMBER_POP, // [uint16 nameIdx] [uint8 ValueSource]
 };
 
 #endif // OPCODE_H

@@ -28,13 +28,13 @@ shared_ptr<Statement> Parser::parseStatement() {
         && keywords().contains(next_token->text)) {
         throw KeywordAsNameException(*next_token);
     }
-    // Optional 변수 선언: 정수? x = 없음
-    if (isTypeKeyword(current_token->type) && next_token != nullptr && next_token->type == TokenType::QUESTION) {
-        return parseInitializationStatement();
-    }
-    // 변수 선언: 정수 x = 10, 정수 x, 정수 y = 1, 2
-    if (isTypeKeyword(current_token->type) && startsDeclaration()) {
-        return parseInitializationStatement();
+    // 변수 선언: 정수 x = 10, 정수? x = 없음, 정수 x, 정수 y = 1, 2
+    if (isTypeKeyword(current_token->type) && next_token != nullptr) {
+        const bool declaresFunction =
+            current_token->type == TokenType::함수 && next_token->type == TokenType::IDENTIFIER && !startsDeclaration();
+        if (!declaresFunction && next_token->type != TokenType::LPAREN) {
+            return parseInitializationStatement();
+        }
     }
     // 클래스 타입 Optional 변수 선언: 클래스명? x = 없음
     if (current_token->type == TokenType::IDENTIFIER && next_token != nullptr
@@ -63,6 +63,7 @@ shared_ptr<Statement> Parser::parseStatement() {
         if (next_token != nullptr && isTypeKeyword(next_token->type)) {
             return parseForRangeStatement();
         }
+        rejectUntypedRange();
         return parseWhileStatement();
     }
     if (current_token->type == TokenType::각각) {
@@ -109,11 +110,104 @@ shared_ptr<Statement> Parser::parseInitializationStatement() {
     if (current_token != nullptr && current_token->type == TokenType::COMMA) {
         return parseUnpackedDeclarations(statement);
     }
+    if (current_token != nullptr && current_token->type != TokenType::ASSIGN) {
+        rejectBrokenDeclaration(*statement);
+    }
     skipToken(TokenType::ASSIGN);
     statement->value = parseExpression(Precedence::LOWEST);
     setNextToken();
     skipToken(TokenType::NEW_LINE);
     return statement;
+}
+
+namespace {
+    ParseError errorAt(const Token& at, const string& message) {
+        return ParseError("[줄 " + to_string(at.line) + "] " + message, at.line, at.column, at.endColumn);
+    }
+
+    string firstValueFor(TokenType type) {
+        switch (type) {
+        case TokenType::정수:
+            return "0";
+        case TokenType::실수:
+            return "0.0";
+        case TokenType::문자:
+            return "\"\"";
+        case TokenType::논리:
+            return "거짓";
+        case TokenType::배열:
+            return "[]";
+        case TokenType::사전:
+            return "{}";
+        default:
+            return "없음";
+        }
+    }
+
+    // 이름 사이에 끼어 이름을 끊는 기호: e-mail
+    bool breaksName(TokenType type) {
+        return type == TokenType::MINUS || type == TokenType::PLUS || type == TokenType::ASTERISK
+            || type == TokenType::SLASH || type == TokenType::PERCENT || type == TokenType::BITWISE_AND
+            || type == TokenType::DOT;
+    }
+} // namespace
+
+// current_token은 '='가 와야 할 자리의 토큰. 알려 줄 말이 없으면 그냥 돌아간다.
+void Parser::rejectBrokenDeclaration(const InitializationStatement& declaration) const {
+    if (current_token->type == TokenType::NEW_LINE || current_token->type == TokenType::END_OF_FILE) {
+        const string type  = declaration.type->text + (declaration.isOptional ? "?" : "");
+        const string value = declaration.isOptional ? "없음" : firstValueFor(declaration.type->type);
+        throw errorAt(*declaration.nameToken,
+            "처음 값을 함께 적습니다. (예: " + type + " " + declaration.name + " = " + value + ")");
+    }
+    rejectBrokenName(*declaration.nameToken, TokenType::ASSIGN);
+}
+
+// 이름이 기호나 빈칸으로 끊겼는지 본다. current_token은 이름 다음 토큰, expected는 그 자리에 와야 할 토큰
+void Parser::rejectBrokenName(const Token& name, TokenType expected) const {
+    if (current_token == nullptr || current_token->type == expected) {
+        return;
+    }
+    if (breaksName(current_token->type)) {
+        throw errorAt(name, "이름에는 글자, 숫자, _만 쓸 수 있습니다.");
+    }
+
+    string joined = name.text;
+    auto position = static_cast<size_t>(current_read_position);
+    while (position < tokens.size()
+           && (tokens[position]->type == TokenType::IDENTIFIER || tokens[position]->type == TokenType::INTEGER)) {
+        joined += "_" + tokens[position]->text;
+        position++;
+    }
+    const bool split = joined != name.text && position < tokens.size();
+    if (split && tokens[position]->type == expected) {
+        throw errorAt(name, "이름에는 빈칸을 쓸 수 없습니다. (예: " + joined + ")");
+    }
+}
+
+// 반복 i = 0 부터 3 까지. current_token은 '반복'
+void Parser::rejectUntypedRange() const {
+    if (next_token == nullptr || next_token->type != TokenType::IDENTIFIER || next_next_token == nullptr
+        || next_next_token->type != TokenType::ASSIGN) {
+        return;
+    }
+    for (auto i = static_cast<size_t>(current_read_position);
+        i < tokens.size() && tokens[i]->type != TokenType::NEW_LINE; i++) {
+        if (tokens[i]->type != TokenType::STRING
+            && (tokens[i]->text.ends_with("부터") || tokens[i]->text.ends_with("까지"))) {
+            throw errorAt(
+                *next_token, "변수 앞에 타입을 적습니다. (예: 반복 정수 " + next_token->text + " = 0 부터 3 까지)");
+        }
+    }
+}
+
+// 선언하는 이름 자리인지 확인한다.
+void Parser::checkDeclaredName() {
+    if (current_token != nullptr
+        && (current_token->type == TokenType::INTEGER || current_token->type == TokenType::FLOAT)) {
+        throw errorAt(*current_token, "이름은 숫자로 시작할 수 없습니다.");
+    }
+    checkToken(TokenType::IDENTIFIER);
 }
 
 // 선언의 '=' 앞부분: 정수 x, 정수? x
@@ -130,7 +224,7 @@ shared_ptr<InitializationStatement> Parser::parseDeclaredName() {
         skipToken(TokenType::QUESTION);
     }
 
-    checkToken(TokenType::IDENTIFIER);
+    checkDeclaredName();
     statement->name      = current_token->text;
     statement->nameToken = current_token;
     skipToken(TokenType::IDENTIFIER);
@@ -149,20 +243,20 @@ shared_ptr<UnpackStatement> Parser::parseUnpackedDeclarations(shared_ptr<Initial
                           && next_token != nullptr
                           && (next_token->type == TokenType::ASSIGN || next_token->type == TokenType::COMMA);
         if (untyped) {
-            throw ParseError(
-                "[줄 " + to_string(current_token->line)
-                    + "] 여러 변수를 한 번에 선언할 때는 이름마다 타입을 적습니다. (예: 정수 가, 정수 나 = 1, 2)",
-                current_token->line, current_token->column, current_token->endColumn);
+            throw errorAt(*current_token,
+                "여러 변수를 한 번에 선언할 때는 이름마다 타입을 적습니다. (예: 정수 가, 정수 나 = 1, 2)");
         }
         declarations.push_back(parseDeclaredName());
     }
+    vector<shared_ptr<UnpackedElement>> elements;
     for (size_t i = 0; i < declarations.size(); i++) {
-        declarations[i]->value = make_shared<UnpackedElement>(i);
+        elements.push_back(make_shared<UnpackedElement>(i));
+        declarations[i]->value = elements.back();
         statement->targets.push_back(declarations[i]);
     }
 
     skipToken(TokenType::ASSIGN);
-    statement->value = parseUnpackedValue();
+    statement->value = parseUnpackedValue(elements);
     return statement;
 }
 
@@ -180,20 +274,22 @@ shared_ptr<UnpackStatement> Parser::parseUnpackedAssignments(shared_ptr<Expressi
         setNextToken();
     }
     checkToken(TokenType::ASSIGN);
+    vector<shared_ptr<UnpackedElement>> elements;
     for (size_t i = 0; i < targets.size(); i++) {
         checkAssignable(*targets[i], *current_token);
-        auto target  = makeAssignment(targets[i], nullptr, make_shared<UnpackedElement>(i));
+        elements.push_back(make_shared<UnpackedElement>(i));
+        auto target  = makeAssignment(targets[i], nullptr, elements.back());
         target->line = line;
         statement->targets.push_back(target);
     }
 
     skipToken(TokenType::ASSIGN);
-    statement->value = parseUnpackedValue();
+    statement->value = parseUnpackedValue(elements);
     return statement;
 }
 
 // 나눠 담을 값. '1, 2'처럼 늘어놓으면 튜플로 묶는다.
-shared_ptr<Expression> Parser::parseUnpackedValue() {
+shared_ptr<Expression> Parser::parseUnpackedValue(const vector<shared_ptr<UnpackedElement>>& elements) {
     auto value = parseExpression(Precedence::LOWEST);
     setNextToken();
     if (current_token != nullptr && current_token->type == TokenType::COMMA) {
@@ -208,6 +304,11 @@ shared_ptr<Expression> Parser::parseUnpackedValue() {
         value = tuple;
     }
     skipToken(TokenType::NEW_LINE);
+    if (auto* tuple = dynamic_cast<TupleLiteral*>(value.get())) {
+        for (size_t i = 0; i < min(elements.size(), tuple->elements.size()); i++) {
+            elements[i]->written = tuple->elements[i];
+        }
+    }
     return value;
 }
 
@@ -469,7 +570,8 @@ shared_ptr<ForEachStatement> Parser::parseForEachStatement() {
     setNextToken();
     statement->elementOptional = skipOptionalMark();
 
-    checkToken(TokenType::IDENTIFIER);
+    rejectUntypedElement(*statement->elementType);
+    checkDeclaredName();
     statement->elementName = current_token->text;
     statement->nameToken   = current_token;
     skipToken(TokenType::IDENTIFIER);
@@ -485,6 +587,22 @@ shared_ptr<ForEachStatement> Parser::parseForEachStatement() {
     statement->body = parseLoopBody();
 
     return statement;
+}
+
+// 각각 과일 과일들 에서: 처럼 타입을 빠뜨리면 변수가 타입 자리에, 반복할 값이 변수 자리에 온다. type 다음을 본다.
+void Parser::rejectUntypedElement(const Token& type) const {
+    if (type.type != TokenType::IDENTIFIER || current_token == nullptr) {
+        return;
+    }
+    const string& word    = current_token->text;
+    const bool isFunction = names_->functions.contains(word) || particles::exampleCalls().contains(word);
+    const bool isCall     = isFunction && next_token != nullptr && next_token->type == TokenType::LPAREN
+                         && next_token->column == current_token->endColumn;
+    const bool hasElement = current_token->type == TokenType::IDENTIFIER && next_token != nullptr && !isCall
+                         && prefixParseFunctions.contains(next_token->type);
+    if (!hasElement) {
+        throw errorAt(type, "변수 앞에 타입을 적습니다. (예: 각각 문자 " + type.text + " …)");
+    }
 }
 
 // 시도:
@@ -522,7 +640,8 @@ void Parser::parseParameters(vector<shared_ptr<Token>>& types, vector<shared_ptr
         setNextToken();
         optionals.push_back(skipOptionalMark());
 
-        checkToken(TokenType::IDENTIFIER);
+        rejectLoneParameter(*types.back());
+        checkDeclaredName();
         auto name   = make_shared<IdentifierExpression>();
         name->line  = current_token->line;
         name->name  = current_token->text;
@@ -543,6 +662,24 @@ void Parser::parseParameters(vector<shared_ptr<Token>>& types, vector<shared_ptr
         skipToken(TokenType::COMMA);
     }
     skipToken(TokenType::RPAREN);
+}
+
+// 함수 더하기(a, b): 처럼 낱말 하나만 적은 매개변수
+void Parser::rejectLoneParameter(const Token& word) const {
+    const bool isWord  = word.type == TokenType::IDENTIFIER || isTypeKeyword(word.type);
+    const bool endsNow = current_token != nullptr
+                      && (current_token->type == TokenType::COMMA || current_token->type == TokenType::RPAREN
+                          || current_token->type == TokenType::ASSIGN);
+    if (isWord && endsNow) {
+        throw errorAt(word, "매개변수는 '타입 이름'으로 적습니다. (예: 정수 a)");
+    }
+}
+
+// '->' 바로 뒤. 돌려주는 값이 없다는 뜻으로 적은 '없음'은 타입이 아니다.
+void Parser::rejectNothingAsReturnType() const {
+    if (current_token != nullptr && current_token->type == TokenType::없음) {
+        throw errorAt(*current_token, "돌려주는 값이 없으면 '->'를 적지 않습니다.");
+    }
 }
 
 // 매개변수 이름 뒤의 조사: 문자 내용 을. 부를 때 쓰는 표는 KnownNames::collect가 만든다.
@@ -592,6 +729,7 @@ shared_ptr<FunctionStatement> Parser::parseFunctionStatement(bool isMethod) {
     // 리턴 타입 (선택)
     if (current_token->type == TokenType::RIGHT_ARROW) {
         skipToken(TokenType::RIGHT_ARROW);
+        rejectNothingAsReturnType();
         statement->returnType = current_token;
         setNextToken();
         // Optional 리턴 타입: -> 타입?
@@ -737,10 +875,11 @@ shared_ptr<ClassStatement> Parser::parseClassStatement() {
                 statement->fieldTypes.push_back(current_token);
                 setNextToken();
                 statement->fieldOptionals.push_back(skipOptionalMark());
-                checkToken(TokenType::IDENTIFIER);
+                checkDeclaredName();
                 statement->fieldNames.push_back(current_token->text);
                 statement->fieldNameTokens.push_back(current_token);
                 skipToken(TokenType::IDENTIFIER);
+                rejectBrokenName(*statement->fieldNameTokens.back(), TokenType::NEW_LINE);
                 skipToken(TokenType::NEW_LINE);
                 continue;
             }
@@ -768,6 +907,11 @@ shared_ptr<ClassStatement> Parser::parseClassStatement() {
             continue;
         }
 
+        if (current_token->type == TokenType::가져오기) {
+            parseImportStatement();
+            continue;
+        }
+
         break;
     }
 
@@ -785,7 +929,7 @@ shared_ptr<ForRangeStatement> Parser::parseForRangeStatement() {
     statement->varType = current_token;
     setNextToken();
 
-    checkToken(TokenType::IDENTIFIER);
+    checkDeclaredName();
     statement->varName   = current_token->text;
     statement->nameToken = current_token;
     skipToken(TokenType::IDENTIFIER);
@@ -829,13 +973,17 @@ shared_ptr<ForRangeStatement> Parser::parseForRangeStatement() {
 
 // 가져오기 "파일명.hik"
 shared_ptr<ImportStatement> Parser::parseImportStatement() {
-    auto statement  = make_shared<ImportStatement>();
-    statement->line = current_token ? current_token->line : 0;
+    const auto keyword = current_token;
+    auto statement     = make_shared<ImportStatement>();
+    statement->line    = keyword->line;
     skipToken(TokenType::가져오기);
     checkToken(TokenType::STRING);
     statement->filename = current_token->text;
     skipToken(TokenType::STRING);
     skipToken(TokenType::NEW_LINE);
+    if (blockDepth_ > 0) {
+        rejectPlacement(*keyword, "가져오기는 맨 바깥에서만 쓸 수 있습니다.");
+    }
     return statement;
 }
 

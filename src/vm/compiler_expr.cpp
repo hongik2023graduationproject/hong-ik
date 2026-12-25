@@ -1,8 +1,8 @@
 // Compiler — 표현식 컴파일 (Phase 3 분할: 코어·문장은 compiler.cpp / compiler_stmt.cpp 참조)
-#include "vm/compiler.h"
-#include "runtime/runtime_exception.h"
 #include "runtime/checked_int.h"
+#include "runtime/runtime_exception.h"
 #include "runtime/type_names.h"
+#include "vm/compiler.h"
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -216,15 +216,13 @@ void Compiler::compileIdentifier(const string& name, long long line) {
 
 bool Compiler::tryConstantFold(InfixExpression* expr) {
     long long line = expr->token ? expr->token->line : 0;
-    TokenType op = expr->token->type;
+    TokenType op   = expr->token->type;
 
     // 산술/비교/모듈로/거듭제곱 연산 폴딩 대상
-    if (op != TokenType::PLUS && op != TokenType::MINUS &&
-        op != TokenType::ASTERISK && op != TokenType::SLASH &&
-        op != TokenType::PERCENT && op != TokenType::POWER &&
-        op != TokenType::EQUAL && op != TokenType::NOT_EQUAL &&
-        op != TokenType::LESS_THAN && op != TokenType::GREATER_THAN &&
-        op != TokenType::LESS_EQUAL && op != TokenType::GREATER_EQUAL) {
+    if (op != TokenType::PLUS && op != TokenType::MINUS && op != TokenType::ASTERISK && op != TokenType::SLASH
+        && op != TokenType::PERCENT && op != TokenType::POWER && op != TokenType::EQUAL && op != TokenType::NOT_EQUAL
+        && op != TokenType::LESS_THAN && op != TokenType::GREATER_THAN && op != TokenType::LESS_EQUAL
+        && op != TokenType::GREATER_EQUAL) {
         return false;
     }
 
@@ -232,13 +230,17 @@ bool Compiler::tryConstantFold(InfixExpression* expr) {
     // 폴딩 가능 여부만 판단하므로, 실제 emit은 하지 않고 값만 추출
 
     // 좌항 값 추출
-    long long leftInt = 0; double leftFloat = 0; string leftStr;
+    long long leftInt = 0;
+    double leftFloat  = 0;
+    string leftStr;
     enum { T_INT, T_FLOAT, T_STR, T_NONE } leftType = T_NONE;
 
     if (auto* li = dynamic_cast<IntegerLiteral*>(expr->left.get())) {
-        leftInt = li->value; leftType = T_INT;
+        leftInt  = li->value;
+        leftType = T_INT;
     } else if (auto* lf = dynamic_cast<FloatLiteral*>(expr->left.get())) {
-        leftFloat = lf->value; leftType = T_FLOAT;
+        leftFloat = lf->value;
+        leftType  = T_FLOAT;
     } else if (auto* ls = dynamic_cast<StringLiteral*>(expr->left.get())) {
         leftStr  = ls->value;
         leftType = T_STR; // 보간 문자열은 InterpolatedStringLiteral — 여기 오지 않음
@@ -247,13 +249,17 @@ bool Compiler::tryConstantFold(InfixExpression* expr) {
     }
 
     // 우항 값 추출
-    long long rightInt = 0; double rightFloat = 0; string rightStr;
+    long long rightInt = 0;
+    double rightFloat  = 0;
+    string rightStr;
     enum { R_INT, R_FLOAT, R_STR, R_NONE } rightType = R_NONE;
 
     if (auto* ri = dynamic_cast<IntegerLiteral*>(expr->right.get())) {
-        rightInt = ri->value; rightType = R_INT;
+        rightInt  = ri->value;
+        rightType = R_INT;
     } else if (auto* rf = dynamic_cast<FloatLiteral*>(expr->right.get())) {
-        rightFloat = rf->value; rightType = R_FLOAT;
+        rightFloat = rf->value;
+        rightType  = R_FLOAT;
     } else if (auto* rs = dynamic_cast<StringLiteral*>(expr->right.get())) {
         rightStr  = rs->value;
         rightType = R_STR;
@@ -264,70 +270,99 @@ bool Compiler::tryConstantFold(InfixExpression* expr) {
     // 정수 + 정수
     if (leftType == T_INT && rightType == R_INT) {
         // 비교 연산 폴딩
-        if (op == TokenType::EQUAL || op == TokenType::NOT_EQUAL ||
-            op == TokenType::LESS_THAN || op == TokenType::GREATER_THAN ||
-            op == TokenType::LESS_EQUAL || op == TokenType::GREATER_EQUAL) {
+        if (op == TokenType::EQUAL || op == TokenType::NOT_EQUAL || op == TokenType::LESS_THAN
+            || op == TokenType::GREATER_THAN || op == TokenType::LESS_EQUAL || op == TokenType::GREATER_EQUAL) {
             bool cmpResult;
             switch (op) {
-            case TokenType::EQUAL: cmpResult = (leftInt == rightInt); break;
-            case TokenType::NOT_EQUAL: cmpResult = (leftInt != rightInt); break;
-            case TokenType::LESS_THAN: cmpResult = (leftInt < rightInt); break;
-            case TokenType::GREATER_THAN: cmpResult = (leftInt > rightInt); break;
-            case TokenType::LESS_EQUAL: cmpResult = (leftInt <= rightInt); break;
-            case TokenType::GREATER_EQUAL: cmpResult = (leftInt >= rightInt); break;
-            default: return false;
+            case TokenType::EQUAL:
+                cmpResult = (leftInt == rightInt);
+                break;
+            case TokenType::NOT_EQUAL:
+                cmpResult = (leftInt != rightInt);
+                break;
+            case TokenType::LESS_THAN:
+                cmpResult = (leftInt < rightInt);
+                break;
+            case TokenType::GREATER_THAN:
+                cmpResult = (leftInt > rightInt);
+                break;
+            case TokenType::LESS_EQUAL:
+                cmpResult = (leftInt <= rightInt);
+                break;
+            case TokenType::GREATER_EQUAL:
+                cmpResult = (leftInt >= rightInt);
+                break;
+            default:
+                return false;
             }
             chunk().emitOp(cmpResult ? OpCode::OP_TRUE : OpCode::OP_FALSE, line);
             return true;
         }
 
         // 0으로 나누기는 폴딩하지 않음
-        if ((op == TokenType::SLASH || op == TokenType::PERCENT) && rightInt == 0) return false;
+        if ((op == TokenType::SLASH || op == TokenType::PERCENT) && rightInt == 0) {
+            return false;
+        }
         long long result;
         switch (op) {
         case TokenType::PLUS:
-            if ((rightInt > 0 && leftInt > std::numeric_limits<long long>::max() - rightInt) ||
-                (rightInt < 0 && leftInt < std::numeric_limits<long long>::min() - rightInt))
+            if ((rightInt > 0 && leftInt > std::numeric_limits<long long>::max() - rightInt)
+                || (rightInt < 0 && leftInt < std::numeric_limits<long long>::min() - rightInt)) {
                 return false;
+            }
             result = leftInt + rightInt;
             break;
         case TokenType::MINUS:
-            if ((rightInt < 0 && leftInt > std::numeric_limits<long long>::max() + rightInt) ||
-                (rightInt > 0 && leftInt < std::numeric_limits<long long>::min() + rightInt))
+            if ((rightInt < 0 && leftInt > std::numeric_limits<long long>::max() + rightInt)
+                || (rightInt > 0 && leftInt < std::numeric_limits<long long>::min() + rightInt)) {
                 return false;
+            }
             result = leftInt - rightInt;
             break;
         case TokenType::ASTERISK:
             if (leftInt != 0 && rightInt != 0) {
                 if ((leftInt > 0) == (rightInt > 0)) {
                     if (leftInt > 0 ? leftInt > std::numeric_limits<long long>::max() / rightInt
-                                    : leftInt < std::numeric_limits<long long>::max() / rightInt)
+                                    : leftInt < std::numeric_limits<long long>::max() / rightInt) {
                         return false;
+                    }
                 } else {
                     if (leftInt > 0 ? rightInt < std::numeric_limits<long long>::min() / leftInt
-                                    : leftInt < std::numeric_limits<long long>::min() / rightInt)
+                                    : leftInt < std::numeric_limits<long long>::min() / rightInt) {
                         return false;
+                    }
                 }
             }
             result = leftInt * rightInt;
             break;
-        case TokenType::SLASH: {
-            // 범위를 넘는 몫(LLONG_MIN / -1)은 폴딩하지 않고 런타임 오류에 맡긴다.
-            auto quotient = checked_int::div(leftInt, rightInt);
-            if (!quotient) return false;
-            result = *quotient;
+        case TokenType::SLASH:
+            {
+                // 범위를 넘는 몫(LLONG_MIN / -1)은 폴딩하지 않고 런타임 오류에 맡긴다.
+                auto quotient = checked_int::div(leftInt, rightInt);
+                if (!quotient) {
+                    return false;
+                }
+                result = *quotient;
+                break;
+            }
+        case TokenType::PERCENT:
+            result = checked_int::mod(leftInt, rightInt);
             break;
-        }
-        case TokenType::PERCENT: result = checked_int::mod(leftInt, rightInt); break;
-        case TokenType::POWER: {
-            // 음수 지수이거나 정수로 넘치면 폴딩하지 않고 런타임(실수 폴백)에 맡긴다.
-            if (rightInt < 0) return false;
-            auto exact = checked_int::pow(leftInt, rightInt);
-            if (!exact) return false;
-            result = *exact;
-            break;
-        }
-        default: return false;
+        case TokenType::POWER:
+            {
+                // 음수 지수이거나 정수로 넘치면 폴딩하지 않고 런타임(실수 폴백)에 맡긴다.
+                if (rightInt < 0) {
+                    return false;
+                }
+                auto exact = checked_int::pow(leftInt, rightInt);
+                if (!exact) {
+                    return false;
+                }
+                result = *exact;
+                break;
+            }
+        default:
+            return false;
         }
         emitConstant(make_shared<Integer>(result), line);
         return true;
@@ -336,31 +371,54 @@ bool Compiler::tryConstantFold(InfixExpression* expr) {
     // 실수 + 실수
     if (leftType == T_FLOAT && rightType == R_FLOAT) {
         // 비교 연산 폴딩
-        if (op == TokenType::EQUAL || op == TokenType::NOT_EQUAL ||
-            op == TokenType::LESS_THAN || op == TokenType::GREATER_THAN ||
-            op == TokenType::LESS_EQUAL || op == TokenType::GREATER_EQUAL) {
+        if (op == TokenType::EQUAL || op == TokenType::NOT_EQUAL || op == TokenType::LESS_THAN
+            || op == TokenType::GREATER_THAN || op == TokenType::LESS_EQUAL || op == TokenType::GREATER_EQUAL) {
             bool cmpResult;
             switch (op) {
-            case TokenType::EQUAL: cmpResult = (leftFloat == rightFloat); break;
-            case TokenType::NOT_EQUAL: cmpResult = (leftFloat != rightFloat); break;
-            case TokenType::LESS_THAN: cmpResult = (leftFloat < rightFloat); break;
-            case TokenType::GREATER_THAN: cmpResult = (leftFloat > rightFloat); break;
-            case TokenType::LESS_EQUAL: cmpResult = (leftFloat <= rightFloat); break;
-            case TokenType::GREATER_EQUAL: cmpResult = (leftFloat >= rightFloat); break;
-            default: return false;
+            case TokenType::EQUAL:
+                cmpResult = (leftFloat == rightFloat);
+                break;
+            case TokenType::NOT_EQUAL:
+                cmpResult = (leftFloat != rightFloat);
+                break;
+            case TokenType::LESS_THAN:
+                cmpResult = (leftFloat < rightFloat);
+                break;
+            case TokenType::GREATER_THAN:
+                cmpResult = (leftFloat > rightFloat);
+                break;
+            case TokenType::LESS_EQUAL:
+                cmpResult = (leftFloat <= rightFloat);
+                break;
+            case TokenType::GREATER_EQUAL:
+                cmpResult = (leftFloat >= rightFloat);
+                break;
+            default:
+                return false;
             }
             chunk().emitOp(cmpResult ? OpCode::OP_TRUE : OpCode::OP_FALSE, line);
             return true;
         }
 
-        if (op == TokenType::SLASH && rightFloat == 0.0) return false;
+        if (op == TokenType::SLASH && rightFloat == 0.0) {
+            return false;
+        }
         double result;
         switch (op) {
-        case TokenType::PLUS: result = leftFloat + rightFloat; break;
-        case TokenType::MINUS: result = leftFloat - rightFloat; break;
-        case TokenType::ASTERISK: result = leftFloat * rightFloat; break;
-        case TokenType::SLASH: result = leftFloat / rightFloat; break;
-        default: return false;
+        case TokenType::PLUS:
+            result = leftFloat + rightFloat;
+            break;
+        case TokenType::MINUS:
+            result = leftFloat - rightFloat;
+            break;
+        case TokenType::ASTERISK:
+            result = leftFloat * rightFloat;
+            break;
+        case TokenType::SLASH:
+            result = leftFloat / rightFloat;
+            break;
+        default:
+            return false;
         }
         emitConstant(make_shared<Float>(result), line);
         return true;
@@ -382,12 +440,12 @@ void Compiler::compileInfix(InfixExpression* expr) {
     // 단축 평가(short-circuit): && 는 좌항이 false면 우항을 평가하지 않음
     if (expr->token->type == TokenType::LOGICAL_AND) {
         compileExpression(expr->left.get());
-        chunk().emitOp(OpCode::OP_ASSERT_BOOL, line);  // 논리 전용 (런타임 일관성 D4)
+        chunk().emitOp(OpCode::OP_ASSERT_BOOL, line); // 논리 전용 (런타임 일관성 D4)
         // 좌항이 false이면 우항을 건너뛰고 false를 결과로 사용
         size_t jumpToEnd = chunk().emitJump(OpCode::OP_JUMP_IF_FALSE, line);
         // 좌항이 true인 경우: 우항을 평가하여 결과로 사용
         compileExpression(expr->right.get());
-        chunk().emitOp(OpCode::OP_ASSERT_BOOL, line);  // 평가된 우항도 논리 요구 (D4)
+        chunk().emitOp(OpCode::OP_ASSERT_BOOL, line); // 평가된 우항도 논리 요구 (D4)
         size_t skipFalse = chunk().emitJump(OpCode::OP_JUMP, line);
         // 좌항이 false인 경우: false를 push
         chunk().patchJump(jumpToEnd);
@@ -399,7 +457,7 @@ void Compiler::compileInfix(InfixExpression* expr) {
     // 단축 평가(short-circuit): || 는 좌항이 true면 우항을 평가하지 않음
     if (expr->token->type == TokenType::LOGICAL_OR) {
         compileExpression(expr->left.get());
-        chunk().emitOp(OpCode::OP_ASSERT_BOOL, line);  // 논리 전용 (런타임 일관성 D4)
+        chunk().emitOp(OpCode::OP_ASSERT_BOOL, line); // 논리 전용 (런타임 일관성 D4)
         // 좌항이 false이면 우항 평가로 진행
         size_t jumpToRight = chunk().emitJump(OpCode::OP_JUMP_IF_FALSE, line);
         // 좌항이 true인 경우: true를 결과로 사용
@@ -408,32 +466,62 @@ void Compiler::compileInfix(InfixExpression* expr) {
         // 좌항이 false인 경우: 우항을 평가하여 결과로 사용
         chunk().patchJump(jumpToRight);
         compileExpression(expr->right.get());
-        chunk().emitOp(OpCode::OP_ASSERT_BOOL, line);  // 평가된 우항도 논리 요구 (D4)
+        chunk().emitOp(OpCode::OP_ASSERT_BOOL, line); // 평가된 우항도 논리 요구 (D4)
         chunk().patchJump(jumpToEnd);
         return;
     }
 
     // 상수 폴딩: 양쪽이 리터럴이면 컴파일 타임에 계산
-    if (tryConstantFold(expr)) return;
+    if (tryConstantFold(expr)) {
+        return;
+    }
 
     compileExpression(expr->left.get());
     compileExpression(expr->right.get());
 
     switch (expr->token->type) {
-    case TokenType::PLUS: chunk().emitOp(OpCode::OP_ADD, line); break;
-    case TokenType::MINUS: chunk().emitOp(OpCode::OP_SUB, line); break;
-    case TokenType::ASTERISK: chunk().emitOp(OpCode::OP_MUL, line); break;
-    case TokenType::SLASH: chunk().emitOp(OpCode::OP_DIV, line); break;
-    case TokenType::PERCENT: chunk().emitOp(OpCode::OP_MOD, line); break;
-    case TokenType::POWER: chunk().emitOp(OpCode::OP_POW, line); break;
-    case TokenType::BITWISE_AND: chunk().emitOp(OpCode::OP_BITWISE_AND, line); break;
-    case TokenType::BITWISE_OR: chunk().emitOp(OpCode::OP_BITWISE_OR, line); break;
-    case TokenType::EQUAL: chunk().emitOp(OpCode::OP_EQUAL, line); break;
-    case TokenType::NOT_EQUAL: chunk().emitOp(OpCode::OP_NOT_EQUAL, line); break;
-    case TokenType::LESS_THAN: chunk().emitOp(OpCode::OP_LESS, line); break;
-    case TokenType::GREATER_THAN: chunk().emitOp(OpCode::OP_GREATER, line); break;
-    case TokenType::LESS_EQUAL: chunk().emitOp(OpCode::OP_LESS_EQUAL, line); break;
-    case TokenType::GREATER_EQUAL: chunk().emitOp(OpCode::OP_GREATER_EQUAL, line); break;
+    case TokenType::PLUS:
+        chunk().emitOp(OpCode::OP_ADD, line);
+        break;
+    case TokenType::MINUS:
+        chunk().emitOp(OpCode::OP_SUB, line);
+        break;
+    case TokenType::ASTERISK:
+        chunk().emitOp(OpCode::OP_MUL, line);
+        break;
+    case TokenType::SLASH:
+        chunk().emitOp(OpCode::OP_DIV, line);
+        break;
+    case TokenType::PERCENT:
+        chunk().emitOp(OpCode::OP_MOD, line);
+        break;
+    case TokenType::POWER:
+        chunk().emitOp(OpCode::OP_POW, line);
+        break;
+    case TokenType::BITWISE_AND:
+        chunk().emitOp(OpCode::OP_BITWISE_AND, line);
+        break;
+    case TokenType::BITWISE_OR:
+        chunk().emitOp(OpCode::OP_BITWISE_OR, line);
+        break;
+    case TokenType::EQUAL:
+        chunk().emitOp(OpCode::OP_EQUAL, line);
+        break;
+    case TokenType::NOT_EQUAL:
+        chunk().emitOp(OpCode::OP_NOT_EQUAL, line);
+        break;
+    case TokenType::LESS_THAN:
+        chunk().emitOp(OpCode::OP_LESS, line);
+        break;
+    case TokenType::GREATER_THAN:
+        chunk().emitOp(OpCode::OP_GREATER, line);
+        break;
+    case TokenType::LESS_EQUAL:
+        chunk().emitOp(OpCode::OP_LESS_EQUAL, line);
+        break;
+    case TokenType::GREATER_EQUAL:
+        chunk().emitOp(OpCode::OP_GREATER_EQUAL, line);
+        break;
     default:
         throw RuntimeException("알 수 없는 중위 연산자입니다.", line);
     }
@@ -478,8 +566,16 @@ void Compiler::compileCall(CallExpression* expr) {
     if (expr->arguments.size() > 255) {
         throw RuntimeException("함수 호출의 인자 개수가 255개를 초과했습니다.", 0);
     }
-    chunk().emitByte(static_cast<uint8_t>(OpCode::OP_CALL), 0);
-    chunk().emitByte(static_cast<uint8_t>(expr->arguments.size()), 0);
+    auto* function = dynamic_cast<IdentifierExpression*>(expr->function.get());
+    emitCall(expr->withParticles ? OpCode::OP_CALL_WITH_PARTICLES : OpCode::OP_CALL,
+        static_cast<uint8_t>(expr->arguments.size()), function ? function->name : "", 0);
+}
+
+
+void Compiler::emitCall(OpCode op, uint8_t argCount, const string& name, long long line) {
+    chunk().emitOp(op, line);
+    chunk().emitByte(argCount, line);
+    chunk().emitUint16(identifierConstant(name), line);
 }
 
 
@@ -500,7 +596,7 @@ void Compiler::compileMethodCall(MethodCallExpression* expr) {
     if (expr->arguments.size() > 255) {
         throw RuntimeException("함수 호출의 인자 개수가 255개를 초과했습니다.", expr->line);
     }
-    uint16_t nameIdx      = identifierConstant(expr->method);
+    uint16_t nameIdx = identifierConstant(expr->method);
     chunk().emitOpAndUint16(callParent ? OpCode::OP_INVOKE_PARENT : OpCode::OP_INVOKE, nameIdx, 0);
     chunk().emitByte(static_cast<uint8_t>(expr->arguments.size()), 0);
 }
@@ -515,8 +611,7 @@ void Compiler::compilePossessive(PossessiveExpression* expr) {
     chunk().emitByte(0xff, expr->line);
     compileIdentifier(expr->name->name, expr->line);
     chunk().emitOp(OpCode::OP_SWAP, expr->line);
-    chunk().emitOp(OpCode::OP_CALL, expr->line);
-    chunk().emitByte(1, expr->line);
+    emitCall(OpCode::OP_CALL, 1, expr->name->name, expr->line);
     chunk().patchJump(owned);
 }
 
@@ -544,5 +639,3 @@ void Compiler::compileSlice(SliceExpression* expr) {
     chunk().emitOp(OpCode::OP_SLICE, 0);
     chunk().emitByte(flags, 0);
 }
-
-

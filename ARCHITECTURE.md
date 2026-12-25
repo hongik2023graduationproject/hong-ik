@@ -54,10 +54,11 @@ include는 `"syntax/lexer.h"`, `"cli/repl.h"`처럼 `src/`·`apps/` 기준으로
 
 ## 조사
 
-렉서는 `명단에`를 이름 하나로 읽습니다. 파서는 시작할 때 `KnownNames`로 선언된 이름과 함수가 받는 조사를 모으고, `particles::separate`로 이름에 붙은 문법 낱말과 조사를 떼어 냅니다. 조사로 부른 문장은 파서가 `CallExpression`으로 바꾸므로 타입 검사기와 두 백엔드는 조사를 모릅니다. `의`만 예외입니다. 앞말이 객체인지는 실행해야 알 수 있어 `PossessiveExpression`으로 남기고, 두 백엔드가 필드, 메서드, 함수 순서로 찾습니다. 가져오는 파일의 함수가 받는 조사는 `parseSource`에 넘긴 `SourceReader`로 그 파일을 읽어 알아냅니다. 실행할 때 읽는 파일과 같도록 `src/runtime/import_reader.h`의 `importReader`를 넘깁니다. 떼는 자리는 그대로 두면 파스 오류가 나는 곳뿐입니다. 규칙을 늘릴 때도 이 조건을 지킵니다.
+렉서는 `명단에`를 이름 하나로 읽습니다. 파서는 시작할 때 `KnownNames`로 선언된 이름과 함수가 받는 조사를 모으고, `particles::separate`로 이름에 붙은 문법 낱말과 조사를 떼어 냅니다. 조사로 부른 문장은 파서가 `CallExpression`으로 바꿉니다. 타입 검사기는 조사를 모릅니다. 두 백엔드는 조사로 불렀다는 표시(`withParticles`)만 보고, `Builtin::particleCallError`가 배열의 `삭제`처럼 다른 뜻으로 읽히는 호출을 거절합니다. `의`는 다릅니다. 앞말이 객체인지는 실행해야 알 수 있어 `PossessiveExpression`으로 남기고, 두 백엔드가 필드, 메서드, 함수 순서로 찾습니다. 가져오는 파일의 함수가 받는 조사는 `parseSource`에 넘긴 `SourceReader`로 그 파일을 읽어 알아냅니다. 실행할 때 읽는 파일과 같도록 `src/runtime/import_reader.h`의 `importReader`를 넘깁니다. 떼는 자리는 그대로 두면 파스 오류가 나는 곳뿐입니다. 규칙을 늘릴 때도 이 조건을 지킵니다.
 
 ## 지켜야 할 규칙
 
-- 내장 함수는 `src/runtime/builtin_registry.cpp`에 등록합니다. 인자가 둘 이상이고 조사로 부를 함수는 `src/syntax/particles.cpp`의 `KnownNames`에도 적습니다. 정적 검사용 시그니처는 `src/runtime/builtin_signatures.h`에 있습니다.
+- 실행 오류 문장을 두 백엔드에서 낼 때는 `src/runtime/error_message.h`에 적고 함께 씁니다.
+- 내장 함수는 `src/runtime/builtin_registry.cpp`에 등록합니다. 인자가 둘 이상이고 조사로 부를 함수는 `src/syntax/particles.cpp`의 `KnownNames`에, 나머지 내장 함수는 같은 파일의 `exampleCalls`에 적습니다. 한 곳에라도 있어야 그 이름 뒤의 조사를 읽습니다. 정적 검사용 시그니처는 `src/runtime/builtin_signatures.h`에 있습니다. 결과를 버리면 경고할 함수인지도 거기에 적습니다(`BuiltinUse`).
 - 네이티브 빌드(C++26)와 WASM 빌드(C++20)는 같은 코어 소스(`HONGIK_CORE_SOURCES`)를 컴파일합니다.
 - 키워드는 `src/syntax/keywords.cpp`에만 적습니다. 키워드나 내장 함수를 더하면 `editors/vscode/syntaxes/hongik.tmLanguage.json`도 함께 고칩니다. `tests/editors/vscode_grammar_test.cpp`가 둘이 같은지 봅니다. 이 문법 파일은 릴리스 `wasm-latest`에 함께 올라가 hongik-new-web이 받아 씁니다.

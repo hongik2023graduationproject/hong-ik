@@ -156,11 +156,17 @@ std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Express
 // spec 부록 A.2 — 실측(2026-06-11) 기반 결과 타입 추론. 진단(TC601)은 부록 A.1 규칙.
 std::shared_ptr<Type> TypeChecker::inferInfixExpression(InfixExpression& infix) {
     auto left = inferExpression(infix.left);
+    const TokenType op = infix.token ? infix.token->type : TokenType::ILLEGAL;
+    // &&의 오른쪽은 왼쪽이 참일 때, ||의 오른쪽은 거짓일 때만 계산한다.
+    pushScope();
+    if (op == TokenType::LOGICAL_AND || op == TokenType::LOGICAL_OR) {
+        scopes_.back().narrowed = narrowingsWhen(infix.left, op == TokenType::LOGICAL_AND);
+    }
     auto right = inferExpression(infix.right);
+    popScope();
     if (dynamic_cast<NeverType*>(left.get()) || dynamic_cast<NeverType*>(right.get())) {
         return makeNever();  // cascade (spec 1.1.2)
     }
-    const TokenType op = infix.token ? infix.token->type : TokenType::ILLEGAL;
 
     const bool numPair = isNumeric(*left) && isNumeric(*right);
     const bool intPair = isPrimKind(*left, ObjectType::INTEGER) && isPrimKind(*right, ObjectType::INTEGER);
@@ -362,25 +368,23 @@ void TypeChecker::checkCallArguments(const FunctionType& func, const std::string
     }
 }
 
-// spec D3: 단순 IdentifierExpression과 NullLiteral의 ==/!= 비교만 인식. `&&`는 then측만
-// 재귀 (else측은 부정이 분배되지 않으므로 단일 비교일 때만 좁힘). `||`/멤버 접근은 미지원.
-void TypeChecker::collectNarrowings(const std::shared_ptr<Expression>& cond, bool forThen,
-                                    std::map<std::string, std::shared_ptr<Type>>& out) {
-    auto* infix = dynamic_cast<InfixExpression*>(cond.get());
+// spec D3: 이름과 '없음'의 ==/!= 비교를 &&, ||, !로 이은 조건을 읽는다. 멤버 접근은 미지원.
+TypeChecker::TypesByName TypeChecker::narrowingsWhen(const std::shared_ptr<Expression>& condition, bool holds) {
+    if (auto* prefix = dynamic_cast<PrefixExpression*>(condition.get())) {
+        return prefix->token->type == TokenType::BANG ? narrowingsWhen(prefix->right, !holds) : TypesByName{};
+    }
+    auto* infix = dynamic_cast<InfixExpression*>(condition.get());
     if (!infix || !infix->token) {
-        return;
+        return {};
     }
-    if (infix->token->type == TokenType::LOGICAL_AND) {
-        if (forThen) {
-            collectNarrowings(infix->left, true, out);
-            collectNarrowings(infix->right, true, out);
-        }
-        return;
+    // a && b가 참이면 둘 다 참이고, a || b가 거짓이면 둘 다 거짓이다.
+    if (infix->token->type == (holds ? TokenType::LOGICAL_AND : TokenType::LOGICAL_OR)) {
+        auto narrowed = narrowingsWhen(infix->left, holds);
+        narrowed.merge(narrowingsWhen(infix->right, holds));
+        return narrowed;
     }
-    const bool isNeq = infix->token->type == TokenType::NOT_EQUAL;
-    const bool isEq = infix->token->type == TokenType::EQUAL;
-    if (!((forThen && isNeq) || (!forThen && isEq))) {
-        return;
+    if (infix->token->type != (holds ? TokenType::NOT_EQUAL : TokenType::EQUAL)) {
+        return {};
     }
 
     auto* identLeft = dynamic_cast<IdentifierExpression*>(infix->left.get());
@@ -390,16 +394,11 @@ void TypeChecker::collectNarrowings(const std::shared_ptr<Expression>& cond, boo
     IdentifierExpression* ident = (identLeft && nullRight) ? identLeft
                                 : (identRight && nullLeft) ? identRight
                                                            : nullptr;
-    if (!ident) {
-        return;
-    }
-    auto type = lookup(ident->name);
-    if (!type) {
-        return;
-    }
+    auto type = ident ? lookup(ident->name) : nullptr;
     if (auto* opt = dynamic_cast<OptionalType*>(type.get())) {
-        out[ident->name] = opt->inner;
+        return {{ident->name, opt->inner}};
     }
+    return {};
 }
 
 void TypeChecker::warnUnresolvedOptional(const OptionalType& opt) {

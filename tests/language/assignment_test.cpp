@@ -12,17 +12,18 @@ namespace {
                 << source;
         }
     }
-    const std::string kTypeMismatch = "값의 형식이 변수의 형식과 일치하지 않습니다.";
 } // namespace
 
 TEST(AssignmentTest, ReassignmentKeepsTheDeclaredType) {
-    expectErrorOnBoth("정수 x = 1\nx = \"a\"\n", kTypeMismatch);
-    expectErrorOnBoth("정수? x = 없음\nx = \"a\"\n", kTypeMismatch);
-    expectErrorOnBoth("정수 x = 1\nx += 0.5\n", kTypeMismatch);
-    expectErrorOnBoth("정수 x = 1\n함수 바꾸기():\n    x = \"a\"\n바꾸기()\n", kTypeMismatch);
-    expectErrorOnBoth("함수 f(정수 n):\n    n = \"a\"\nf(1)\n", kTypeMismatch);
-    expectErrorOnBoth("함수 f():\n    문자 s = \"a\"\n    s = 1\nf()\n", kTypeMismatch);
-    expectErrorOnBoth("각각 정수 i [1] 에서:\n    i = \"a\"\n", kTypeMismatch);
+    const std::string text = "정수인데 문자 값을 넣었습니다. 정수변환(값)으로 바꾸세요.";
+    expectErrorOnBoth("정수 x = 1\nx = \"a\"\n", text);
+    expectErrorOnBoth("정수? x = 없음\nx = \"a\"\n", text);
+    expectErrorOnBoth("정수 x = 1\nx += 0.5\n", "정수인데 실수 값을 넣었습니다. 정수변환(값)으로 바꾸세요.");
+    expectErrorOnBoth("정수 x = 1\n함수 바꾸기():\n    x = \"a\"\n바꾸기()\n", text);
+    expectErrorOnBoth("함수 f(정수 n):\n    n = \"a\"\nf(1)\n", text);
+    expectErrorOnBoth(
+        "함수 f():\n    문자 s = \"a\"\n    s = 1\nf()\n", "문자인데 정수 값을 넣었습니다. 문자변환(값)으로 바꾸세요.");
+    expectErrorOnBoth("각각 정수 i [1] 에서:\n    i = \"a\"\n", text);
 }
 
 TEST(AssignmentTest, NullNeedsAnOptionalVariable) {
@@ -34,7 +35,7 @@ TEST(AssignmentTest, NullNeedsAnOptionalVariable) {
 
 TEST(AssignmentTest, ClassVariableAcceptsOnlyThatClassAndItsChildren) {
     const std::string classes = "클래스 가:\n    정수 x\n클래스 나 < 가:\n    정수 y\n클래스 다:\n    정수 z\n";
-    expectErrorOnBoth(classes + "가 v = 가()\nv = 다()\n", kTypeMismatch);
+    expectErrorOnBoth(classes + "가 v = 가()\nv = 다()\n", "'v'은(는) '가' 타입인데 인스턴스 값을 넣었습니다.");
     expectSameOutputOnBoth(classes + "가 v = 가()\nv = 나()\n출력(타입(v))\n", "인스턴스\n");
 }
 

@@ -41,17 +41,25 @@ public:
         bool hasErrors() const;
     };
 
-    TypeChecker();  // 빌트인 시그니처 prepopulate (spec D2.1)
+    // REPL은 식의 값을 바로 보여 주므로, 결과를 버린 문장을 경고하지 않는다.
+    enum class Input { File, Repl };
+
+    explicit TypeChecker(Input input = Input::File); // 빌트인 시그니처 prepopulate (spec D2.1)
 
     // 한 Program AST를 검사. 글로벌/클래스 스코프는 누적 보존됨 (REPL 다중 호출 대응).
     Result check(const std::shared_ptr<Program>& program);
 
 private:
+    using TypesByName = std::map<std::string, std::shared_ptr<Type>>;
+
     struct Scope {
-        std::map<std::string, std::shared_ptr<Type>> vars;
+        TypesByName vars;
+        TypesByName narrowed; // 이 블록에서 '없음'이 아님을 확인한 이름 (spec D3)
     };
     std::vector<Scope> scopes_;                                      // 함수/블록 스코프 push/pop
-    std::map<std::string, std::shared_ptr<Type>> globalTypes_;       // 누적 보존
+    size_t flowDepth_ = 0; // 지금 검사 중인 함수, 반복문, 시도 본문의 스코프 깊이. 맨 바깥은 0
+    TypesByName globalTypes_;                                        // 누적 보존
+    TypesByName globalNarrowed_;                                     // check마다 비운다
     std::map<std::string, std::shared_ptr<ClassType>> classTypes_;   // 누적 보존
 
     // Phase B-2: 클래스 본문 정보 (spec D5). 필드/메서드는 자신 것만 — 부모는 lookup 시 체인 탐색.
@@ -64,14 +72,14 @@ private:
     };
     std::map<std::string, ClassInfo> classInfos_;
     std::string currentClassName_;  // 클래스 본문 검사 중인 클래스 (자기.필드 대입용)
-    // 분기 좁힘 오버레이 (spec D3). 스코프를 push하지 않는 이유: evaluator는 if-블록
-    // 선언을 바깥으로 누수시키므로(부록 B #2) 스코프 방식은 TC006 오탐을 만든다.
-    std::vector<std::map<std::string, std::shared_ptr<Type>>> narrowOverlays_;
     std::vector<TypeDiagnostic> diagnostics_;
     std::shared_ptr<Type> currentReturnType_;
     std::string currentFunctionName_;  // TC103 진단 메시지용
     bool hasImports_       = false;
     int functionDepth_     = 0;
+    int tryDepth_          = 0;
+    Input input_;
+    const Statement* shownStatement_ = nullptr; // 파일의 마지막 식. 실행기가 값을 보여 준다.
     std::vector<std::shared_ptr<Type>> unpackedTypes_; // 지금 여러 자리에 나눠 담는 값들의 타입
     std::vector<std::set<std::string>> namesInBlocks_; // 지금 검사 중인 블록들에서 선언하는 이름
     long long currentLine_ = 0;  // 토큰 보유 노드 방문 시 갱신 (evaluator current_line 준용)
@@ -79,6 +87,11 @@ private:
     void checkStatement(const std::shared_ptr<Statement>& stmt);
     void checkStatements(const std::vector<std::shared_ptr<Statement>>& statements);
     bool isDeclaredLater(const std::string& name) const;
+    void checkDiscardedValue(const std::shared_ptr<Expression>& expression); // type_checker_discard.cpp
+    bool assignsFieldNameToItself(const AssignmentStatement& assign) const; // 생성자의 이름 = 이름
+    // 지금 이 이름으로 부르면 내장 함수인가? 아래쪽이나 가져온 파일에서 다시 정의했을 수 있으면 아니다.
+    bool isSurelyBuiltin(const std::string& name);
+    std::shared_ptr<Type> typeWithoutDiagnostics(const std::shared_ptr<Expression>& expression);
     void checkMemberAssignment(MemberAssignmentStatement& assign);
     void checkFunctionStatement(FunctionStatement& fn);
     // declareName=false: 클래스 메서드 — 이름을 스코프에 올리지 않는다 (직접 호출은 양 런타임 거부, 부록 C)
@@ -91,9 +104,13 @@ private:
     std::shared_ptr<Type> inferCallResult(const std::string& calleeName, const std::shared_ptr<Type>& calleeType,
         const std::vector<std::shared_ptr<Type>>& argTypes);
     std::shared_ptr<Type> inferInfixExpression(InfixExpression& infix);
-    // `x != 없음`(then측) / `x == 없음`(else측) 패턴에서 좁힘 대상 수집. `&&`는 then측만 재귀.
-    void collectNarrowings(const std::shared_ptr<Expression>& cond, bool forThen,
-                           std::map<std::string, std::shared_ptr<Type>>& out);
+    // 조건이 참(holds) 또는 거짓일 때 '없음'이 아닌 이름과 그 타입
+    TypesByName narrowingsWhen(const std::shared_ptr<Expression>& condition, bool holds);
+    // 새 스코프에서 본문을 검사하고, 끝까지 남은 좁힘을 돌려준다.
+    TypesByName checkBranch(TypesByName narrowed, const std::shared_ptr<BlockStatement>& body);
+    // 함수, 반복문, 시도의 본문. 여기서 빠져나가도 바깥 문장은 이어서 실행될 수 있다.
+    void checkFlowBody(const std::shared_ptr<BlockStatement>& body);
+    bool alwaysLeaves(const Statement* statement);
 
     // Phase B-2 클래스 헬퍼 (spec D5)
     const ClassInfo* findClassInfo(const std::string& className) const;
@@ -107,6 +124,9 @@ private:
     void popScope();
     void declare(const std::string& name, std::shared_ptr<Type> type);
     std::shared_ptr<Type> lookup(const std::string& name);
+    TypesByName& narrowingsAt(size_t depth); // 0은 맨 바깥
+    TypesByName& currentNarrowings();
+    void forgetNarrowing(const std::string& name);
 
     void error(long long line, const std::string& code, const std::string& msg);
     void warn(long long line, const std::string& code, const std::string& msg);

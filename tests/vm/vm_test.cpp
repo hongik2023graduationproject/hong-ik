@@ -1115,7 +1115,7 @@ TEST(VMIndexBoundary, IndexErrorsLocked) {
     EXPECT_THROW_WITH_MESSAGE(
         runVMSource("문자 s = \"가\"\ns[3]"), "문자열의 범위 밖 인덱스입니다: 인덱스 3, 문자열 길이 1");
     EXPECT_THROW_WITH_MESSAGE(runVMSource("사전 d = {\"a\": 1}\nd[\"z\"]"), "사전에 키 'z'이(가) 없습니다.");
-    EXPECT_THROW_WITH_MESSAGE(runVMSource("사전 d = {\"a\": 1}\nd[0]"), "사전 키는 문자열이어야 합니다.");
+    EXPECT_THROW_WITH_MESSAGE(runVMSource("사전 d = {\"a\": 1}\nd[0]"), "사전의 키는 문자열이어야 합니다.");
     EXPECT_THROW_WITH_MESSAGE(runVMSource("정수 x = 1\nx[0]"), "인덱스 연산이 지원되지 않는 형식입니다.");
     EXPECT_THROW_WITH_MESSAGE(
         runVMSource("배열 a = [1]\na[5] = 0"), "배열의 범위 밖 인덱스입니다: 인덱스 5, 배열 크기 1");

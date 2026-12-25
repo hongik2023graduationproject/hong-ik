@@ -1,8 +1,8 @@
 #ifndef EXPRESSIONS_H
 #define EXPRESSIONS_H
 
-#include "syntax/token.h"
 #include "syntax/ast/node.h"
+#include "syntax/token.h"
 #include <memory>
 #include <vector>
 
@@ -12,6 +12,7 @@ class Expression : public Node {};
 class UnpackedElement : public Expression {
 public:
     size_t index;
+    std::shared_ptr<Expression> written; // 그 자리에 적은 식. 값을 늘어놓지 않았으면 nullptr
 
     explicit UnpackedElement(size_t index) : index(index) {}
 
@@ -31,8 +32,8 @@ public:
         : token(std::move(token)), left(std::move(left)), right(std::move(right)) {}
 
     std::string String() override {
-        std::string l = left ? left->String() : "<null>";
-        std::string r = right ? right->String() : "<null>";
+        std::string l  = left ? left->String() : "<null>";
+        std::string r  = right ? right->String() : "<null>";
         std::string op = token ? token->text : "?";
         return "(" + l + " " + op + " " + r + ")";
     }
@@ -45,7 +46,7 @@ public:
 
     std::string String() override {
         std::string op = token ? token->text : "?";
-        std::string r = right ? right->String() : "<null>";
+        std::string r  = right ? right->String() : "<null>";
         return "(" + op + r + ")";
     }
 };
@@ -53,7 +54,7 @@ public:
 class IdentifierExpression : public Expression {
 public:
     std::string name;
-    std::shared_ptr<Token> token;  // 이름 토큰 (LSP 위치용, 없으면 nullptr)
+    std::shared_ptr<Token> token; // 이름 토큰 (LSP 위치용, 없으면 nullptr)
 
     std::string String() override {
         return name;
@@ -65,6 +66,7 @@ class CallExpression : public Expression {
 public:
     std::shared_ptr<Expression> function;
     std::vector<std::shared_ptr<Expression>> arguments;
+    bool withParticles = false; // 명단에 3을 추가
 
     std::string String() override {
         std::string s = ":" + (function ? function->String() : "<null>");
@@ -97,7 +99,9 @@ public:
     std::string String() override {
         std::string s = (object ? object->String() : "<null>") + "." + method + "(";
         for (size_t i = 0; i < arguments.size(); i++) {
-            if (i > 0) s += ", ";
+            if (i > 0) {
+                s += ", ";
+            }
             s += arguments[i]->String();
         }
         s += ")";
@@ -130,14 +134,18 @@ class SliceExpression : public Expression {
 public:
     std::shared_ptr<Expression> object;
     std::shared_ptr<Expression> start; // nullptr if omitted
-    std::shared_ptr<Expression> end;   // nullptr if omitted
+    std::shared_ptr<Expression> end; // nullptr if omitted
 
     std::string String() override {
         std::string s = object ? object->String() : "<null>";
         s += "[";
-        if (start) s += start->String();
+        if (start) {
+            s += start->String();
+        }
         s += ":";
-        if (end) s += end->String();
+        if (end) {
+            s += end->String();
+        }
         s += "]";
         return s;
     }
@@ -150,7 +158,7 @@ public:
     std::shared_ptr<Expression> left; // 피연산자 (식별자)
 
     std::string String() override {
-        std::string l = left ? left->String() : "<null>";
+        std::string l  = left ? left->String() : "<null>";
         std::string op = token ? token->text : "?";
         return "(" + l + op + ")";
     }
@@ -166,11 +174,15 @@ public:
     std::string String() override {
         std::string s = "함수(";
         for (size_t i = 0; i < parameterTypes.size(); i++) {
-            if (i > 0) s += ", ";
+            if (i > 0) {
+                s += ", ";
+            }
             s += parameterTypes[i]->text + " " + parameters[i]->name;
         }
         s += ") ";
-        if (body) s += body->String();
+        if (body) {
+            s += body->String();
+        }
         return s;
     }
 };

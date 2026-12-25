@@ -252,7 +252,7 @@ std::shared_ptr<Object> Pi::function(const std::vector<std::shared_ptr<Object>>&
 
 std::shared_ptr<Object> EulerE::function(const std::vector<std::shared_ptr<Object>>& parameters) {
     if (!parameters.empty()) {
-        throw runtime_error("자연수e 함수는 인자를 받지 않습니다.");
+        throw runtime_error("자연상수 함수는 인자를 받지 않습니다.");
     }
     return make_shared<Float>(2.71828182845904523536);
 }

@@ -288,7 +288,8 @@ namespace {
         }
 
         bool isKnown(const string& stem) const {
-            return names.declared.contains(stem) || keywords().contains(stem);
+            return names.declared.contains(stem) || keywords().contains(stem) || names.functions.contains(stem)
+                || particles::exampleCalls().contains(stem);
         }
 
         void skipParameters(size_t open) {
@@ -493,6 +494,54 @@ namespace particles {
             return "와/과";
         }
         return canonicalParticle;
+    }
+
+    const unordered_map<string, string>& exampleCalls() {
+        static const unordered_map<string, string> kCalls = {
+            {"길이", "길이([1, 2, 3])"},
+            {"출력", "출력(\"안녕\", 3)"},
+            {"타입", "타입(3)"},
+            {"정수변환", "정수변환(\"3\")"},
+            {"실수변환", "실수변환(\"3.5\")"},
+            {"문자변환", "문자변환(3)"},
+            {"입력", "입력(\"이름: \")"},
+            {"오류내기", "오류내기(\"값이 없습니다\")"},
+            {"키목록", "키목록({\"가\": 1})"},
+            {"값목록", "값목록({\"가\": 1})"},
+            {"파일읽기", "파일읽기(\"자료.txt\")"},
+            {"절대값", "절대값(-3)"},
+            {"제곱근", "제곱근(16)"},
+            {"합계", "합계([1, 2, 3])"},
+            {"최대", "최대(3, 5)"},
+            {"최소", "최소(3, 5)"},
+            {"난수", "난수(1, 10)"},
+            {"현재시각", "현재시각()"},
+            {"사인", "사인(0.5)"},
+            {"코사인", "코사인(0.5)"},
+            {"탄젠트", "탄젠트(0.5)"},
+            {"로그", "로그(100)"},
+            {"자연로그", "자연로그(10)"},
+            {"거듭제곱", "거듭제곱(2, 10)"},
+            {"파이", "파이()"},
+            {"자연상수", "자연상수()"},
+            {"자연수e", "자연수e()"},
+            {"반올림", "반올림(3.14159, 2)"},
+            {"올림", "올림(3.2)"},
+            {"내림", "내림(3.7)"},
+            {"대문자", "대문자(\"abc\")"},
+            {"소문자", "소문자(\"ABC\")"},
+            {"자르기", "자르기(\" 안녕 \")"},
+            {"되풀이", "되풀이(\"=\", 10)"},
+            {"채우기", "채우기(\"7\", 3, \"0\")"},
+            {"부분문자", "부분문자(\"안녕하세요\", 0, 2)"},
+            {"뒤집기", "뒤집기([1, 2, 3])"},
+            {"조각", "조각([1, 2, 3, 4], 1, 3)"},
+            {"범위", "범위(1, 10)"},
+            {"줄이기", "줄이기([1, 2, 3], 함수(정수 a, 정수 b) a + b, 0)"},
+            {"JSON_파싱", "JSON_파싱(\"[1, 2]\")"},
+            {"JSON_직렬화", "JSON_직렬화([1, 2])"},
+        };
+        return kCalls;
     }
 
     TokenList separate(const TokenList& tokens, const KnownNames& names) {

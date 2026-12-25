@@ -11,11 +11,27 @@ using vm_internal::vmValueToObjectType;
 
 void VM::opCall() {
     checkLimits();
-    call(readByte());
+    const uint8_t argCount = readByte();
+    call(argCount, readName());
 }
 
-// 스택의 [부를 값, 인자…]로 호출을 시작한다.
-void VM::call(uint8_t argCount) {
+void VM::opCallWithParticles() {
+    checkLimits();
+    const uint8_t argCount = readByte();
+    const string& name     = readName();
+    auto& callee           = peek(argCount);
+    if (callee.isObject()) {
+        if (auto* builtin = dynamic_cast<Builtin*>(callee.asObject().get())) {
+            if (const string error = builtin->particleCallError(*peek(argCount - 1).toObject()); !error.empty()) {
+                throw RuntimeException(error, currentLine());
+            }
+        }
+    }
+    call(argCount, name);
+}
+
+// 스택의 [부를 값, 인자…]로 호출을 시작한다. name은 부를 수 없는 값일 때 오류 문장에 쓴다.
+void VM::call(uint8_t argCount, const string& name) {
     auto& callee = peek(argCount);
     if (callee.isObject()) {
         auto calleeObject = callee.asObject();
@@ -36,8 +52,7 @@ void VM::call(uint8_t argCount) {
             return;
         }
     }
-    throw RuntimeException(
-        "호출할 수 없는 객체입니다: " + typeToKorean(vmValueToObjectType(callee)) + " 타입", currentLine());
+    throw RuntimeException(notCallableMessage(name, vmValueToObjectType(callee)), currentLine());
 }
 
 void VM::callBuiltin(Builtin* builtin, uint8_t argCount) {
@@ -123,7 +138,7 @@ shared_ptr<Object> VM::runHigherOrder(HigherOrderBuiltin::Kind kind, vector<shar
 VMValue VM::callValue(const shared_ptr<Object>& callee, const vector<shared_ptr<Object>>& args) {
     checkLimits();
     if (nestedRuns_ >= NESTED_RUNS_MAX) {
-        throw RuntimeException("함수를 넘겨받는 호출이 너무 깊게 중첩되었습니다.", currentLine());
+        throw RuntimeException(kTooManyCallsMessage, currentLine());
     }
     struct NestedRunGuard {
         int& count;
@@ -147,7 +162,7 @@ VMValue VM::callValue(const shared_ptr<Object>& callee, const vector<shared_ptr<
 
 void VM::callFunction(CompiledFunction* fn, uint8_t argCount, Closure* closure) {
     fillDefaults(fn, argCount, functionLabel(fn->name));
-    checkArgumentTypes(fn);
+    checkArgumentTypes(fn, "함수");
     CallFrame newFrame;
     newFrame.function    = fn;
     newFrame.ip          = 0;
@@ -157,7 +172,7 @@ void VM::callFunction(CompiledFunction* fn, uint8_t argCount, Closure* closure) 
     pushFrame(std::move(newFrame));
 }
 
-void VM::checkArgumentTypes(CompiledFunction* fn) {
+void VM::checkArgumentTypes(CompiledFunction* fn, const char* callee, const string* method) {
     for (size_t i = 0; i < fn->paramTypeChecks.size(); i++) {
         const ObjectType expected = fn->paramTypeChecks[i];
         const string& typeName    = fn->paramTypeNames[i];
@@ -169,22 +184,14 @@ void VM::checkArgumentTypes(CompiledFunction* fn) {
             continue; // 기본값을 계산한 뒤 함수 앞머리에서 검사한다
         }
         const ObjectType argType = vmValueToObjectType(arg);
-        if (argType == ObjectType::NULL_OBJ) {
-            if (fn->paramOptionals[i]) {
-                continue;
-            }
-            throw RuntimeException(
-                "함수 인자 타입 오류: " + to_string(i + 1) + "번째 인자 (선택적 타입이 아닌 매개변수에 '없음' 전달)",
-                currentLine());
-        }
         const bool matches =
-            typeName.empty()
+            argType == ObjectType::NULL_OBJ ? fn->paramOptionals[i]
+            : typeName.empty()
                 ? argType == expected || (expected == ObjectType::FUNCTION && argType == ObjectType::BUILTIN_FUNCTION)
                 : valueMatchesTypeName(arg, typeName);
         if (!matches) {
-            throw RuntimeException("함수 인자 타입 오류: " + to_string(i + 1) + "번째 인자 ("
-                                       + (typeName.empty() ? typeToKorean(expected) : typeName) + " 필요, "
-                                       + typeToKorean(argType) + " 전달)",
+            throw RuntimeException(argumentTypeMessage(method ? callee + (" '" + *method + "'") : callee, i + 1,
+                                       typeName.empty() ? typeToKorean(expected) : typeName, argType),
                 currentLine());
         }
     }
@@ -192,7 +199,7 @@ void VM::checkArgumentTypes(CompiledFunction* fn) {
 
 void VM::pushFrame(CallFrame frame) {
     if (frames.size() >= FRAMES_MAX) {
-        throw RuntimeException("최대 호출 프레임 수(" + to_string(FRAMES_MAX) + ")를 초과했습니다.", currentLine());
+        throw RuntimeException(kTooManyCallsMessage, currentLine());
     }
     frames.push_back(std::move(frame));
 }

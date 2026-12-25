@@ -2,14 +2,17 @@
 #include "../run_source_helper.h"
 #include "runtime/builtin_registry.h"
 #include "syntax/particles.h"
+#include <set>
 
 using test_helper::expectSameOutputOnBoth;
 using test_helper::runSourceFile;
 
 namespace {
     void expectError(const std::string& source, const std::string& message) {
-        const auto result = runSourceFile(source, /*useVM=*/true, TypeCheckMode::Off);
-        EXPECT_NE(result.output.find(message), std::string::npos) << source << "\n→ " << result.output;
+        for (const bool useVM : {true, false}) {
+            const auto result = runSourceFile(source, useVM, TypeCheckMode::Off);
+            EXPECT_NE(result.output.find(message), std::string::npos) << source << "\n→ " << result.output;
+        }
     }
 } // namespace
 
@@ -62,6 +65,29 @@ TEST(ParticleCallTest, SignBelongsToTheOwner) {
     expectSameOutputOnBoth("(-3의 절대값)을 출력\n함수 비었나(배열 것) -> 논리:\n    리턴 것의 길이 == 0\n"
                            "배열 명단 = [1]\n만약 !명단의 비었나 라면:\n    출력(\"있다\")\n",
         "3\n있다\n");
+}
+
+TEST(ParticleCallTest, MinusNegatesTheWholePossessive) {
+    expectSameOutputOnBoth("정수 온도 = 3\n배열 명단 = [1, 2]\n클래스 계좌:\n    정수 잔액\n"
+                           "    생성():\n        자기.잔액 = 5\n    함수 빚() -> 정수:\n        리턴 자기의 잔액 * 2\n"
+                           "계좌 철수 = 계좌()\n"
+                           "출력(-온도의 절대값, -명단의 길이, -철수의 잔액, -철수의 빚)\n"
+                           "출력(-[1, 2]의 길이, 10 - 명단의 길이, -철수의 잔액의 절대값, - -3의 절대값)\n"
+                           "출력(-3의 절대값, -2.5의 절대값, -(3)의 절대값)\n"
+                           "-온도의 절대값을 출력\n\"{-온도의 절대값}\"을 출력\n",
+        "-3 -2 -5 -10\n-2 8 -5 -3\n3 2.5 -3\n-3\n-3\n");
+}
+
+// 깨지면: '철수의 점수들[0]'은 되는데 부호를 붙인 '-철수의 점수들[0]'은 배열에 '-'를 쓴 것이 되어 오류가 난다.
+TEST(ParticleCallTest, PrefixCoversIndexAndMemberAfterThePossessive) {
+    expectSameOutputOnBoth(
+        "클래스 상자:\n    정수 무게\n    배열 칸들\n    상자? 안쪽\n"
+        "    생성(정수 무게):\n        자기.무게 = 무게\n        자기.칸들 = [무게, 참]\n"
+        "    함수 두배() -> 정수:\n        리턴 자기.무게 * 2\n"
+        "상자 큰것 = 상자(3)\n큰것.안쪽 = 상자(4)\n"
+        "출력(-큰것의 칸들[0], !큰것의 칸들[1], -큰것의 안쪽.무게, -큰것의 안쪽.두배(), -큰것의 안쪽의 무게)\n"
+        "출력(2 ** -큰것의 칸들[0], -큰것의 칸들[0] ** 2, -3의 절대값 ** 2)\n",
+        "-3 거짓 -4 -8 -4\n0.125 9 9\n");
 }
 
 TEST(ParticleCallTest, ParticleAfterLambdaBelongsToTheSentence) {
@@ -158,6 +184,58 @@ TEST(ParticleCallTest, SubjectParticles) {
         "정수 가 = 1\n정수 이 = 2\n배열 나 = [1, 2]\n만약 나에 가가 포함 라면:\n    출력(가, 이)\n", "1 2\n");
 }
 
+TEST(ParticleCallTest, SubjectParticlesFollowBuiltinNames) {
+    expectSameOutputOnBoth(
+        "문자 이름 = \"Abc\"\n배열 수들 = [1, 2, 3]\n"
+        "만약 이름의 소문자가 \"a\"로 시작확인 라면:\n    출력(1)\n"
+        "출력([6]에 수들의 합계가 포함, [[3, 2, 1]]에 수들의 뒤집기가 포함, [1]에 수들의 길이가 포함)\n",
+        "1\n참 참 거짓\n");
+}
+
+// 깨지면: '합계가'라는 변수를 쓰던 코드가 '합계 + 가'로 갈라져 문법 오류가 난다.
+TEST(ParticleCallTest, DeclaredNameWinsOverBuiltinName) {
+    expectSameOutputOnBoth(
+        "정수 합계가 = 4\n배열 정렬이 = [1, 2]\n"
+        "출력(합계가 - 1, 정렬이 [0])\n합계가를 출력\n각각 정수 난수가 정렬이에서:\n    출력(난수가)\n"
+        "만약 4 == 합계가라면:\n    출력(\"같다\")\n",
+        "3 1\n4\n1\n2\n같다\n");
+}
+
+// 깨지면: '번호에서 1을 삭제'가 값 1이 아니라 둘째 원소를 말없이 지운다.
+TEST(ParticleCallTest, RemovingFromArrayNeedsParentheses) {
+    const std::string message = "[2행] 에러: 배열에는 '삭제'를 조사로 부를 수 없습니다. 자리로 지우려면 삭제(배열, "
+                                "인덱스), 값으로 지우려면 삭제(배열, 찾기(배열, 값))으로 씁니다.";
+    expectError("배열 번호 = [1, 2, 3]\n번호에서 1을 삭제\n", message);
+    expectError("배열 번호 = [1, 2, 3]\n1을 번호에서 삭제\n", message);
+    expectError("배열 번호 = [1, 2, 3]\n출력(번호에서 1을 삭제)\n", message);
+    expectSameOutputOnBoth("배열 번호 = [1, 2, 3]\n시도:\n    번호에서 1을 삭제\n실패 오류:\n    번호를 출력\n"
+                           "삭제(번호, 0)\n번호.삭제(0)\n번호를 출력\n삭제(번호, 찾기(번호, 3))\n번호를 출력\n"
+                           "사전 표 = {\"가\": 1, \"나\": 2}\n표에서 \"가\"를 삭제\n표를 출력\n",
+        "[1, 2, 3]\n[3]\n[]\n{\"나\": 2}\n");
+}
+
+TEST(ParticleCallTest, UserFunctionNamedRemoveTakesArrays) {
+    expectSameOutputOnBoth("함수 삭제(배열 것 에서, 정수 값 을) -> 정수:\n    리턴 값\n"
+                           "배열 번호 = [1, 2]\n(번호에서 7을 삭제)를 출력\n",
+        "7\n");
+}
+
+TEST(ParticleCallTest, NotExplainsParentheses) {
+    const std::string advice = "문장 전체를 뒤집으려면 괄호로 묶습니다. (예: !(명단에 \"영희\"가 포함))";
+    expectError("배열 명단 = [\"영희\"]\n출력(!명단에 \"영희\"가 포함)\n", advice);
+    expectSameOutputOnBoth("배열 명단 = [\"영희\"]\n논리 회원 = 참\n"
+                           "출력(!(명단에 \"영희\"가 포함))\n!회원을 출력\n",
+        "거짓\n거짓\n");
+}
+
+TEST(ParticleCallTest, BuiltinsWithoutParticlesShowTheirCall) {
+    expectError("1에서 10으로 난수\n", "'난수'는 값 2개를 조사로 받지 않습니다. 괄호로 부릅니다. (예: 난수(1, 10))");
+    expectError("3.14159를 2로 반올림\n",
+        "'반올림'은 값 2개를 조사로 받지 않습니다. 괄호로 부릅니다. (예: 반올림(3.14159, 2))");
+    expectError("\"=\"를 10으로 되풀이\n", "(예: 되풀이(\"=\", 10))");
+    expectError("함수 난수(정수 가, 정수 나):\n    출력(가)\n1에서 10으로 난수\n", "선언에 조사를 적습니다");
+}
+
 TEST(ParticleCallTest, ErrorsExplainTheFix) {
     expectError("배열 가 = [2]\n가를 정렬을 출력\n", "안쪽 문장은 괄호로 묶습니다");
     expectError("배열 가 = [2]\n가에게 3을 추가\n", "'추가'는 '에게'를 받지 않습니다. 받는 조사: 에, 을/를");
@@ -176,10 +254,36 @@ TEST(ParticleCallTest, UndefinedNameIsReportedWithoutItsParticle) {
     expectError("없는이름을 출력\n", "'없는이름'을 찾을 수 없습니다");
 }
 
-// 깨지면: 내장 함수 이름을 바꿨는데 조사 표에 옛 이름이 남아 새 이름을 조사로 부를 수 없다.
-TEST(ParticleCallTest, TableNamesOnlyRealBuiltins) {
-    for (const auto& [name, particles] : KnownNames().functions) {
-        EXPECT_TRUE(BuiltinRegistry::names().contains(name) || BuiltinRegistry::specialOperatorNames().contains(name))
-            << name;
+TEST(ParticleCallTest, AssigningThroughNonInstanceReadsTheSameOnBoth) {
+    expectError("정수 온도 = 3\n온도의 눈금 = 5\n", "[2행] 에러: 정수에는 '눈금'이 없습니다.");
+    expectError("정수 온도 = 3\n합계의 눈금 = 5\n", "[2행] 에러: 내장함수에는 '눈금'이 없습니다.");
+    expectError("배열 명단 = [1]\n명단의 길이 = 5\n", "[2행] 에러: 멤버 설정은 인스턴스에서만 사용할 수 있습니다.");
+}
+
+// 깨지면: 내장 함수를 더하거나 이름을 바꿨는데 조사 표가 그대로라, 그 이름 뒤의 조사나 오류 문장의 예가 틀린다.
+TEST(ParticleCallTest, EveryBuiltinHasParticlesOrExampleCall) {
+    std::set<std::string> known;
+    for (const auto& [name, taken] : KnownNames().functions) {
+        known.insert(name);
+    }
+    for (const auto& [name, example] : particles::exampleCalls()) {
+        EXPECT_TRUE(known.insert(name).second) << name << "이 두 표에 있다";
+    }
+    std::set<std::string> builtins(BuiltinRegistry::names().begin(), BuiltinRegistry::names().end());
+    builtins.insert(BuiltinRegistry::specialOperatorNames().begin(), BuiltinRegistry::specialOperatorNames().end());
+    EXPECT_EQ(known, builtins);
+}
+
+TEST(ParticleCallTest, ExampleCallsRun) {
+    for (const auto& [name, example] : particles::exampleCalls()) {
+        EXPECT_TRUE(example.starts_with(name + "(")) << example;
+        if (name == "입력" || name == "파일읽기" || name == "오류내기") {
+            continue;
+        }
+        for (const bool useVM : {true, false}) {
+            const auto result = runSourceFile("출력(" + example + ")\n", useVM);
+            EXPECT_EQ(result.output.find("에러"), std::string::npos) << example << "\n→ " << result.output;
+            EXPECT_EQ(result.exitCode, 0) << example;
+        }
     }
 }

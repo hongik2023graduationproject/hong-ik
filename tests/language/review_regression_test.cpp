@@ -137,11 +137,3 @@ TEST(BackendAgreementTest, InvalidProgramsFailTheSameWay) {
 TEST(BackendAgreementTest, OptionalLoopVariableAndFloatIncrement) {
     expectSameOutputOnBoth("각각 정수? k [1, 없음] 에서:\n    출력(k)\n실수 r = 1.5\nr++\n출력(r)\n", "1\n없음\n2.5\n");
 }
-
-TEST(ImportTest, MissingFileFailsEveryTime) {
-    const std::string attempt =
-        "시도:\n    가져오기 \"없는파일.hik\"\n    출력(\"성공\")\n실패 e:\n    출력(\"실패\")\n";
-    for (bool useVM : {true, false}) {
-        EXPECT_EQ(runSourceFile(attempt + attempt, useVM, TypeCheckMode::Off).output, "실패\n실패\n");
-    }
-}

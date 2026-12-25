@@ -46,6 +46,9 @@ void Repl::Run() {
         cout << "[알림] REPL에서는 strict 모드가 warn으로 동작합니다." << endl;
         typeCheckMode = TypeCheckMode::Warn;
     }
+    if (typeCheckMode != TypeCheckMode::Off) {
+        typeChecker = make_unique<TypeChecker>(TypeChecker::Input::Repl);
+    }
 
     vector<shared_ptr<Token>> tokens;
     int indent = 0;
@@ -192,7 +195,7 @@ int Repl::FileMode(const string& filename) {
         string msg = e.what();
         // 줄 번호 추출 시도: "[줄 N] ..." 형식
         long long errorLine = 0;
-        std::regex lineRegex("\\[줄 ([0-9]+)\\]");
+        std::regex lineRegex("^\\[줄 ([0-9]+)\\]");
         std::smatch match;
         if (std::regex_search(msg, match, lineRegex)) {
             errorLine = std::stoll(match[1].str());

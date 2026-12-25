@@ -131,6 +131,19 @@ uint16_t VM::readUint16() {
     return static_cast<uint16_t>((hi << 8) | lo);
 }
 
+const string& VM::nameAt(uint16_t index) {
+    const auto& constants = currentFrame().function->constants;
+    if (index >= constants.size()) {
+        throw RuntimeException("상수 인덱스가 범위 밖입니다: " + to_string(index), currentLine());
+    }
+    return static_cast<String*>(constants[index].get())->value;
+}
+
+// 피연산자가 가리키는 이름 상수. 컴파일러는 이 자리에 언제나 String 상수를 넣는다.
+const string& VM::readName() {
+    return nameAt(readUint16());
+}
+
 long long VM::currentLine() {
     auto& frame = currentFrame();
     if (frame.ip > 0 && frame.ip - 1 < frame.function->lines.size()) {
@@ -157,23 +170,40 @@ shared_ptr<Object> VM::Execute(shared_ptr<CompiledFunction> topLevel) {
 
 static std::string opToSymbol(OpCode op) {
     switch (op) {
-    case OpCode::OP_ADD: return "+";
-    case OpCode::OP_SUB: return "-";
-    case OpCode::OP_MUL: return "*";
-    case OpCode::OP_DIV: return "/";
-    case OpCode::OP_MOD: return "%";
-    case OpCode::OP_POW: return "**";
-    case OpCode::OP_BITWISE_AND: return "&";
-    case OpCode::OP_BITWISE_OR: return "|";
-    case OpCode::OP_EQUAL: return "==";
-    case OpCode::OP_NOT_EQUAL: return "!=";
-    case OpCode::OP_LESS: return "<";
-    case OpCode::OP_GREATER: return ">";
-    case OpCode::OP_LESS_EQUAL: return "<=";
-    case OpCode::OP_GREATER_EQUAL: return ">=";
-    case OpCode::OP_AND: return "&&";
-    case OpCode::OP_OR: return "||";
-    default: return "?";
+    case OpCode::OP_ADD:
+        return "+";
+    case OpCode::OP_SUB:
+        return "-";
+    case OpCode::OP_MUL:
+        return "*";
+    case OpCode::OP_DIV:
+        return "/";
+    case OpCode::OP_MOD:
+        return "%";
+    case OpCode::OP_POW:
+        return "**";
+    case OpCode::OP_BITWISE_AND:
+        return "&";
+    case OpCode::OP_BITWISE_OR:
+        return "|";
+    case OpCode::OP_EQUAL:
+        return "==";
+    case OpCode::OP_NOT_EQUAL:
+        return "!=";
+    case OpCode::OP_LESS:
+        return "<";
+    case OpCode::OP_GREATER:
+        return ">";
+    case OpCode::OP_LESS_EQUAL:
+        return "<=";
+    case OpCode::OP_GREATER_EQUAL:
+        return ">=";
+    case OpCode::OP_AND:
+        return "&&";
+    case OpCode::OP_OR:
+        return "||";
+    default:
+        return "?";
     }
 }
 
@@ -455,6 +485,9 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
             case OpCode::OP_CALL:
                 opCall();
                 break;
+            case OpCode::OP_CALL_WITH_PARTICLES:
+                opCallWithParticles();
+                break;
             case OpCode::OP_RETURN:
                 {
                     if (auto result = opReturn()) {
@@ -594,10 +627,10 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
                 opTypeCheck();
                 break;
             case OpCode::OP_DECL_CHECK:
-                checkDeclaredType(assignment_error::kDeclaration);
+                opDeclCheck();
                 break;
-            case OpCode::OP_ASSIGN_CHECK:
-                checkDeclaredType(assignment_error::kAssignment);
+            case OpCode::OP_RANGE_PART_CHECK:
+                opRangePartCheck();
                 break;
             case OpCode::OP_ASSERT_BOOL:
                 opAssertBool();
@@ -622,19 +655,19 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
             if (!exceptionHandlers.empty() && exceptionHandlers.back().frameDepth > static_cast<int>(stopDepth)) {
                 const auto handler = exceptionHandlers.back();
                 exceptionHandlers.pop_back();
-                unwindTo(handler, e.what());
+                unwindTo(handler, e.caughtMessage());
                 continue;
             }
             throw;
         } catch (const std::exception& e) {
             // 내장 함수의 오류에 줄과 파일을 붙인다. 프레임을 걷어내기 전에 만들어야 한다.
-            RuntimeException located(e.what(), currentLine());
+            RuntimeException located(e, currentLine());
             located.setSource(currentFrame().function->source);
             // 이 run()이 시작되기 전에 열린 시도 블록은 바깥 run()이 처리한다.
             if (!exceptionHandlers.empty() && exceptionHandlers.back().frameDepth > static_cast<int>(stopDepth)) {
                 const auto handler = exceptionHandlers.back();
                 exceptionHandlers.pop_back();
-                unwindTo(handler, located.what());
+                unwindTo(handler, located.caughtMessage());
                 continue;
             }
             throw located;

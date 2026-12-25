@@ -168,9 +168,10 @@ shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
 // 조사를 보고 인자를 매개변수 순서로 놓는다
 shared_ptr<Expression> Parser::callWithParticles(
     const shared_ptr<IdentifierExpression>& function, const vector<ParticleArgument>& arguments) const {
-    auto call      = make_shared<CallExpression>();
-    call->function = function;
-    call->line     = function->line;
+    auto call           = make_shared<CallExpression>();
+    call->function      = function;
+    call->line          = function->line;
+    call->withParticles = true;
 
     const string& name = function->name;
     const auto found   = names_->functions.find(name);
@@ -180,16 +181,24 @@ shared_ptr<Expression> Parser::callWithParticles(
                                            + "'를 받지 않습니다. 받는 조사: " + accepted);
     };
     if (ranges::all_of(taken, &string::empty)) {
-        if (found == names_->functions.end() && !names_->unreadImports.empty() && arguments.size() != 1) {
-            throw particleError(*function->token,
-                withJosa("'" + name + "'", "이", "가") + " 받는 조사를 알 수 없습니다. 파일을 열 수 없습니다: "
-                    + names_->unreadImports.front());
-        }
         if (arguments.size() != 1) {
-            throw particleError(*function->token,
-                withJosa("'" + name + "'", "은", "는")
-                    + " 조사를 정하지 않은 함수입니다. 괄호로 부르거나, 선언에 조사를 적습니다. "
-                      "(예: 함수 보내기(문자 내용 을, 문자 사람 에게):)");
+            const bool declared = found != names_->functions.end();
+            if (!declared && !names_->unreadImports.empty()) {
+                throw particleError(*function->token,
+                    withJosa("'" + name + "'", "이", "가")
+                        + " 받는 조사를 알 수 없습니다. 파일을 열 수 없습니다: " + names_->unreadImports.front());
+            }
+            const string subject = withJosa("'" + name + "'", "은", "는");
+            const auto& examples = particles::exampleCalls();
+            if (const auto example = examples.find(name); !declared && example != examples.end()) {
+                throw particleError(*function->token,
+                    subject + " 값 " + to_string(arguments.size())
+                        + "개를 조사로 받지 않습니다. 괄호로 부릅니다. (예: " + example->second + ")");
+            }
+            throw particleError(
+                *function->token, subject
+                                      + " 조사를 정하지 않은 함수입니다. 괄호로 부르거나, 선언에 조사를 적습니다. "
+                                        "(예: 함수 보내기(문자 내용 을, 문자 사람 에게):)");
         }
         if (particles::canonical(arguments[0].particle->text) != "을") {
             throw refuse(*arguments[0].particle, particles::describe("을"));
@@ -269,17 +278,10 @@ shared_ptr<Expression> Parser::parsePrefixExpression() {
     prefixExpression->token = current_token;
     setNextToken();
 
-    prefixExpression->right = parseExpression(Precedence::PREFIX);
-    // !명단의 비었나 는 !(명단의 비었나)
-    while (prefixExpression->token->type == TokenType::BANG && next_token != nullptr
-           && next_token->type == TokenType::의) {
-        setNextToken();
-        prefixExpression->right = parsePossessive(prefixExpression->right);
-        if (++nestedExpressionDepth_ > kMaxExpressionDepth) {
-            throw ExpressionTooDeepException(*current_token, kMaxExpressionDepth);
-        }
-    }
-
+    const bool signedNumber = prefixExpression->token->type == TokenType::MINUS
+                           && (current_token->type == TokenType::INTEGER || current_token->type == TokenType::FLOAT);
+    // -명단의 길이 는 -(명단의 길이), -3의 절대값 은 (-3)의 절대값
+    prefixExpression->right = parseExpression(signedNumber ? Precedence::PREFIX : Precedence::POWER_P);
     return prefixExpression;
 }
 
@@ -649,7 +651,8 @@ shared_ptr<Expression> Parser::parseLambdaExpression() {
             lambda->parameterTypes.push_back(current_token);
             setNextToken();
 
-            checkToken(TokenType::IDENTIFIER);
+            rejectLoneParameter(*lambda->parameterTypes.back());
+            checkDeclaredName();
             auto ident   = make_shared<IdentifierExpression>();
             ident->name  = current_token->text;
             ident->token = current_token;
@@ -662,6 +665,7 @@ shared_ptr<Expression> Parser::parseLambdaExpression() {
     // 리턴 타입 (선택)
     if (current_token != nullptr && current_token->type == TokenType::RIGHT_ARROW) {
         skipToken(TokenType::RIGHT_ARROW);
+        rejectNothingAsReturnType();
         lambda->returnType = current_token;
         setNextToken();
     }

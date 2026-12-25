@@ -131,7 +131,7 @@ void Compiler::compileInitialization(InitializationStatement* stmt) {
 
     // 선언 타입 검사 (런타임 일관성 D1) — 타입명 상수 + Optional 표기('?')
     const string typeName = declaredTypeName(stmt->type, stmt->isOptional);
-    chunk().emitOpAndUint16(OpCode::OP_DECL_CHECK, identifierConstant(typeName), line);
+    emitDeclCheck(typeName, stmt->name, valueSourceOf(stmt->value.get()), line);
 
     if (current->scopeDepth > 0) {
         declareLocal(stmt->name, typeName);
@@ -163,7 +163,7 @@ void Compiler::compileUnpack(UnpackStatement* stmt) {
 
 void Compiler::compileAssignment(AssignmentStatement* stmt) {
     compileExpression(stmt->value.get());
-    storeVariable(stmt->name, 0);
+    storeVariable(stmt->name, valueSourceOf(stmt->value.get()), 0);
 }
 
 
@@ -187,6 +187,7 @@ void Compiler::compileMemberAssignment(MemberAssignmentStatement* stmt) {
         emitCompoundOperator(*stmt->op);
     }
     chunk().emitOpAndUint16(OpCode::OP_SET_MEMBER, field, 0);
+    chunk().emitByte(static_cast<uint8_t>(stmt->op ? ValueSource::Plain : valueSourceOf(stmt->value.get())), 0);
     chunk().emitOp(OpCode::OP_POP, 0);
 }
 
@@ -240,24 +241,40 @@ void Compiler::compileCompoundAssignment(CompoundAssignmentStatement* stmt) {
     compileExpression(stmt->value.get());
 
     emitCompoundOperator(*stmt->op);
-    storeVariable(stmt->name, line);
+    storeVariable(stmt->name, ValueSource::Plain, line);
 }
 
 
 // 스택 맨 위의 값을 선언된 타입과 대조한 뒤 변수에 넣고 치운다.
-void Compiler::storeVariable(const string& name, long long line) {
+void Compiler::storeVariable(const string& name, ValueSource source, long long line) {
     const string typeName = declaredTypeOf(current, name);
-    if (!typeName.empty()) {
-        chunk().emitOpAndUint16(OpCode::OP_ASSIGN_CHECK, identifierConstant(typeName), line);
+    const int slot        = resolveLocal(current, name);
+    const int upvalue     = slot == -1 ? resolveUpvalue(current, name) : -1;
+    // 타입을 모르는 전역 변수는 가져온 파일의 것일 수 있어 실행할 때 확인한다.
+    if (!typeName.empty() || (slot == -1 && upvalue == -1)) {
+        emitDeclCheck(typeName, name, source, line);
     }
-    if (int slot = resolveLocal(current, name); slot != -1) {
+    if (slot != -1) {
         chunk().emitOpAndUint16(OpCode::OP_SET_LOCAL, static_cast<uint16_t>(slot), line);
-    } else if (int upvalue = resolveUpvalue(current, name); upvalue != -1) {
+    } else if (upvalue != -1) {
         chunk().emitOpAndUint16(OpCode::OP_SET_UPVALUE, static_cast<uint16_t>(upvalue), line);
     } else {
         chunk().emitOpAndUint16(OpCode::OP_SET_GLOBAL, identifierConstant(name), line);
     }
     chunk().emitOp(OpCode::OP_POP, line);
+}
+
+
+void Compiler::emitDeclCheck(const string& typeName, const string& name, ValueSource source, long long line) {
+    chunk().emitOpAndUint16(OpCode::OP_DECL_CHECK, identifierConstant(typeName), line);
+    chunk().emitUint16(identifierConstant(name), line);
+    chunk().emitByte(static_cast<uint8_t>(source), line);
+}
+
+
+void Compiler::emitRangePartCheck(RangePart part, long long line) {
+    chunk().emitOp(OpCode::OP_RANGE_PART_CHECK, line);
+    chunk().emitByte(static_cast<uint8_t>(part), line);
 }
 
 
@@ -379,8 +396,8 @@ void Compiler::compileForEach(ForEachStatement* stmt) {
     chunk().emitOp(OpCode::OP_ITER_VALUE, 0);
     // 원소 타입 검사 (런타임 일관성 D5 — evaluator의 per-element typeCheck와 합치)
     if (stmt->elementType) {
-        chunk().emitOpAndUint16(OpCode::OP_DECL_CHECK,
-            identifierConstant(declaredTypeName(stmt->elementType, stmt->elementOptional)), stmt->elementType->line);
+        emitDeclCheck(declaredTypeName(stmt->elementType, stmt->elementOptional), stmt->elementName,
+            ValueSource::Iteration, stmt->elementType->line);
     }
     beginScope();
     declareLocal(stmt->elementName, declaredTypeName(stmt->elementType, stmt->elementOptional));
@@ -409,20 +426,17 @@ void Compiler::compileForRange(ForRangeStatement* stmt) {
 
     // 시작값을 로컬로 저장 (루프 변수)
     compileExpression(stmt->startExpr.get());
-    // 범위 경계는 정수만 (런타임 일관성 — evaluator "반복 범위의 시작과 끝은 정수이어야 합니다"와 합치)
-    chunk().emitOpAndUint16(OpCode::OP_DECL_CHECK, identifierConstant("정수"),
-                            stmt->varType ? stmt->varType->line : 0);
+    emitRangePartCheck(RangePart::Start, stmt->varType ? stmt->varType->line : 0);
     // 끝과 간격을 계산하는 동안은 이름을 비워 둔다. 같은 이름의 바깥 변수를 쓸 수 있게 한다.
     uint16_t varSlot = declareLocal("", "정수");
 
     // 종료값을 로컬로 저장
     compileExpression(stmt->endExpr.get());
-    chunk().emitOpAndUint16(OpCode::OP_DECL_CHECK, identifierConstant("정수"),
-                            stmt->varType ? stmt->varType->line : 0);
+    emitRangePartCheck(RangePart::End, stmt->varType ? stmt->varType->line : 0);
     declareLocal("__end__");
     if (stmt->stepExpr) {
         compileExpression(stmt->stepExpr.get());
-        chunk().emitOpAndUint16(OpCode::OP_DECL_CHECK, identifierConstant("정수"), 0);
+        emitRangePartCheck(RangePart::Step, 0);
         declareLocal("__step__");
     }
 
@@ -535,7 +549,16 @@ void Compiler::declareParameters(const vector<shared_ptr<IdentifierExpression>>&
 }
 
 
-// 리터럴 기본값은 값으로 굳혀 VM이 바로 채운다. 그 밖의 식은 함수 앞머리에서 계산하므로 호출할 때마다 새로 만들고,
+static bool fitsDeclaredType(const Object& value, const string& typeName) {
+    const bool optional = typeName.ends_with('?');
+    if (value.type == ObjectType::NULL_OBJ) {
+        return optional;
+    }
+    return matchesTypeName(value, optional ? typeName.substr(0, typeName.size() - 1) : typeName);
+}
+
+
+// 타입에 맞는 리터럴 기본값은 값으로 굳혀 VM이 바로 채운다. 그 밖의 식은 함수 앞머리에서 계산하므로 호출할 때마다 새로 만들고,
 // 바깥 변수와 앞에 적은 매개변수를 쓸 수 있다.
 void Compiler::compileDefaultValues(const vector<shared_ptr<Expression>>& defaults) {
     auto& fn = chunk();
@@ -543,15 +566,17 @@ void Compiler::compileDefaultValues(const vector<shared_ptr<Expression>>& defaul
     const size_t firstSlot = current->locals.size() - static_cast<size_t>(fn.arity);
     for (size_t i = 0; i < defaults.size(); i++) {
         if (!defaults[i]) {
+            fn.defaultCount = 0; // 뒤에 꼭 넘겨야 하는 매개변수가 있으면 앞의 기본값은 쓰이지 않는다
             continue;
         }
         fn.defaultCount++;
-        fn.defaultValues[i] = literalValue(defaults[i].get());
-        if (fn.defaultValues[i]) {
+        const auto slot = static_cast<uint16_t>(firstSlot + i);
+        const auto literal = literalValue(defaults[i].get());
+        if (literal && fitsDeclaredType(*literal, current->locals[slot].typeName)) {
+            fn.defaultValues[i] = literal;
             continue;
         }
 
-        const auto slot = static_cast<uint16_t>(firstSlot + i);
         chunk().emitOpAndUint16(OpCode::OP_JUMP_IF_PASSED, slot, defaults[i]->line);
         chunk().emitByte(0xff, 0);
         chunk().emitByte(0xff, 0);
@@ -567,7 +592,8 @@ void Compiler::compileDefaultValues(const vector<shared_ptr<Expression>>& defaul
             current->locals[k].name = hidden[k - slot];
         }
         if (const string& typeName = current->locals[slot].typeName; !typeName.empty()) {
-            chunk().emitOpAndUint16(OpCode::OP_ASSIGN_CHECK, identifierConstant(typeName), defaults[i]->line);
+            emitDeclCheck(
+                typeName, current->locals[slot].name, valueSourceOf(defaults[i].get()), defaults[i]->line);
         }
         chunk().emitOpAndUint16(OpCode::OP_SET_LOCAL, slot, 0);
         chunk().emitOp(OpCode::OP_POP, 0);

@@ -74,6 +74,9 @@ std::shared_ptr<Object> Replace::function(const std::vector<std::shared_ptr<Obje
     if (!str || !target || !replacement) {
         throw runtime_error("치환 함수의 인자는 모두 문자열이어야 합니다.");
     }
+    if (target->value.empty()) {
+        throw runtime_error("치환 함수의 두 번째 인자는 빈 문자열일 수 없습니다.");
+    }
     string result = str->value;
     size_t pos = 0;
     while ((pos = result.find(target->value, pos)) != string::npos) {
@@ -85,7 +88,8 @@ std::shared_ptr<Object> Replace::function(const std::vector<std::shared_ptr<Obje
 
 std::shared_ptr<Object> Trim::function(const std::vector<std::shared_ptr<Object>>& parameters) {
     if (parameters.size() != 1) {
-        throw runtime_error("자르기 함수는 인자를 1개만 받습니다.");
+        throw runtime_error(
+            "자르기 함수는 인자를 1개만 받고 양쪽 공백을 지웁니다. 글의 일부는 글[0:2]처럼 꺼냅니다.");
     }
     auto* str = dynamic_cast<String*>(parameters[0].get());
     if (!str) throw runtime_error("자르기 함수의 인자는 문자열이어야 합니다.");

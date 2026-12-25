@@ -437,7 +437,7 @@ TEST_F(ReplTest, booleanTypeMismatchTest) {
 
     string output = runRepl(user_input);
 
-    EXPECT_NE(output.find("일치하지 않습니다"), std::string::npos);
+    EXPECT_NE(output.find("'x'은(는) 논리인데 정수 값을 넣었습니다."), std::string::npos) << output;
 }
 
 
@@ -462,6 +462,17 @@ TEST_F(ReplTest, importTest) {
     std::remove(tmpFile.c_str());
 }
 
+
+TEST_F(ReplTest, MissingImportFailsEveryTime) {
+    const string attempt = "가져오기 \"없는파일.hik\"\n";
+    const string failure = "Error: [줄 1] 파일을 열 수 없습니다: 없는파일.hik\n";
+    for (const bool useVM : {true, false}) {
+        const string output = runRepl(attempt + attempt + "종료하기\n", useVM);
+        const auto first    = output.find(failure);
+        ASSERT_NE(first, string::npos) << output;
+        EXPECT_NE(output.find(failure, first + failure.size()), string::npos) << output;
+    }
+}
 
 // ===== Stage 1 Tests =====
 
@@ -1887,15 +1898,13 @@ TEST_F(ReplTest, indexAssignmentHashMap) {
 TEST_F(ReplTest, VariableInitTypeCheck) {
     string user_input = "정수 x = \"hello\"\n종료하기\n";
     auto output       = runRepl(user_input);
-    EXPECT_TRUE(output.find("자료형") != string::npos || output.find("일치") != string::npos)
-        << "Expected type error, got: " << output;
+    EXPECT_NE(output.find("'x'은(는) 정수인데 문자 값을 넣었습니다."), string::npos) << output;
 }
 
 TEST_F(ReplTest, VariableReassignTypeCheck) {
     string user_input = "정수 x = 10\nx = \"hello\"\n종료하기\n";
     auto output       = runRepl(user_input);
-    EXPECT_TRUE(output.find("형식") != string::npos || output.find("일치") != string::npos)
-        << "Expected type error, got: " << output;
+    EXPECT_NE(output.find("'x'은(는) 정수인데 문자 값을 넣었습니다."), string::npos) << output;
 }
 
 TEST_F(ReplTest, OptionalAllowsNull) {
@@ -2032,4 +2041,10 @@ TEST(ReplFileModeTest, RuntimeErrorShowsLineAndSource) {
     auto result = test_helper::runSourceFile("출력(\"앞\")\n정수 x = 1 / 0\n", /*useVM=*/true, TypeCheckMode::Off);
 
     EXPECT_EQ(result.output, "앞\n[2행] 에러: 0으로 나눌 수 없습니다.\n  정수 x = 1 / 0\n");
+}
+
+TEST_F(ReplTest, ShowsValuesWithoutWarningThatTheyAreDiscarded) {
+    testing::internal::CaptureStderr();
+    runRepl("배열 점수 = [3, 1]\n만약 참 라면:\n    점수를 정렬\n    길이\n\n점수를 정렬\n종료하기\n");
+    EXPECT_EQ(testing::internal::GetCapturedStderr(), "");
 }

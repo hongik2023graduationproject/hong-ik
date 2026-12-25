@@ -32,7 +32,7 @@ void VM::opBuildHashMap() {
     for (auto it = pairs.rbegin(); it != pairs.rend(); ++it) {
         auto* strKey = dynamic_cast<String*>(it->first.get());
         if (!strKey) {
-            throw RuntimeException("사전의 키는 문자열이어야 합니다.", currentLine());
+            throw RuntimeException(kDictionaryKeyMessage, currentLine());
         }
         hashmap->pairs[strKey->value] = it->second;
     }
@@ -99,22 +99,20 @@ void VM::opIndexGet() {
     if (auto* arr = colObj ? dynamic_cast<Array*>(colObj) : nullptr) {
         long long idxVal;
         if (!vmIndexAsInt(index, idxVal)) {
-            throw RuntimeException("배열 인덱스는 정수여야 합니다.", currentLine());
+            throw RuntimeException(indexTypeMessage("배열"), currentLine());
         }
         long long actualIdx = idxVal;
         if (actualIdx < 0) {
             actualIdx = static_cast<long long>(arr->elements.size()) + actualIdx;
         }
         if (actualIdx < 0 || actualIdx >= static_cast<long long>(arr->elements.size())) {
-            throw RuntimeException("배열의 범위 밖 인덱스입니다: 인덱스 " + to_string(idxVal) + ", 배열 크기 "
-                                       + to_string(arr->elements.size()),
-                currentLine());
+            throw RuntimeException(indexRangeMessage("배열", idxVal, arr->elements.size()), currentLine());
         }
         push(VMValue::fromObject(arr->elements[actualIdx]));
     } else if (auto* str = colObj ? dynamic_cast<String*>(colObj) : nullptr) {
         long long idxVal;
         if (!vmIndexAsInt(index, idxVal)) {
-            throw RuntimeException("문자열 인덱스는 정수여야 합니다.", currentLine());
+            throw RuntimeException(indexTypeMessage("문자열"), currentLine());
         }
         const auto& cps     = str->codePoints();
         long long len       = static_cast<long long>(cps.size());
@@ -123,15 +121,13 @@ void VM::opIndexGet() {
             actualIdx = len + actualIdx;
         }
         if (actualIdx < 0 || actualIdx >= len) {
-            throw RuntimeException(
-                "문자열의 범위 밖 인덱스입니다: 인덱스 " + to_string(idxVal) + ", 문자열 길이 " + to_string(len),
-                currentLine());
+            throw RuntimeException(indexRangeMessage("문자열", idxVal, cps.size()), currentLine());
         }
         push(VMValue::Obj(make_shared<String>(cps[actualIdx])));
     } else if (auto* hm = colObj ? dynamic_cast<HashMap*>(colObj) : nullptr) {
         String* key = index.isObject() ? dynamic_cast<String*>(index.asObject().get()) : nullptr;
         if (!key) {
-            throw RuntimeException("사전 키는 문자열이어야 합니다.", currentLine());
+            throw RuntimeException(kDictionaryKeyMessage, currentLine());
         }
         auto it = hm->pairs.find(key->value);
         if (it == hm->pairs.end()) {
@@ -141,14 +137,12 @@ void VM::opIndexGet() {
     } else if (auto* tup = colObj ? dynamic_cast<Tuple*>(colObj) : nullptr) {
         long long idxVal;
         if (!vmIndexAsInt(index, idxVal)) {
-            throw RuntimeException("튜플 인덱스는 정수여야 합니다.", currentLine());
+            throw RuntimeException(indexTypeMessage("튜플"), currentLine());
         }
         const auto size           = static_cast<long long>(tup->elements.size());
         const long long actualIdx = idxVal < 0 ? idxVal + size : idxVal;
         if (actualIdx < 0 || actualIdx >= size) {
-            throw RuntimeException(
-                "튜플의 범위 밖 인덱스입니다: 인덱스 " + to_string(idxVal) + ", 튜플 크기 " + to_string(size),
-                currentLine());
+            throw RuntimeException(indexRangeMessage("튜플", idxVal, tup->elements.size()), currentLine());
         }
         push(VMValue::fromObject(tup->elements[actualIdx]));
     } else {
@@ -164,22 +158,20 @@ void VM::opIndexSet() {
     if (auto* arr = colObj ? dynamic_cast<Array*>(colObj) : nullptr) {
         long long idxVal;
         if (!vmIndexAsInt(index, idxVal)) {
-            throw RuntimeException("배열 인덱스는 정수여야 합니다.", currentLine());
+            throw RuntimeException(indexTypeMessage("배열"), currentLine());
         }
         long long actualIdx = idxVal;
         if (actualIdx < 0) {
             actualIdx += static_cast<long long>(arr->elements.size());
         }
         if (actualIdx < 0 || actualIdx >= static_cast<long long>(arr->elements.size())) {
-            throw RuntimeException("배열의 범위 밖 인덱스입니다: 인덱스 " + to_string(idxVal) + ", 배열 크기 "
-                                       + to_string(arr->elements.size()),
-                currentLine());
+            throw RuntimeException(indexRangeMessage("배열", idxVal, arr->elements.size()), currentLine());
         }
         arr->elements[actualIdx] = value.toObject(); // 원소 저장은 Object — 후보 ③(별도 사이클) 전까지 유지
     } else if (auto* hm = colObj ? dynamic_cast<HashMap*>(colObj) : nullptr) {
         String* key = index.isObject() ? dynamic_cast<String*>(index.asObject().get()) : nullptr;
         if (!key) {
-            throw RuntimeException("사전 키는 문자열이어야 합니다.", currentLine());
+            throw RuntimeException(kDictionaryKeyMessage, currentLine());
         }
         hm->pairs[key->value] = value.toObject();
     } else {

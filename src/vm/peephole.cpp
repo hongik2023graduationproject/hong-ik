@@ -25,29 +25,31 @@ namespace {
         case OpCode::OP_BUILD_TUPLE:
         case OpCode::OP_UNPACK:
         case OpCode::OP_GET_MEMBER:
-        case OpCode::OP_SET_MEMBER:
         case OpCode::OP_TRY_BEGIN:
         case OpCode::OP_ITER_NEXT:
         case OpCode::OP_INTERPOLATE:
         case OpCode::OP_TYPE_CHECK:
-        case OpCode::OP_DECL_CHECK:
-        case OpCode::OP_ASSIGN_CHECK:
         case OpCode::OP_IMPORT:
         case OpCode::OP_SET_LOCAL_POP:
         case OpCode::OP_SET_GLOBAL_POP:
         case OpCode::OP_SET_UPVALUE_POP:
-        case OpCode::OP_SET_MEMBER_POP:
             return 2;
-        case OpCode::OP_CALL:
         case OpCode::OP_SLICE:
+        case OpCode::OP_RANGE_PART_CHECK:
             return 1;
+        case OpCode::OP_CALL:
+        case OpCode::OP_CALL_WITH_PARTICLES:
+        case OpCode::OP_SET_MEMBER:
+        case OpCode::OP_SET_MEMBER_POP:
         case OpCode::OP_INVOKE:
         case OpCode::OP_INVOKE_PARENT:
         case OpCode::OP_RANGE_CONTINUES:
             return 3; // uint16 + uint8
         case OpCode::OP_JUMP_IF_PASSED: // uint16 slot + uint16 offset
-        case OpCode::OP_POSSESS:        // uint16 nameIdx + uint16 offset
+        case OpCode::OP_POSSESS: // uint16 nameIdx + uint16 offset
             return 4;
+        case OpCode::OP_DECL_CHECK:
+            return 5; // uint16 + uint16 + uint8
         case OpCode::OP_CLOSURE:
             return -1; // uint16 constIdx + uint8 count + count * (uint8 + uint16)
         case OpCode::OP_NULL:

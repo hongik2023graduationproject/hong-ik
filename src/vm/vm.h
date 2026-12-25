@@ -1,10 +1,10 @@
 #ifndef VM_H
 #define VM_H
 
-#include "runtime/io_interface.h"
 #include "runtime/built_in.h"
-#include "runtime/object.h"
 #include "runtime/execution_limiter.h"
+#include "runtime/io_interface.h"
+#include "runtime/object.h"
 #include "vm/chunk.h"
 #include "vm/opcode.h"
 #include "vm/vm_value.h"
@@ -70,7 +70,7 @@ public:
     std::shared_ptr<Object> Execute(std::shared_ptr<CompiledFunction> topLevel);
 
 private:
-    static constexpr size_t STACK_MAX  = 65536;
+    static constexpr size_t STACK_MAX    = 65536;
     static constexpr size_t FRAMES_MAX   = 1000;
     static constexpr int NESTED_RUNS_MAX = 200; // 고차 함수의 콜백은 C++ 스택을 쓴다
 
@@ -115,6 +115,8 @@ private:
     // 명령 읽기
     uint8_t readByte();
     uint16_t readUint16();
+    const std::string& nameAt(uint16_t index);
+    const std::string& readName();
     CallFrame& currentFrame();
 
     // 이항 연산
@@ -134,8 +136,8 @@ private:
     void opAssertBool();
     void opRangeCheck();
     void opTypeCheck();
-    void checkDeclaredType(const char* mismatchMessage);
-    void checkDeclaredType(const std::string& declared, const char* mismatchMessage);
+    void opDeclCheck();
+    void opRangePartCheck();
 
     // 점프, 반복, 예외 처리 (vm_control.cpp)
     void opJump();
@@ -153,6 +155,7 @@ private:
     void opGetGlobal();
     std::vector<std::string> variableNames();
     std::vector<std::string> knownNames();
+    bool isDeclaredFunction(const std::string& name) const;
     void opSetGlobal();
     void opDefineGlobal();
     void opClosure();
@@ -164,12 +167,14 @@ private:
 
     // 호출과 반환 (vm_calls.cpp)
     void opCall();
-    void call(uint8_t argCount);
+    void opCallWithParticles();
+    void call(uint8_t argCount, const std::string& name = "");
     void callBuiltin(Builtin* builtin, uint8_t argCount);
     std::shared_ptr<Object> runBuiltin(Builtin* builtin);
     std::shared_ptr<Object> runHigherOrder(HigherOrderBuiltin::Kind kind, std::vector<std::shared_ptr<Object>> args);
     void callFunction(CompiledFunction* fn, uint8_t argCount, Closure* closure);
-    void checkArgumentTypes(CompiledFunction* fn);
+    // method: 메서드를 부를 때만 그 이름
+    void checkArgumentTypes(CompiledFunction* fn, const char* callee, const std::string* method = nullptr);
     void pushFrame(CallFrame frame);
     std::optional<std::shared_ptr<Object>> opReturn();
     void opYield();
