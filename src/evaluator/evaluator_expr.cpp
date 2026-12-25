@@ -772,9 +772,6 @@ shared_ptr<Object> Evaluator::evalMethodCall(
             if (instance->classDef->methodNames[i] == method) {
                 auto* fn = instance->classDef->methods[i].get();
 
-                checkArguments("메서드 '" + method + "'", "메서드 '" + method + "'", fn->parameterTypes, fn->parameters,
-                    fn->parameterOptionals, fn->defaultValues, fn->env.get(), fn->source, arguments);
-
                 auto methodEnv = make_shared<Environment>(fn->env);
                 methodEnv->Set("자기", self);
                 const ClassDef* definingClass = instance->classDef.get();
@@ -784,6 +781,8 @@ shared_ptr<Object> Evaluator::evalMethodCall(
                     definingClass = definingClass->parent.get();
                 }
                 bindParent(methodEnv.get(), self, definingClass);
+                checkArguments("메서드 '" + method + "'", "메서드 '" + method + "'", fn->parameterTypes, fn->parameters,
+                    fn->parameterOptionals, fn->defaultValues, methodEnv.get(), fn->source, arguments);
 
                 for (size_t j = 0; j < fn->parameters.size(); j++) {
                     methodEnv->Declare(

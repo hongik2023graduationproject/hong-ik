@@ -346,10 +346,6 @@ void Evaluator::fillFieldDefaults(const shared_ptr<Instance>& instance) {
 // 새 인스턴스를 만들 때와 '부모.생성(…)'이 함께 쓴다. classDef는 생성자를 찾을 클래스, self는 채울 객체다.
 void Evaluator::runConstructor(
     const ClassDef& classDef, const shared_ptr<Instance>& self, vector<shared_ptr<Object>> arguments) {
-    checkArguments("생성자", "'" + classDef.name + "' 생성자", classDef.constructorParamTypes,
-        classDef.constructorParams, classDef.constructorParamOptionals, classDef.constructorDefaults,
-        classDef.env.get(), classDef.source, arguments);
-
     auto constructorEnv = make_shared<Environment>(classDef.env);
     constructorEnv->Set("자기", self);
     const ClassDef* definingClass = &classDef;
@@ -357,6 +353,9 @@ void Evaluator::runConstructor(
         definingClass = definingClass->parent.get();
     }
     bindParent(constructorEnv.get(), self, definingClass);
+    checkArguments("생성자", "'" + classDef.name + "' 생성자", classDef.constructorParamTypes,
+        classDef.constructorParams, classDef.constructorParamOptionals, classDef.constructorDefaults,
+        constructorEnv.get(), classDef.source, arguments);
     for (size_t i = 0; i < arguments.size(); i++) {
         constructorEnv->Declare(classDef.constructorParams[i]->name, arguments[i],
             classDef.constructorParamTypes[i]->text, classDef.constructorParamOptionals[i]);

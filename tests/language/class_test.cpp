@@ -327,3 +327,19 @@ TEST(FieldDefaultTest, ImportedDefaultNamesItsFile) {
     }
     std::remove(file.c_str());
 }
+
+TEST(FieldDefaultTest, ParameterDefaultsReadFields) {
+    expectSameOutputOnBoth(R"(클래스 가:
+    정수 a = 3
+    생성(정수 b = 자기.a + 1):
+        자기.a = b
+    함수 셋() -> 정수:
+        리턴 3
+클래스 나 < 가:
+    함수 더하기(정수 x = 자기.a, 정수 y = 부모.셋()) -> 정수:
+        리턴 x + y
+나 x = 나()
+출력(x.a, x.더하기(), x.더하기(1))
+)",
+        "4 7 4\n");
+}
