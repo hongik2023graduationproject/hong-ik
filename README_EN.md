@@ -90,7 +90,7 @@ x = 3               // an Optional can also hold a regular value
 // 정수 y = 없음    // error: '없음' cannot be assigned to a non-optional variable
 ```
 
-Check an Optional before using it. The type checker treats `x` as a plain value in the body of `만약 x != 없음 라면:`, on the right side of `x != 없음 && x > 3`, and after a check for `없음` that leaves with `리턴`, `계속`, `중단`, or `오류내기`. Assigning to `x` again ends this.
+Check an Optional before using it. The type checker treats `x` as a plain value in the body of `만약 x != 없음 라면:`, on the right side of `x != 없음 && x > 3`, and after a check for `없음` that leaves with `리턴`, `계속`, `중단`, or `오류내기`. Filling it instead, as in `x = 3`, works too. Assigning a value that may be `없음` to `x` ends this.
 
 ```
 함수 다음수(정수? n) -> 정수:
@@ -423,7 +423,7 @@ Inside a method, `부모` (parent/super) calls the parent class's method.
 ```
 가져오기 "파일명.hik"    // import "filename.hik"
 ```
-`가져오기` is allowed only at the top level. Inside a function or a block such as `시도`, it is an error.
+`가져오기` is allowed only at the top level. Inside a function or a block such as `시도`, it is an error. Declaring a variable with a name that the imported file already declared is also an error.
 
 ### Indentation and Comments
 Blocks are indented in steps of 4 spaces, and a tab counts as 4. A line whose indentation is not a multiple of 4 is an error. Blank lines, comment-only lines, and lines inside brackets are not checked.
