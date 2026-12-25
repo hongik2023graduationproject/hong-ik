@@ -832,6 +832,23 @@ shared_ptr<MatchStatement> Parser::parseMatchStatement() {
     return statement;
 }
 
+// 다른 언어처럼 적은 상속: 고양이(동물), 고양이 상속 동물, 고양이 extends 동물, 고양이: 동물. current_token은 이름 다음
+// 토큰
+void Parser::rejectForeignInheritance(const string& child) const {
+    if (current_token == nullptr || next_token == nullptr || next_token->type != TokenType::IDENTIFIER
+        || next_next_token == nullptr) {
+        return;
+    }
+    const TokenType after    = next_next_token->type;
+    const bool endsLine      = after == TokenType::COLON || after == TokenType::NEW_LINE;
+    const bool inParentheses = current_token->type == TokenType::LPAREN && after == TokenType::RPAREN;
+    const bool followsWord   = endsLine && (current_token->text == "상속" || current_token->text == "extends");
+    const bool followsColon  = endsLine && current_token->type == TokenType::COLON;
+    if (inParentheses || followsWord || followsColon) {
+        throw errorAt(*current_token, "상속은 '<'로 적습니다. (예: 클래스 " + child + " < " + next_token->text + ":)");
+    }
+}
+
 // 클래스 이름:
 //     타입 필드명
 //     타입 필드명 = 기본값
@@ -849,6 +866,7 @@ shared_ptr<ClassStatement> Parser::parseClassStatement() {
     statement->name      = current_token->text;
     statement->nameToken = current_token;
     skipToken(TokenType::IDENTIFIER);
+    rejectForeignInheritance(statement->name);
 
     // 상속: 클래스 자식 < 부모:
     if (current_token != nullptr && current_token->type == TokenType::LESS_THAN) {

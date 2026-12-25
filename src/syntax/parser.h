@@ -84,6 +84,7 @@ private:
     void rejectBrokenDeclaration(const InitializationStatement& declaration) const;
     void rejectBrokenName(const Token& name, TokenType expected) const;
     void rejectUntypedRange() const;
+    void rejectForeignInheritance(const std::string& child) const;
     void rejectUntypedElement(const Token& type) const;
     void rejectLoneParameter(const Token& word) const;
     void rejectNothingAsReturnType() const;

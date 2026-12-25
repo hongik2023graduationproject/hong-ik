@@ -49,6 +49,26 @@ TEST(ParseMessageTest, ClassIsDeclaredOnlyAtTheTop) {
     EXPECT_EQ(firstLine("클래스 A:\n    클래스 B:\n        정수 x\n"), onlyAtTheTop);
 }
 
+TEST(ParseMessageTest, InheritanceWrittenAsInOtherLanguagesShowsTheRightForm) {
+    const std::string animal = "클래스 동물:\n    정수 나이 = 1\n";
+    const std::string shown  = "[3행] 에러: 상속은 '<'로 적습니다. (예: 클래스 고양이 < 동물:)";
+    for (const std::string written : {"고양이(동물):", "고양이 상속 동물:", "고양이 extends 동물:", "고양이: 동물",
+             "고양이 : 동물:", "고양이(동물)", "고양이 extends 동물"}) {
+        EXPECT_EQ(firstLine(animal + "클래스 " + written + "\n    정수 수 = 2\n"), shown) << written;
+    }
+    EXPECT_EQ(firstLine("클래스 강아지(동물):\n    정수 수 = 2\n"),
+        "[1행] 에러: 상속은 '<'로 적습니다. (예: 클래스 강아지 < 동물:)");
+}
+
+TEST(ParseMessageTest, OtherBrokenClassLinesAreNotTakenForInheritance) {
+    EXPECT_EQ(firstLine("클래스 고양이(문자 이름):\n    정수 수\n"),
+        "[1행] 에러: 콜론(:)이 와야 할 자리에 여는 괄호 '('가 있습니다.");
+    EXPECT_EQ(
+        firstLine("클래스 고양이 < 동물\n    정수 수\n"), "[1행] 에러: 콜론(:)이 와야 할 자리에서 줄이 끝났습니다.");
+    EXPECT_EQ(
+        firstLine("클래스 고양이: 나이 = 3\n    정수 수\n"), "[1행] 에러: 줄 끝이 와야 할 자리에 '나이'가 있습니다.");
+}
+
 TEST(ParseMessageTest, ImportIsAllowedOnlyAtTheTop) {
     const std::string onlyAtTheTop = "[2행] 에러: 가져오기는 맨 바깥에서만 쓸 수 있습니다.";
     EXPECT_EQ(firstLine("함수 f():\n    가져오기 \"수.hik\"\n"), onlyAtTheTop);
