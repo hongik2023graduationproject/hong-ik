@@ -418,7 +418,7 @@ long long Lexer::rawInterpolationEnd(long long open) const {
     const auto size   = static_cast<long long>(characters.size());
     int brackets      = 0;
     bool hasRawQuotes = false;
-    for (long long i = open + 1; i < size && characters[i] != "\n"; i++) {
+    for (long long i = open + 1; i < size; i++) {
         const string& c = characters[i];
         if (c == "\\") {
             i++;

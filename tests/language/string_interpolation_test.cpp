@@ -352,6 +352,20 @@ TEST(InterpolationRunTest, RuntimeErrorInsideInterpolationIsCatchable) {
     expectSameOutputOnBoth(program, "잡힘\n");
 }
 
+TEST(InterpolationRunTest, QuotesAndLineBreaksTogether) {
+    expectSameOutputOnBoth("사전 d = {\"이름\": \"a\"}\n출력(\"{\n  d[\"이름\"]\n}\")\n"
+                           "출력(\"{대문자(\"a\")\n}\", \"{합치기([\"a\", \"b\"],\n  \"-\")}\")\n출력(\"끝\")\n",
+        "a\nA a-b\n끝\n");
+}
+
+// 깨지면: 짝 없는 '{'가 든 문자열이 아래 줄의 코드까지 삼킨다.
+TEST(InterpolationRunTest, UnpairedBraceDoesNotReachTheNextString) {
+    expectSameOutputOnBoth("문자 값 = \"ㄱ\"\n출력(\"{(\")\n출력(\"가\")\n출력(\")}\")\n"
+                           "출력(\"{[\" + 값 + \"]}\")\n출력(\"{[\",\n  \"나\", \"]}\")\n"
+                           "출력(\"처음 {(\n둘째\", 값)\n출력(\"){}}\")\n",
+        "{(\n가\n)}\n{[ㄱ]}\n{[ 나 ]}\n처음 {(\n둘째 ㄱ\n){}}\n");
+}
+
 // ───────────────────────────── 타입 검사기 ─────────────────────────────
 
 TEST(InterpolationTypeCheckTest, NoFalseWarningsForTypicalUse) {
