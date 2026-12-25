@@ -1,5 +1,7 @@
 #include "run_source_helper.h"
 #include <algorithm>
+#include <cstdio>
+#include <fstream>
 
 using test_helper::expectSameOutputOnBoth;
 using test_helper::runSourceFile;
@@ -260,4 +262,37 @@ TEST(ErrorMessageTest, EndlessRecursionAsksForAStoppingCondition) {
     expectSameErrorOnBoth("함수 f(정수 n):\n    f(n + 1)\nf(0)\n", "[2행] 에러: " + deep + "\n      f(n + 1)\n");
     expectSameErrorOnBoth(
         "함수 f(정수 n):\n    매핑([n], f)\nf(0)\n", "[2행] 에러: " + deep + "\n      매핑([n], f)\n");
+}
+
+TEST(ErrorMessageTest, WrongDefaultInAnImportedFileNamesThatFile) {
+    const std::string file = "wrong_default.hik";
+    std::ofstream(file) << "함수 f(정수 나이 = \"12\"):\n    출력(나이)\n"
+                           "클래스 반:\n    생성(실수 평균 = 5 / 2):\n        출력(평균)\n"
+                           "    함수 나누기(정수 몫 = 1 / 0):\n        출력(몫)\n"
+                           "함수 부르기(함수 일):\n    일()\n";
+    const std::string import = "가져오기 \"" + file + "\"\n";
+    const std::string named  = "Error: [" + file + " 줄 ";
+    const std::string text   = "'나이'는 정수인데 문자 값을 넣었습니다. 정수변환(값)으로 바꾸세요.";
+    expectSameErrorOnBoth(import + "f()\n", named + "1] " + text + "\n");
+    expectSameErrorOnBoth(
+        import + "반()\n", named
+                               + "4] '평균'은 실수인데 정수 값을 넣었습니다. 정수끼리 나누면 소수점 아래를 버립니다. "
+                                 "/ 2.0이나 / 실수변환(값)처럼 실수로 나누세요.\n");
+    expectSameErrorOnBoth(import + "반(1.0).나누기()\n", "1.0\n" + named + "6] 0으로 나눌 수 없습니다.\n");
+    expectSameErrorOnBoth(import + "함수 g(정수 나이 = \"12\"):\n    출력(나이)\n부르기(g)\n",
+        "[2행] 에러: " + text + "\n  함수 g(정수 나이 = \"12\"):\n");
+    std::remove(file.c_str());
+}
+
+TEST(ErrorMessageTest, OperatorsThatDoNotFitTheTypeNameBothSides) {
+    const std::string wrong = ": 좌항과 우항의 타입을 연산할 수 없습니다.";
+    expectLastLineError("출력(\"가\" - \"나\")", "문자 - 문자" + wrong);
+    expectLastLineError("출력(참 < 거짓)", "논리 < 논리" + wrong);
+    expectLastLineError("출력(2.5 & 1.5)", "실수 & 실수" + wrong);
+    expectLastLineError("출력(3 | 1.5)", "정수 | 실수" + wrong);
+    expectLastLineError("출력(1.5 & 3)", "실수 & 정수" + wrong);
+}
+
+TEST(ErrorMessageTest, UndeclaredIndexIsNotTakenForAFunction) {
+    expectLastLineError("출력(index)", "'index'을(를) 찾을 수 없습니다. 먼저 선언했는지, 이름이 맞는지 확인하세요.");
 }

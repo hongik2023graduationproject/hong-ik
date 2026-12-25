@@ -380,26 +380,9 @@ shared_ptr<Object> Evaluator::evalInfixExpression(Token* token, shared_ptr<Objec
     if (left->type == ObjectType::INTEGER && right->type == ObjectType::INTEGER) {
         return evalIntegerInfixExpression(token, left, right);
     }
-    if (left->type == ObjectType::FLOAT && right->type == ObjectType::FLOAT) {
-        auto* lf = dynamic_cast<Float*>(left.get());
-        auto* rf = dynamic_cast<Float*>(right.get());
-        if (lf && rf) {
-            return evalFloatInfixExpression(token, lf->value, rf->value);
-        }
-    }
-    if (left->type == ObjectType::INTEGER && right->type == ObjectType::FLOAT) {
-        auto* li = dynamic_cast<Integer*>(left.get());
-        auto* rf = dynamic_cast<Float*>(right.get());
-        if (li && rf) {
-            return evalFloatInfixExpression(token, static_cast<double>(li->value), rf->value);
-        }
-    }
-    if (left->type == ObjectType::FLOAT && right->type == ObjectType::INTEGER) {
-        auto* lf = dynamic_cast<Float*>(left.get());
-        auto* ri = dynamic_cast<Integer*>(right.get());
-        if (lf && ri) {
-            return evalFloatInfixExpression(token, lf->value, static_cast<double>(ri->value));
-        }
+    const auto isNumber = [](ObjectType type) { return type == ObjectType::INTEGER || type == ObjectType::FLOAT; };
+    if (isNumber(left->type) && isNumber(right->type)) {
+        return evalFloatInfixExpression(token, left, right);
     }
     if (left->type == ObjectType::BOOLEAN && right->type == ObjectType::BOOLEAN) {
         return evalBooleanInfixExpression(token, left, right);
@@ -481,7 +464,15 @@ shared_ptr<Object> Evaluator::evalIntegerInfixExpression(
     throw RuntimeException("정수 연산을 지원하지 않는 연산자입니다.", token->line);
 }
 
-shared_ptr<Object> Evaluator::evalFloatInfixExpression(Token* token, double lv, double rv) {
+shared_ptr<Object> Evaluator::evalFloatInfixExpression(
+    Token* token, shared_ptr<Object> left, shared_ptr<Object> right) {
+    const auto toDouble = [](const Object& number) {
+        auto* integer = dynamic_cast<const Integer*>(&number);
+        return integer ? static_cast<double>(integer->value) : static_cast<const Float&>(number).value;
+    };
+    const double lv = toDouble(*left);
+    const double rv = toDouble(*right);
+
     if (token->type == TokenType::PLUS) {
         return make_shared<Float>(lv + rv);
     }
@@ -525,7 +516,7 @@ shared_ptr<Object> Evaluator::evalFloatInfixExpression(Token* token, double lv, 
         return make_shared<Boolean>(lv >= rv);
     }
 
-    throw RuntimeException("실수 연산을 지원하지 않는 연산자입니다.", token->line);
+    throw RuntimeException(operandTypeMessage(left->type, token->text, right->type), token->line);
 }
 
 shared_ptr<Object> Evaluator::evalBooleanInfixExpression(
@@ -549,7 +540,7 @@ shared_ptr<Object> Evaluator::evalBooleanInfixExpression(
         return make_shared<Boolean>(lb->value != rb->value);
     }
 
-    throw RuntimeException("논리 연산을 지원하지 않는 연산자입니다.", token->line);
+    throw RuntimeException(operandTypeMessage(left->type, token->text, right->type), token->line);
 }
 
 shared_ptr<Object> Evaluator::evalStringInfixExpression(
@@ -583,7 +574,7 @@ shared_ptr<Object> Evaluator::evalStringInfixExpression(
         return make_shared<Boolean>(ls->value >= rs->value);
     }
 
-    throw RuntimeException("문자열 연산을 지원하지 않는 연산자입니다.", token->line);
+    throw RuntimeException(operandTypeMessage(left->type, token->text, right->type), token->line);
 }
 
 shared_ptr<Object> Evaluator::evalIndexExpression(shared_ptr<Object> left, shared_ptr<Object> index) {
@@ -782,7 +773,7 @@ shared_ptr<Object> Evaluator::evalMethodCall(
                 auto* fn = instance->classDef->methods[i].get();
 
                 checkArguments("메서드 '" + method + "'", "메서드 '" + method + "'", fn->parameterTypes, fn->parameters,
-                    fn->parameterOptionals, fn->defaultValues, fn->env.get(), arguments);
+                    fn->parameterOptionals, fn->defaultValues, fn->env.get(), fn->source, arguments);
 
                 auto methodEnv = make_shared<Environment>(fn->env);
                 methodEnv->Set("자기", self);

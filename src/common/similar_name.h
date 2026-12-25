@@ -92,7 +92,6 @@ namespace similar_name {
             {"contains", "포함"},
             {"includes", "포함"},
             {"find", "찾기"},
-            {"index", "찾기"},
             {"indexOf", "찾기"},
             {"reverse", "뒤집기"},
             {"reversed", "뒤집기"},

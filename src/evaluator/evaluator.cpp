@@ -124,7 +124,7 @@ shared_ptr<Object> Evaluator::applyFunction(
     shared_ptr<Object> function, std::vector<shared_ptr<Object>> arguments, const string& name) {
     if (auto* fn = dynamic_cast<Function*>(function.get())) {
         checkArguments("함수", functionLabel(fn->name), fn->parameterTypes, fn->parameters, fn->parameterOptionals,
-            fn->defaultValues, fn->env.get(), arguments);
+            fn->defaultValues, fn->env.get(), fn->source, arguments);
 
         auto extended_env = extendFunctionEnvironment(fn, arguments);
 
@@ -329,7 +329,7 @@ void Evaluator::runConstructor(
     const ClassDef& classDef, const shared_ptr<Instance>& self, vector<shared_ptr<Object>> arguments) {
     checkArguments("생성자", "'" + classDef.name + "' 생성자", classDef.constructorParamTypes,
         classDef.constructorParams, classDef.constructorParamOptionals, classDef.constructorDefaults,
-        classDef.env.get(), arguments);
+        classDef.env.get(), classDef.source, arguments);
 
     auto constructorEnv = make_shared<Environment>(classDef.env);
     constructorEnv->Set("자기", self);
@@ -359,7 +359,8 @@ void Evaluator::runConstructor(
 // 넘긴 인자의 개수와 타입을 확인하고 빠진 인자를 기본값으로 채운다.
 void Evaluator::checkArguments(const string& callee, const string& label, const vector<shared_ptr<Token>>& types,
     const vector<shared_ptr<IdentifierExpression>>& names, const vector<bool>& optionals,
-    const vector<shared_ptr<Expression>>& defaults, Environment* definitionEnv, vector<shared_ptr<Object>>& arguments) {
+    const vector<shared_ptr<Expression>>& defaults, Environment* definitionEnv, const string& source,
+    vector<shared_ptr<Object>>& arguments) {
     const size_t given  = arguments.size();
     const auto required = static_cast<size_t>(
         ranges::find(defaults.rbegin(), defaults.rend(), nullptr).base() - defaults.begin())
@@ -388,9 +389,12 @@ void Evaluator::checkArguments(const string& callee, const string& label, const 
     }
     for (size_t i = given; i < types.size(); i++) {
         current_line = defaults[i]->line;
-        arguments.push_back(eval(defaults[i].get(), scope.get()));
-        checkDeclaredType(*arguments[i], types[i]->text, i < optionals.size() && optionals[i], names[i]->name,
-            valueSourceOf(defaults[i].get()));
+        arguments.push_back(runInSource(source, [&] {
+            auto value = eval(defaults[i].get(), scope.get());
+            checkDeclaredType(*value, types[i]->text, i < optionals.size() && optionals[i], names[i]->name,
+                valueSourceOf(defaults[i].get()));
+            return value;
+        }));
         scope->Set(names[i]->name, arguments[i]);
     }
     current_line = callLine;

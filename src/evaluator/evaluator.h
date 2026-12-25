@@ -85,7 +85,7 @@ private:
 
     std::shared_ptr<Object> evalIntegerInfixExpression(Token* token, std::shared_ptr<Object> left, std::shared_ptr<Object> right);
 
-    std::shared_ptr<Object> evalFloatInfixExpression(Token* token, double left_val, double right_val);
+    std::shared_ptr<Object> evalFloatInfixExpression(Token* token, std::shared_ptr<Object> left, std::shared_ptr<Object> right);
 
     std::shared_ptr<Object> evalBooleanInfixExpression(Token* token, std::shared_ptr<Object> left, std::shared_ptr<Object> right);
 
@@ -166,7 +166,7 @@ private:
         const std::vector<std::shared_ptr<Token>>& types,
         const std::vector<std::shared_ptr<IdentifierExpression>>& names, const std::vector<bool>& optionals,
         const std::vector<std::shared_ptr<Expression>>& defaults, Environment* definitionEnv,
-        std::vector<std::shared_ptr<Object>>& arguments);
+        const std::string& source, std::vector<std::shared_ptr<Object>>& arguments);
 
     // 제너레이터 관련
 
