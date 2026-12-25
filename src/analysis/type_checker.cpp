@@ -17,14 +17,16 @@ bool TypeChecker::Result::hasErrors() const {
                        [](const TypeDiagnostic& d) { return d.severity == Severity::ERROR; });
 }
 
-TypeChecker::TypeChecker() {
+TypeChecker::TypeChecker(Input input) : input_(input) {
     registerBuiltins();
 }
 
 TypeChecker::Result TypeChecker::check(const std::shared_ptr<Program>& program) {
     diagnostics_.clear();
     globalNarrowed_.clear(); // 앞 입력이 리턴이나 오류로 끝났어도 REPL은 다음 입력을 돌린다.
-    if (program) {
+    shownStatement_ = nullptr;
+    if (program && !program->statements.empty()) {
+        shownStatement_ = program->statements.back().get();
         checkStatements(program->statements);
     }
     return Result{diagnostics_};
@@ -124,7 +126,11 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
     }
 
     if (auto* exprStmt = dynamic_cast<ExpressionStatement*>(stmt.get())) {
+        const auto known = diagnostics_.size();
         inferExpression(exprStmt->expression);
+        if (input_ == Input::File && stmt.get() != shownStatement_ && diagnostics_.size() == known) {
+            checkDiscardedValue(exprStmt->expression);
+        }
         return;
     }
 
@@ -200,7 +206,9 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
 
     if (auto* tryCatch = dynamic_cast<TryCatchStatement*>(stmt.get())) {
         pushScope();  // 블록 스코프 (런타임 일관성 D2 통일 이후)
+        tryDepth_++;
         checkStatement(tryCatch->tryBody);
+        tryDepth_--;
         popScope();
         pushScope();
         declare(tryCatch->errorName, makeAny());
@@ -470,7 +478,7 @@ std::shared_ptr<Type> TypeChecker::typeFromToken(const std::shared_ptr<Token>& t
 
 void TypeChecker::registerBuiltins() {
     for (const auto& sig : kBuiltinSignatures) {
-        auto ret = sig.neverReturns ? makeNever() : sig.retIsAny ? makeAny() : makePrim(sig.retKind);
+        auto ret = sig.use == BuiltinUse::Raises ? makeNever() : sig.retIsAny ? makeAny() : makePrim(sig.retKind);
         globalTypes_[sig.name] =
             makeBuiltin(sig.name, sig.minArity, sig.maxArity, sig.skipArgTypeCheck, std::move(ret));
     }

@@ -46,6 +46,9 @@ void Repl::Run() {
         cout << "[알림] REPL에서는 strict 모드가 warn으로 동작합니다." << endl;
         typeCheckMode = TypeCheckMode::Warn;
     }
+    if (typeCheckMode != TypeCheckMode::Off) {
+        typeChecker = make_unique<TypeChecker>(TypeChecker::Input::Repl);
+    }
 
     vector<shared_ptr<Token>> tokens;
     int indent = 0;

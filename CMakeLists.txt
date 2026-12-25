@@ -69,6 +69,7 @@ set(HONGIK_CORE_SOURCES
         src/syntax/source.cpp
         src/analysis/type.cpp
         src/analysis/type_checker.cpp
+        src/analysis/type_checker_discard.cpp
         src/analysis/type_checker_expr.cpp
         src/analysis/type_checker_class.cpp
         src/runtime/environment.cpp

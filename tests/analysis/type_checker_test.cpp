@@ -1057,3 +1057,135 @@ TEST(TypeCheckerTest, NarrowingFromACaseGuardAppliesToItsBody) {
                                   "        출력(x + 2)\n");
     expectSingleDiagnostic(result, "TC501");
 }
+
+// 아무 일도 하지 않는 문장. 아래 소스는 모두 `출력(0)`으로 끝나 마지막 식의 예외에 걸리지 않는다.
+namespace {
+
+    void expectMessage(const std::string& source, const std::string& code, const std::string& message) {
+        TypeChecker tc;
+        auto result = checkSource(tc, source + "출력(0)\n");
+        SCOPED_TRACE(source);
+        expectSingleDiagnostic(result, code);
+        if (!result.diagnostics.empty()) {
+            EXPECT_EQ(result.diagnostics[0].message, message);
+        }
+    }
+
+    void expectNoWarning(const std::string& source) {
+        TypeChecker tc;
+        auto result = checkSource(tc, source + "출력(0)\n");
+        for (const auto& diagnostic : result.diagnostics) {
+            ADD_FAILURE() << source << diagnostic.message;
+        }
+    }
+
+} // namespace
+
+TEST(DiscardedResultTest, ShowsHowToKeepTheNewValue) {
+    const std::string scores = "배열 점수 = [3, 1, 2]\n";
+    expectMessage(scores + "점수를 정렬\n", "TC701",
+        "정렬은 새 배열을 돌려줍니다. 점수 = 점수를 정렬 처럼 담으세요.");
+    expectMessage(scores + "정렬(점수)\n", "TC701",
+        "정렬은 새 배열을 돌려줍니다. 점수 = 정렬(점수) 처럼 담으세요.");
+    expectMessage(scores + "점수.정렬()\n", "TC701",
+        "정렬은 새 배열을 돌려줍니다. 점수 = 점수.정렬() 처럼 담으세요.");
+    expectMessage("배열 arr = [3, 1]\narr을 정렬\n", "TC701",
+        "정렬은 새 배열을 돌려줍니다. arr = arr를 정렬 처럼 담으세요.");
+    expectMessage(scores + "점수의 뒤집기\n", "TC701",
+        "뒤집기는 새 배열을 돌려줍니다. 점수 = 점수의 뒤집기 처럼 담으세요.");
+    expectMessage(scores + "점수를 절대값으로 정렬\n", "TC701",
+        "정렬은 새 배열을 돌려줍니다. 점수 = 정렬(점수, …) 처럼 담으세요.");
+    expectMessage("문자 글 = \"가나\"\n글.치환(\"가\", \"나\")\n", "TC701",
+        "치환은 새 문자를 돌려줍니다. 글 = 글.치환(…) 처럼 담으세요.");
+    expectMessage("클래스 반:\n"
+                  "    배열 점수\n"
+                  "    생성():\n"
+                  "        자기.점수 = [2, 1]\n"
+                  "    함수 정리():\n"
+                  "        자기.점수를 정렬\n",
+        "TC701", "정렬은 새 배열을 돌려줍니다. 자기.점수 = 자기.점수를 정렬 처럼 담으세요.");
+}
+
+TEST(DiscardedResultTest, AsksToKeepOrPrintTheAnswer) {
+    expectMessage("정렬([3, 1])\n", "TC701", "정렬은 새 배열을 돌려줍니다. 변수에 담거나 출력하세요.");
+    expectMessage("배열 점수 = [3, 1]\n점수의 길이\n", "TC701",
+        "길이는 값을 돌려줄 뿐입니다. 변수에 담거나 출력하세요.");
+    expectMessage("문자 나이 = \"3\"\n정수변환(나이)\n", "TC701",
+        "정수변환은 값을 돌려줄 뿐입니다. 변수에 담거나 출력하세요.");
+}
+
+TEST(DiscardedResultTest, IsFoundInsideBlocksAndFunctions) {
+    expectMessage("배열 점수 = [3, 1]\n만약 참 라면:\n    점수를 정렬\n", "TC701",
+        "정렬은 새 배열을 돌려줍니다. 점수 = 점수를 정렬 처럼 담으세요.");
+    expectMessage("함수 f(배열 점수):\n    점수를 정렬\n", "TC701",
+        "정렬은 새 배열을 돌려줍니다. 점수 = 점수를 정렬 처럼 담으세요.");
+}
+
+TEST(DiscardedResultTest, LeavesCallsThatDoSomethingAlone) {
+    expectNoWarning("배열 a = [1, 2]\n"
+                    "사전 d = {\"가\": 1}\n"
+                    "a에 3을 추가\n"
+                    "삭제(a, 0)\n"
+                    "d에 \"나\"를 2로 설정\n"
+                    "입력(\"엔터를 누르세요\")\n"
+                    "난수(1, 6)\n"
+                    "매핑(a, 출력)\n"
+                    "걸러내기(a, 함수(정수 x) x > 1)\n"
+                    "줄이기(a, 함수(정수 x, 정수 y) x + y, 0)\n");
+}
+
+TEST(DiscardedResultTest, LeavesRedefinedNamesAlone) {
+    expectNoWarning("함수 정렬(배열 a):\n    추가(a, 1)\n배열 b = [1]\nb를 정렬\n정렬(b)\n");
+    expectNoWarning("함수 하기(배열 a):\n    a를 정렬\n함수 정렬(배열 a):\n    추가(a, 1)\n하기([1])\n");
+    expectNoWarning("가져오기 \"도구.hik\"\n배열 b = [1]\nb를 정렬\n");
+    expectNoWarning("클래스 상자:\n"
+                    "    함수 정렬():\n"
+                    "        출력(1)\n"
+                    "상자 b = 상자()\n"
+                    "b.정렬()\n"
+                    "b의 정렬\n");
+}
+
+TEST(DiscardedResultTest, LeavesAValueCheckedByTryAlone) {
+    expectNoWarning("시도:\n    정수변환(\"가\")\n실패 오류:\n    출력(\"숫자를 적으세요\")\n");
+}
+
+TEST(DiscardedResultTest, LeavesTheShownLastExpressionAlone) {
+    TypeChecker tc;
+    EXPECT_TRUE(checkSource(tc, "배열 점수 = [3, 1]\n점수를 정렬\n").diagnostics.empty());
+    TypeChecker tc2;
+    EXPECT_TRUE(checkSource(tc2, "함수 인사():\n    출력(1)\n인사\n").diagnostics.empty());
+}
+
+TEST(DiscardedResultTest, LeavesReplInputAlone) {
+    TypeChecker tc(TypeChecker::Input::Repl);
+    EXPECT_TRUE(checkSource(tc, "함수 인사():\n    출력(1)\n배열 점수 = [3, 1]\n").diagnostics.empty());
+    EXPECT_TRUE(checkSource(tc, "만약 참 라면:\n    점수를 정렬\n    인사\n").diagnostics.empty());
+}
+
+TEST(BareFunctionNameTest, ShowsHowToCallIt) {
+    expectMessage("함수 인사():\n    출력(1)\n인사\n", "TC702",
+        "함수 이름만 적으면 아무 일도 하지 않습니다. 부르려면 '인사()'로 적으세요.");
+    expectMessage("함수 인사(문자 누구 = \"나\"):\n    출력(누구)\n인사\n", "TC702",
+        "함수 이름만 적으면 아무 일도 하지 않습니다. 부르려면 '인사()'로 적으세요.");
+    expectMessage("함수 인사(문자 누구):\n    출력(누구)\n인사\n", "TC702",
+        "함수 이름만 적으면 아무 일도 하지 않습니다. 부르려면 '인사(…)'로 적으세요.");
+    expectMessage("출력\n", "TC702",
+        "함수 이름만 적으면 아무 일도 하지 않습니다. 부르려면 '출력()'로 적으세요.");
+}
+
+TEST(BareFunctionNameTest, LeavesOtherNamesAlone) {
+    expectNoWarning("함수 인사():\n    출력(1)\n배열 a = [인사]\n정수 길이 = 1\n길이\na\n");
+    expectNoWarning("함수 하기():\n    정렬\n정수 정렬 = 1\n하기()\n");
+}
+
+// 버린 결과를 경고할 내장 함수의 표시가 실제 동작과 맞는지 본다.
+TEST(BuiltinSignaturesTest, FunctionsThatChangeThingsAreNotMarkedPure) {
+    for (const std::string name :
+        {"출력", "입력", "파일읽기", "파일쓰기", "난수", "추가", "설정", "삭제", "현재시각"}) {
+        const auto* signature = findBuiltinSignature(name);
+        ASSERT_NE(signature, nullptr) << name;
+        EXPECT_EQ(signature->use, BuiltinUse::Acts) << name;
+    }
+    EXPECT_EQ(findBuiltinSignature("없는이름"), nullptr);
+}

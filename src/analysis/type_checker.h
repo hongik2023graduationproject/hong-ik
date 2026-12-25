@@ -41,7 +41,10 @@ public:
         bool hasErrors() const;
     };
 
-    TypeChecker();  // 빌트인 시그니처 prepopulate (spec D2.1)
+    // REPL은 식의 값을 바로 보여 주므로, 결과를 버린 문장을 경고하지 않는다.
+    enum class Input { File, Repl };
+
+    explicit TypeChecker(Input input = Input::File); // 빌트인 시그니처 prepopulate (spec D2.1)
 
     // 한 Program AST를 검사. 글로벌/클래스 스코프는 누적 보존됨 (REPL 다중 호출 대응).
     Result check(const std::shared_ptr<Program>& program);
@@ -73,6 +76,9 @@ private:
     std::string currentFunctionName_;  // TC103 진단 메시지용
     bool hasImports_       = false;
     int functionDepth_     = 0;
+    int tryDepth_          = 0;
+    Input input_;
+    const Statement* shownStatement_ = nullptr; // 파일의 마지막 식. 실행기가 값을 보여 준다.
     std::vector<std::shared_ptr<Type>> unpackedTypes_; // 지금 여러 자리에 나눠 담는 값들의 타입
     std::vector<std::set<std::string>> namesInBlocks_; // 지금 검사 중인 블록들에서 선언하는 이름
     long long currentLine_ = 0;  // 토큰 보유 노드 방문 시 갱신 (evaluator current_line 준용)
@@ -80,6 +86,10 @@ private:
     void checkStatement(const std::shared_ptr<Statement>& stmt);
     void checkStatements(const std::vector<std::shared_ptr<Statement>>& statements);
     bool isDeclaredLater(const std::string& name) const;
+    void checkDiscardedValue(const std::shared_ptr<Expression>& expression); // type_checker_discard.cpp
+    // 지금 이 이름으로 부르면 내장 함수인가? 아래쪽이나 가져온 파일에서 다시 정의했을 수 있으면 아니다.
+    bool isSurelyBuiltin(const std::string& name);
+    std::shared_ptr<Type> typeWithoutDiagnostics(const std::shared_ptr<Expression>& expression);
     void checkMemberAssignment(MemberAssignmentStatement& assign);
     void checkFunctionStatement(FunctionStatement& fn);
     // declareName=false: 클래스 메서드 — 이름을 스코프에 올리지 않는다 (직접 호출은 양 런타임 거부, 부록 C)
