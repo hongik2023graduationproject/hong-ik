@@ -208,6 +208,9 @@ std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Express
         return makeAny();
     }
 
+    if (auto* lambda = dynamic_cast<LambdaExpression*>(expr.get())) {
+        warnRepeatedParameters(lambda->parameters);
+    }
     // Lambda/패턴 표현식 등: 분석 불가 처리
     return makeAny();
 }

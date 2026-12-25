@@ -113,6 +113,8 @@ private:
     void checkStatement(const std::shared_ptr<Statement>& stmt);
     void checkStatements(const std::vector<std::shared_ptr<Statement>>& statements);
     bool isDeclaredLater(const std::string& name) const;
+    void warnRepeatedName(const std::string& name, long long line, std::map<std::string, long long>& declaredLines);
+    void warnRepeatedParameters(const std::vector<std::shared_ptr<IdentifierExpression>>& parameters);
     void checkDiscardedValue(const std::shared_ptr<Expression>& expression); // type_checker_discard.cpp
     bool assignsFieldNameToItself(const AssignmentStatement& assign) const; // 생성자의 이름 = 이름
     // 지금 이 이름으로 부르면 내장 함수인가? 아래쪽이나 가져온 파일에서 다시 정의했을 수 있으면 아니다.

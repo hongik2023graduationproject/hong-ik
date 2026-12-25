@@ -301,9 +301,13 @@ TEST(FieldDefaultTest, RedeclaredDefaultCannotReadALaterParentField) {
 }
 
 TEST(FieldDefaultTest, FieldWrittenTwiceKeepsTheLastDeclaration) {
-    expectSameOutputOnBoth(
-        "클래스 가:\n    정수 a = \"글\"의 길이\n    정수 a\n    정수 b = 1\n    정수 b = 2\n출력(가().a, 가().b)\n",
-        "없음 2\n");
+    for (bool useVM : {true, false}) {
+        const auto run =
+            runSourceFile("클래스 가:\n    정수 a = \"글\"의 길이\n    정수 a\n    정수 b = 1\n    정수 b = 2\n"
+                          "출력(가().a, 가().b)\n",
+                useVM, TypeCheckMode::Off);
+        EXPECT_EQ(run.output, "없음 2\n");
+    }
 }
 
 TEST(FieldDefaultTest, DefaultKeepsTheDeclaredType) {

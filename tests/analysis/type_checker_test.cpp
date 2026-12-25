@@ -1783,3 +1783,40 @@ TEST(FieldNarrowingTest, DeeplyNestedChecksAreFast) {
     }
     EXPECT_EQ(codesOf(source + indent + "출력(a.값)\n" + emptying), Codes{});
 }
+
+TEST(RepeatedNameTest, PointsToTheEarlierDeclaration) {
+    const auto expectRepeated = [](const std::string& source, long long line, const std::string& message) {
+        TypeChecker tc;
+        const auto result = checkSource(tc, source);
+        ASSERT_EQ(result.diagnostics.size(), 1u) << source;
+        EXPECT_EQ(result.diagnostics[0].code, "TC705");
+        EXPECT_EQ(result.diagnostics[0].line, line) << source;
+        EXPECT_EQ(result.diagnostics[0].message, message);
+    };
+    expectRepeated("함수 인사():\n    출력(1)\n함수 인사(정수 번):\n    출력(번)\n", 3,
+        "1행에 이미 '인사' 선언이 있습니다. 이 선언이 앞의 것을 대신합니다.");
+    expectRepeated("클래스 책:\n    정수 값\n클래스 책:\n    정수 값\n", 3,
+        "1행에 이미 '책' 선언이 있습니다. 이 선언이 앞의 것을 대신합니다.");
+    expectRepeated("클래스 책:\n    정수 값\n    문자 이름\n    정수 값\n", 4,
+        "2행에 이미 '값' 선언이 있습니다. 이 선언이 앞의 것을 대신합니다.");
+    expectRepeated("클래스 책:\n    함수 f():\n        출력(1)\n    함수 f():\n        출력(2)\n", 4,
+        "2행에 이미 'f' 선언이 있습니다. 이 선언이 앞의 것을 대신합니다.");
+    for (const std::string source : {"함수 f(정수 a, 정수 b, 정수 a):\n    출력(a, b)\n",
+             "함수 f = 함수(정수 a, 정수 a) a + 1\n",
+             "클래스 책:\n    생성(정수 a, 정수 a):\n        출력(a)\n",
+             "클래스 책:\n    함수 f(정수 a, 정수 a):\n        출력(a)\n"}) {
+        const long long line = source.starts_with("클래스") ? 2 : 1;
+        expectRepeated(source, line, std::to_string(line) + "행에 이미 'a' 선언이 있습니다. 이 선언이 앞의 것을 대신합니다.");
+    }
+}
+
+TEST(RepeatedNameTest, LeavesNamesInDifferentPlacesAlone) {
+    EXPECT_EQ(codesOf("클래스 가:\n    정수 값 = 1\n    함수 f(정수 a):\n        출력(a)\n"
+                      "클래스 나 < 가:\n    정수 값 = 2\n    함수 f(정수 a):\n        출력(a)\n"
+                      "함수 f(정수 a):\n    출력(a)\n"),
+        Codes{});
+    EXPECT_EQ(codesOf("만약 참 라면:\n    함수 f():\n        출력(1)\n아니면:\n    함수 f():\n        출력(2)\n"),
+        Codes{});
+    TypeChecker repl(TypeChecker::Input::Repl);
+    EXPECT_TRUE(checkSource(repl, "함수 f():\n    출력(1)\n함수 f():\n    출력(2)\n").diagnostics.empty());
+}

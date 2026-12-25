@@ -66,10 +66,33 @@ void TypeChecker::checkStatements(const std::vector<std::shared_ptr<Statement>>&
         }
     }
     namesInBlocks_.push_back(std::move(names));
+    std::map<std::string, long long> declaredLines;
     for (const auto& statement : statements) {
+        if (auto* function = dynamic_cast<FunctionStatement*>(statement.get())) {
+            warnRepeatedName(function->name, function->line, declaredLines);
+        } else if (auto* cls = dynamic_cast<ClassStatement*>(statement.get())) {
+            warnRepeatedName(cls->name, cls->line, declaredLines);
+        }
         checkStatement(statement);
     }
     namesInBlocks_.pop_back();
+}
+
+void TypeChecker::warnRepeatedName(
+    const std::string& name, long long line, std::map<std::string, long long>& declaredLines) {
+    const auto [earlier, isNew] = declaredLines.try_emplace(name, line);
+    if (!isNew && input_ == Input::File) {
+        warn(line, "TC705",
+            std::to_string(earlier->second) + "행에 이미 '" + name + "' 선언이 있습니다. 이 선언이 앞의 것을 대신합니다.");
+        earlier->second = line;
+    }
+}
+
+void TypeChecker::warnRepeatedParameters(const std::vector<std::shared_ptr<IdentifierExpression>>& parameters) {
+    std::map<std::string, long long> declaredLines;
+    for (const auto& parameter : parameters) {
+        warnRepeatedName(parameter->name, parameter->token->line, declaredLines);
+    }
 }
 
 // 함수 본문은 나중에 실행되므로, 본문보다 아래에서 선언한 이름도 쓸 수 있다 (서로 부르는 함수).
@@ -373,6 +396,7 @@ void TypeChecker::checkFunctionLike(FunctionStatement& fn, bool declareName) {
         declare(fn.name, funcType);
     }
 
+    warnRepeatedParameters(fn.parameters);
     checkFunctionScope([&] {
         for (size_t i = 0; i < paramNames.size(); i++) {
             declare(paramNames[i], params[i]);
