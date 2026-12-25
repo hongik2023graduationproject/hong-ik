@@ -149,8 +149,23 @@ inline std::string argumentTypeMessage(
                                              : head + expected + " 필요, " + typeToKorean(valueType) + " 전달)";
 }
 
+inline bool isLambdaName(const std::string& name) {
+    return name.empty() || name.starts_with("<");
+}
+
+// 선언한 반환 타입과 다른 값을 돌려줬을 때. 람다에는 '리턴'을 쓰지 않는다.
+inline std::string returnTypeMessage(
+    const std::string& functionName, const std::string& declared, ObjectType returnedType) {
+    if (returnedType == ObjectType::NULL_OBJ && !isLambdaName(functionName)) {
+        return withJosa(isTypeWord(declared) ? declared : "'" + declared + "' 객체", "을", "를")
+             + " 돌려줘야 하는데 돌려준 값이 없습니다. '리턴 값'으로 돌려주세요.";
+    }
+    return "함수 반환 타입과 실제 반환의 타입이 일치하지 않습니다. (" + declared + " 필요, "
+         + typeToKorean(returnedType) + " 반환)";
+}
+
 inline std::string functionLabel(const std::string& name) {
-    return name.empty() || name.starts_with("<") ? "함수" : "함수 '" + name + "'";
+    return isLambdaName(name) ? "함수" : "함수 '" + name + "'";
 }
 
 inline std::string unknownParentMessage(const std::string& name) {

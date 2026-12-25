@@ -69,6 +69,7 @@ private:
     std::shared_ptr<Object> evalIdentifierExpression(IdentifierExpression* identifier_expression, Environment* environment);
     std::shared_ptr<Object> evalCallExpression(CallExpression* call_expression, Environment* environment);
     std::shared_ptr<Object> evalMemberAccessExpression(MemberAccessExpression* member_access, Environment* environment);
+    void adviseMethod(const CallExpression& call, Environment* environment);
     std::shared_ptr<Object> evalPossessiveExpression(PossessiveExpression* possessive, Environment* environment);
     std::shared_ptr<Object> evalMethodCallExpression(MethodCallExpression* method_call, Environment* environment);
     std::shared_ptr<Object> evalLambdaExpression(LambdaExpression* lambda_expression, Environment* environment);

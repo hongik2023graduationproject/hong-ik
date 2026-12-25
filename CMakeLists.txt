@@ -62,6 +62,7 @@ set(HONGIK_CORE_SOURCES
         src/syntax/token.cpp
         src/syntax/keywords.cpp
         src/syntax/lexer.cpp
+        src/syntax/interpolation.cpp
         src/syntax/particles.cpp
         src/syntax/parser.cpp
         src/syntax/parser_stmt.cpp

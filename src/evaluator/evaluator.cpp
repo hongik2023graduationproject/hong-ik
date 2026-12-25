@@ -205,8 +205,7 @@ shared_ptr<Object> Evaluator::runFunctionBody(Function* fn, Environment* environ
         value->type == ObjectType::NULL_OBJ ? fn->returnTypeOptional : typeCheck(fn->returnType.get(), value);
     if (!matches) {
         const auto& body = fn->body->statements;
-        RuntimeException error("함수 반환 타입과 실제 반환의 타입이 일치하지 않습니다. (" + fn->returnType->text
-                                   + " 필요, " + typeToKorean(value->type) + " 반환)",
+        RuntimeException error(returnTypeMessage(fn->name, fn->returnType->text, value->type),
             returned ? returned->line : (body.empty() ? current_line : body.back()->line));
         error.setSource(fn->source);
         throw error;
@@ -332,6 +331,9 @@ shared_ptr<Object> Evaluator::instantiateClass(shared_ptr<Object> classDefObj, v
 void Evaluator::fillFieldDefaults(const shared_ptr<Instance>& instance) {
     const long long callLine = current_line;
     for (const auto& [field, expression, line, source, owner] : instance->classDef->fieldDefaults) {
+        if (!expression) {
+            continue;
+        }
         auto scope = make_shared<Environment>(owner->env);
         scope->Set("자기", instance);
         bindParent(scope.get(), instance, owner);

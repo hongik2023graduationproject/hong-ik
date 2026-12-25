@@ -15,8 +15,29 @@ TypeChecker::Narrowings& TypeChecker::currentNarrowings() {
     return narrowingsAt(scopes_.size());
 }
 
+namespace {
+    // 필드 자리는 ".지금.다음"처럼 적는다. 변수 이름과 겹치지 않고, 지도에서 한데 모여 한 번에 지울 수 있다.
+    std::string placeOf(const std::string& owner, const std::string& field) {
+        return "." + owner + "." + field;
+    }
+
+    std::string variableIn(const std::string& place) {
+        return place.starts_with('.') ? place.substr(1, place.find('.', 1) - 1) : place;
+    }
+
+    template <typename Map>
+    void eraseStartingWith(Map& map, const std::string& prefix) {
+        const auto first = map.lower_bound(prefix);
+        auto last        = first;
+        while (last != map.end() && last->first.starts_with(prefix)) {
+            ++last;
+        }
+        map.erase(first, last);
+    }
+} // namespace
+
 const TypeChecker::Narrowed* TypeChecker::findNarrowed(const Flow& flow, const std::string& name) const {
-    const size_t declared = declaredDepth(name);
+    const size_t declared = declaredDepth(variableIn(name));
     for (size_t depth = flow.size(); depth-- > declared;) {
         if (auto found = flow[depth].find(name); found != flow[depth].end()) {
             return &found->second;
@@ -86,7 +107,7 @@ TypeChecker::Branch TypeChecker::checkBranch(
     auto scope = std::move(scopes_.back());
     popScope();
     for (const auto& [name, known] : scope.narrowed) {
-        if (!scope.vars.contains(name)) {
+        if (!scope.vars.contains(variableIn(name))) {
             currentNarrowings().insert_or_assign(name, known);
         }
     }
@@ -187,6 +208,13 @@ bool TypeChecker::mayBeNothing(const Expression& value, const Type& type) {
     if (auto* unpacked = dynamic_cast<const UnpackedElement*>(&value)) {
         return !unpacked->written || mayBeNothing(*unpacked->written, type);
     }
+    if (const auto place = fieldPlace(&value); !place.empty()) {
+        for (size_t depth = declaredDepth(variableIn(place)); depth <= scopes_.size(); depth++) {
+            if (narrowingsAt(depth).contains(place)) {
+                return false;
+            }
+        }
+    }
     if (mayBeNothing(type)) {
         return true;
     }
@@ -213,6 +241,7 @@ void TypeChecker::narrowByValue(const std::string& name, const Expression& value
     }
     for (size_t depth = declared; depth <= scopes_.size(); depth++) {
         auto& narrowings = narrowingsAt(depth);
+        eraseStartingWith(narrowings, placeOf(name, ""));
         const auto found = narrowings.find(name);
         if (found == narrowings.end()) {
             continue;
@@ -230,7 +259,33 @@ void TypeChecker::narrowByValue(const std::string& name, const Expression& value
     }
 }
 
+std::string TypeChecker::fieldPlace(const Expression* expression) {
+    if (auto* member = dynamic_cast<const MemberAccessExpression*>(expression)) {
+        auto* owner = dynamic_cast<const IdentifierExpression*>(member->object.get());
+        return owner ? placeOf(owner->name, member->member) : "";
+    }
+    auto* possessive    = dynamic_cast<const PossessiveExpression*>(expression);
+    auto* owner         = possessive ? dynamic_cast<const IdentifierExpression*>(possessive->owner.get()) : nullptr;
+    const auto type     = owner ? lookup(owner->name) : nullptr;
+    auto* instance      = dynamic_cast<const InstanceType*>(type.get());
+    const bool hasField = instance && lookupField(instance->className, possessive->name->name);
+    return hasField ? placeOf(owner->name, possessive->name->name) : "";
+}
+
+void TypeChecker::forgetFieldsNamed(const std::string& field) {
+    for (size_t depth = 0; depth <= scopes_.size(); depth++) {
+        auto& narrowings = narrowingsAt(depth);
+        for (auto place = narrowings.lower_bound("."); place != narrowings.end() && place->first.starts_with('.');) {
+            place = place->first == placeOf(variableIn(place->first), field) ? narrowings.erase(place) : ++place;
+        }
+    }
+}
+
 void TypeChecker::forgetValuesAfterCall() {
+    callsSeen_++;
+    for (size_t depth = 0; depth <= scopes_.size(); depth++) {
+        eraseStartingWith(narrowingsAt(depth), ".");
+    }
     for (const auto& name : functionScope_ > 0 ? emptiedAnywhere_ : emptiedInFunctions_) {
         for (size_t depth = declaredDepth(name); depth <= scopes_.size(); depth++) {
             auto& narrowings = narrowingsAt(depth);

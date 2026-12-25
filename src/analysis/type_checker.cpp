@@ -24,10 +24,12 @@ TypeChecker::TypeChecker(Input input) : input_(input) {
 
 TypeChecker::Result TypeChecker::check(const std::shared_ptr<Program>& program) {
     diagnostics_.clear();
+    callsOnRight_.clear();
     globalNarrowed_.clear(); // 앞 입력이 리턴이나 오류로 끝났어도 REPL은 다음 입력을 돌린다.
     shownStatement_ = nullptr;
     if (program && !program->statements.empty()) {
         shownStatement_ = program->statements.back().get();
+        collectCallableNames(*program);
         checkProgram(*program);
     }
     return Result{diagnostics_};
@@ -51,6 +53,18 @@ void TypeChecker::checkProgram(const Program& program) {
     }
 }
 
+void TypeChecker::collectCallableNames(const Program& program) {
+    for (const auto& statement : program.statements) {
+        if (auto* function = dynamic_cast<FunctionStatement*>(statement.get())) {
+            functionNames_.insert(function->name);
+        } else if (auto* cls = dynamic_cast<ClassStatement*>(statement.get())) {
+            for (const auto& method : cls->methods) {
+                methodNames_.insert(method->name);
+            }
+        }
+    }
+}
+
 void TypeChecker::checkStatements(const std::vector<std::shared_ptr<Statement>>& statements) {
     std::set<std::string> names;
     for (const auto& statement : statements) {
@@ -65,10 +79,33 @@ void TypeChecker::checkStatements(const std::vector<std::shared_ptr<Statement>>&
         }
     }
     namesInBlocks_.push_back(std::move(names));
+    std::map<std::string, long long> declaredLines;
     for (const auto& statement : statements) {
+        if (auto* function = dynamic_cast<FunctionStatement*>(statement.get())) {
+            warnRepeatedName(function->name, function->line, declaredLines);
+        } else if (auto* cls = dynamic_cast<ClassStatement*>(statement.get())) {
+            warnRepeatedName(cls->name, cls->line, declaredLines);
+        }
         checkStatement(statement);
     }
     namesInBlocks_.pop_back();
+}
+
+void TypeChecker::warnRepeatedName(
+    const std::string& name, long long line, std::map<std::string, long long>& declaredLines) {
+    const auto [earlier, isNew] = declaredLines.try_emplace(name, line);
+    if (!isNew && input_ == Input::File) {
+        warn(line, "TC705",
+            std::to_string(earlier->second) + "행에 이미 '" + name + "' 선언이 있습니다. 이 선언이 앞의 것을 대신합니다.");
+        earlier->second = line;
+    }
+}
+
+void TypeChecker::warnRepeatedParameters(const std::vector<std::shared_ptr<IdentifierExpression>>& parameters) {
+    std::map<std::string, long long> declaredLines;
+    for (const auto& parameter : parameters) {
+        warnRepeatedName(parameter->name, parameter->token->line, declaredLines);
+    }
 }
 
 // 함수 본문은 나중에 실행되므로, 본문보다 아래에서 선언한 이름도 쓸 수 있다 (서로 부르는 함수).
@@ -253,18 +290,22 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
     if (auto* match = dynamic_cast<MatchStatement*>(stmt.get())) {
         inferExpression(match->subject);
         std::vector<Branch> branches;
+        Flow afterGuard; // 조건이 거짓이어도 조건에서 부른 함수가 바꾼 것은 다음 경우에 남는다.
         for (size_t i = 0; i < match->caseValues.size(); i++) {
             inferExpression(match->caseValues[i]);
             branches.push_back(checkBranch(
                 narrowingsInCase(match->subject.get(), match->caseValues[i].get()),
                 [&] {
                     inferExpression(match->caseGuards[i]);
+                    afterGuard = currentFlow();
+                    afterGuard.pop_back();
                     for (auto& [name, narrowed] : narrowingsWhen(match->caseGuards[i], true)) {
                         currentNarrowings().insert_or_assign(name, narrowed);
                     }
                     checkStatement(match->caseBodies[i]);
                 },
                 match->caseBodies[i].get()));
+            restoreFlow(std::move(afterGuard));
         }
         branches.push_back(checkBranch({}, match->defaultBody));
         continueAfter(branches);
@@ -322,7 +363,10 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
 void TypeChecker::checkMemberAssignment(MemberAssignmentStatement& assign) {
     auto objectType = inferExpression(assign.object);
     auto valueType  = inferExpression(assign.value);
-    auto* instance  = dynamic_cast<InstanceType*>(objectType.get());
+    if (!assign.op) {
+        forgetFieldsNamed(assign.member);
+    }
+    auto* instance = dynamic_cast<InstanceType*>(objectType.get());
     if (!instance || !findClassInfo(instance->className)) {
         return;
     }
@@ -369,6 +413,7 @@ void TypeChecker::checkFunctionLike(FunctionStatement& fn, bool declareName) {
         declare(fn.name, funcType);
     }
 
+    warnRepeatedParameters(fn.parameters);
     checkFunctionScope([&] {
         for (size_t i = 0; i < paramNames.size(); i++) {
             declare(paramNames[i], params[i]);

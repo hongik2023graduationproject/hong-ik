@@ -183,6 +183,7 @@ private:
 
     // 호출과 반환 (vm_calls.cpp)
     void opCall();
+    void opAdviseMethod();
     void opCallWithParticles();
     void call(uint8_t argCount, const std::string& name = "");
     void callBuiltin(Builtin* builtin, uint8_t argCount);

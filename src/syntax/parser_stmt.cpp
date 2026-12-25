@@ -535,7 +535,7 @@ shared_ptr<IfStatement> Parser::parseIfHead() {
     auto statement  = make_shared<IfStatement>();
     statement->line = current_token->line;
     skipToken(TokenType::만약);
-    statement->condition = parseExpression(Precedence::LOWEST);
+    statement->condition = parseCondition();
     setNextToken();
     skipToken(TokenType::라면);
     skipToken(TokenType::COLON);
@@ -545,12 +545,23 @@ shared_ptr<IfStatement> Parser::parseIfHead() {
     return statement;
 }
 
+shared_ptr<Expression> Parser::parseCondition() {
+    struct ConditionScope {
+        bool& reads;
+        ~ConditionScope() {
+            reads = false;
+        }
+    } scope{readsCondition_};
+    readsCondition_ = true;
+    return parseExpression(Precedence::LOWEST);
+}
+
 // 반복 조건 동안:
 shared_ptr<WhileStatement> Parser::parseWhileStatement() {
     auto statement  = make_shared<WhileStatement>();
     statement->line = current_token->line;
     skipToken(TokenType::반복);
-    statement->condition = parseExpression(Precedence::LOWEST);
+    statement->condition = parseCondition();
     setNextToken();
     skipToken(TokenType::동안);
     skipToken(TokenType::COLON);
@@ -882,6 +893,13 @@ shared_ptr<ClassStatement> Parser::parseClassStatement() {
     skipToken(TokenType::NEW_LINE);
     if (blockDepth_ > 0) {
         rejectPlacement(*keyword, "클래스는 맨 바깥에서만 선언할 수 있습니다.");
+    }
+    const string bodyAdvice = " 클래스 아래에는 필드나 함수를 네 칸 들여 하나는 적으세요. (예: 정수 값 = 0)";
+    if (current_token == nullptr) {
+        throw NoTokenException(*tokens[current_read_position - 1], TokenType::START_BLOCK, bodyAdvice);
+    }
+    if (current_token->type != TokenType::START_BLOCK) {
+        throw UnexpectedTokenException(TokenType::START_BLOCK, *current_token, bodyAdvice);
     }
 
     skipToken(TokenType::START_BLOCK);

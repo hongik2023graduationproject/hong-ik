@@ -49,6 +49,16 @@ TEST(ParseMessageTest, ClassIsDeclaredOnlyAtTheTop) {
     EXPECT_EQ(firstLine("클래스 A:\n    클래스 B:\n        정수 x\n"), onlyAtTheTop);
 }
 
+TEST(ParseMessageTest, EmptyClassShowsTheSmallestBody) {
+    const std::string animal = "클래스 동물:\n    정수 나이 = 1\n";
+    const std::string advice = " 클래스 아래에는 필드나 함수를 네 칸 들여 하나는 적으세요. (예: 정수 값 = 0)";
+    EXPECT_EQ(firstLine(animal + "클래스 고양이 < 동물:\n"),
+        "[3행] 에러: 들여 쓴 블록이 와야 할 자리에서 코드가 끝났습니다." + advice);
+    EXPECT_EQ(firstLine(animal + "클래스 고양이 < 동물:\n    // 나중에\n출력(1)\n"),
+        "[5행] 에러: 들여 쓴 블록이 와야 할 자리에 '출력'이 있습니다." + advice);
+    EXPECT_EQ(firstLine(animal + "클래스 고양이 < 동물\n"), "[3행] 에러: 콜론(:)이 와야 할 자리에서 줄이 끝났습니다.");
+}
+
 TEST(ParseMessageTest, InheritanceWrittenAsInOtherLanguagesShowsTheRightForm) {
     const std::string animal = "클래스 동물:\n    정수 나이 = 1\n";
     const std::string shown  = "[3행] 에러: 상속은 '<'로 적습니다. (예: 클래스 고양이 < 동물:)";

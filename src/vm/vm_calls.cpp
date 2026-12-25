@@ -30,6 +30,18 @@ void VM::opCallWithParticles() {
     call(argCount, name);
 }
 
+// 통장을 비우기: 부를 함수는 없고 앞말이 그 메서드를 가진 객체면, 이름을 찾지 못했다는 오류보다 먼저 알린다.
+void VM::opAdviseMethod() {
+    const string name   = readName();
+    const string advice = readName();
+    const auto owner    = pop();
+    auto* instance      = owner.isObject() ? dynamic_cast<Instance*>(owner.asObject().get()) : nullptr;
+    auto* classDef      = instance ? dynamic_cast<CompiledClassDef*>(instance->classDef.get()) : nullptr;
+    if (classDef && classDef->compiledMethods.contains(name) && !globals.contains(name)) {
+        throw RuntimeException(advice, currentLine());
+    }
+}
+
 // 스택의 [부를 값, 인자…]로 호출을 시작한다. name은 부를 수 없는 값일 때 오류 문장에 쓴다.
 void VM::call(uint8_t argCount, const string& name) {
     auto& callee = peek(argCount);
@@ -224,11 +236,8 @@ std::optional<std::shared_ptr<Object>> VM::opReturn() {
                 !exceptionHandlers.empty() && exceptionHandlers.back().frameDepth >= static_cast<int>(frames.size())) {
                 exceptionHandlers.pop_back();
             }
-            throw RuntimeException(
-                "함수 반환 타입과 실제 반환의 타입이 일치하지 않습니다. ("
-                    + (fn.returnTypeName.empty() ? typeToKorean(fn.returnTypeCheck) : fn.returnTypeName) + " 필요, "
-                    + typeToKorean(resultType) + " 반환)",
-                currentLine());
+            const string declared = fn.returnTypeName.empty() ? typeToKorean(fn.returnTypeCheck) : fn.returnTypeName;
+            throw RuntimeException(returnTypeMessage(fn.name, declared, resultType), currentLine());
         }
     }
     size_t slotOffset = currentFrame().slotOffset;

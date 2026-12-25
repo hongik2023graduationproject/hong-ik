@@ -34,6 +34,34 @@ TEST(BuiltinFunctionTest, RepeatText) {
     expectSameOutputOnBoth("출력(되풀이(\"가나\", 3))\n출력(\"-\".되풀이(5))\n", "가나가나가나\n-----\n");
 }
 
+TEST(BuiltinFunctionTest, PadOnEitherSide) {
+    expectSameOutputOnBoth(R"(출력(앞채우기("7", 3, "0"), 채우기("사과", 5, "."))
+출력(앞채우기("가나", 5, "·"), 앞채우기("12345", 3, "0"), 앞채우기("abc", 3, "0"), 앞채우기("", 2, "-"))
+정수 분 = 5
+"9:{앞채우기(문자변환(분), 2, "0")}"을 출력
+"3".앞채우기(2, " ")을 출력
+)",
+        "007 사과...\n···가나 12345 abc --\n9:05\n 3\n");
+}
+
+TEST(BuiltinFunctionTest, PadErrorsNameTheFunction) {
+    const std::pair<std::string, std::string> cases[] = {
+        {"(7, 3, \"0\")", " 함수의 첫 번째 인자는 문자열이어야 합니다."},
+        {"(\"7\", \"3\", \"0\")", " 함수의 두 번째 인자는 정수이어야 합니다."},
+        {"(\"7\", 3, 0)", " 함수의 세 번째 인자는 문자열이어야 합니다."},
+        {"(\"7\", 3, \"00\")", " 함수의 세 번째 인자는 한 글자여야 합니다."},
+        {"(\"7\", 3)", " 함수는 인자를 3개 받습니다 (문자열, 길이, 채울문자)."},
+    };
+    for (const std::string name : {"앞채우기", "채우기"}) {
+        for (const auto& [arguments, message] : cases) {
+            for (const bool useVM : {true, false}) {
+                const auto run = test_helper::runSourceFile(name + arguments + "\n", useVM, TypeCheckMode::Off);
+                EXPECT_NE(run.output.find("에러: " + name + message), std::string::npos) << run.output;
+            }
+        }
+    }
+}
+
 TEST(BuiltinFunctionTest, FindInText) {
     expectSameOutputOnBoth("출력(찾기(\"안녕 세상\", \"세상\"))\n출력(찾기(\"안녕\", \"x\"))\n", "3\n-1\n");
 }

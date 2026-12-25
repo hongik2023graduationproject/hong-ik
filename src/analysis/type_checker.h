@@ -58,6 +58,7 @@ private:
         std::shared_ptr<Type> type;
         bool byValue = false; // 확인한 것이 아니라 담은 값으로 안다. 나중에 실행되는 코드에서는 믿지 않는다.
     };
+    // 변수 이름이나 필드 자리(fieldPlace)로 찾는다.
     using Narrowings = std::map<std::string, Narrowed>;
     using Flow       = std::vector<Narrowings>; // 맨 바깥부터 지금 스코프까지의 좁힘
 
@@ -74,6 +75,8 @@ private:
     size_t flowDepth_ = 0; // 지금 검사 중인 함수, 반복문, 시도 본문의 스코프 깊이. 맨 바깥은 0
     TypesByName globalTypes_;                                        // 누적 보존
     Narrowings globalNarrowed_;                                      // check마다 비운다
+    long long callsSeen_ = 0; // 사용자 코드를 돌릴 수 있는 호출을 본 횟수
+    std::set<const InfixExpression*> callsOnRight_; // 오른쪽에서 그런 호출을 하는 식. 왼쪽에서 확인한 필드를 믿지 않는다.
     size_t repeatDepth_ = 0; // 지금 검사 중인 반복문이 겹친 수
     size_t functionScope_ = 0; // 지금 검사 중인 함수가 시작한 스코프 깊이. 함수 밖이면 0
     std::set<std::string> emptiedInFunctions_; // 지금까지 본 함수가 '없음'일 수 있는 값을 담은 바깥 변수
@@ -93,6 +96,8 @@ private:
         std::map<std::string, std::shared_ptr<FunctionType>> methods;
     };
     std::map<std::string, ClassInfo> classInfos_;
+    std::set<std::string> functionNames_; // 맨 바깥에 선언한 함수. 아래에서 선언한 것까지
+    std::set<std::string> methodNames_;   // 모든 클래스의 메서드. 아래에서 선언한 것까지
     std::string currentClassName_;  // 클래스 본문 검사 중인 클래스 (자기.필드 대입용)
     std::vector<TypeDiagnostic> diagnostics_;
     std::shared_ptr<Type> currentReturnType_;
@@ -110,6 +115,11 @@ private:
     void checkStatement(const std::shared_ptr<Statement>& stmt);
     void checkStatements(const std::vector<std::shared_ptr<Statement>>& statements);
     bool isDeclaredLater(const std::string& name) const;
+    void collectCallableNames(const Program& program);
+    // '앞말의 이름'이 사용자 코드를 돌릴 수 있는가? 앞말의 클래스를 모를 때도 쓴다.
+    bool mayCallUserCode(const std::string& name);
+    void warnRepeatedName(const std::string& name, long long line, std::map<std::string, long long>& declaredLines);
+    void warnRepeatedParameters(const std::vector<std::shared_ptr<IdentifierExpression>>& parameters);
     void checkDiscardedValue(const std::shared_ptr<Expression>& expression); // type_checker_discard.cpp
     bool assignsFieldNameToItself(const AssignmentStatement& assign) const; // 생성자의 이름 = 이름
     // 지금 이 이름으로 부르면 내장 함수인가? 아래쪽이나 가져온 파일에서 다시 정의했을 수 있으면 아니다.
@@ -124,6 +134,7 @@ private:
     // 이 클래스의 객체에서 '없음'이 나올 수 있는 멤버를 조상의 멤버까지 적는다.
     void noteMembersMaybeNothing(const ClassStatement& cls);
     std::shared_ptr<Type> inferExpression(const std::shared_ptr<Expression>& expr);
+    void checkCutInterpolation(const Expression* left, const Expression* right);
     std::shared_ptr<Type> inferCallExpression(CallExpression& call);
     std::shared_ptr<Type> inferPossessive(PossessiveExpression& possessive);
     std::shared_ptr<Type> inferCallResult(const std::string& calleeName, const std::shared_ptr<Type>& calleeType,
@@ -172,7 +183,10 @@ private:
     bool memberMayBeNothing(const std::string& className, const std::string& member) const;
     // 변수에 담은 값에 맞춰 좁힘을 고친다.
     void narrowByValue(const std::string& name, const Expression& value, const Type& type);
-    // 부른 함수가 비울 수 있는 변수는 담은 값을 더 믿지 않는다.
+    // '지금.다음', '지금의 다음'처럼 이름에 붙은 필드의 자리. 다른 식이면 빈 문자열
+    std::string fieldPlace(const Expression* expression);
+    void forgetFieldsNamed(const std::string& field);
+    // 부른 함수가 비울 수 있는 변수와 필드는 더 믿지 않는다.
     void forgetValuesAfterCall();
 
     void error(long long line, const std::string& code, const std::string& msg);

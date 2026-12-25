@@ -201,14 +201,15 @@ namespace {
 
     class ParticleReader {
     public:
-        ParticleReader(const TokenList& tokens, const KnownNames& names) : tokens(tokens), names(names) {}
+        ParticleReader(const TokenList& tokens, const KnownNames& names)
+            : tokens(tokens), names(names), declares(tokens.size()) {}
 
         TokenList read() {
             TokenList result;
             result.reserve(tokens.size());
             for (size_t i = 0; i < tokens.size(); i++) {
                 trackPosition(i);
-                if (i < declarationEnd || i + 1 >= tokens.size()) {
+                if (declares[i] || i + 1 >= tokens.size()) {
                     result.push_back(tokens[i]);
                 } else if (isStandalone(i)) {
                     auto particle  = make_shared<Token>(*tokens[i]);
@@ -228,8 +229,8 @@ namespace {
     private:
         const TokenList& tokens;
         const KnownNames& names;
-        size_t declarationEnd = 0; // 이 앞까지는 '타입 이름'이 나란히 오는 선언이라 떼지 않는다
-        int blockDepth        = 0;
+        vector<bool> declares; // '타입 이름'이 나란히 오는 선언이라 떼지 않는 자리
+        int blockDepth = 0;
         vector<int> classBodies; // 열려 있는 클래스 본문의 들여쓰기 깊이
 
         static TokenType typeOf(const string& particle) {
@@ -264,17 +265,18 @@ namespace {
                 classBodies.push_back(blockDepth + 1);
             }
             if (type == TokenType::함수 && at(i + 1) == TokenType::IDENTIFIER) {
+                declare(i, i + 2);
                 skipParameters(i + 2);
             } else if (type == TokenType::생성) {
                 skipParameters(i + 1);
             } else if (type == TokenType::함수 && at(i + 1) == TokenType::LPAREN) {
                 skipParameters(i + 1);
             } else if (type == TokenType::각각) {
-                declarationEnd = i + 3;
+                declare(i, i + 3);
             } else if (inClassBody
                        || (!isPossessive(*tokens[i]) && at(i + 1) == TokenType::IDENTIFIER
                            && (at(i + 2) == TokenType::ASSIGN || at(i + 2) == TokenType::COMMA))) {
-                declarationEnd = i + 2;
+                declare(i, i + 2);
             }
         }
 
@@ -292,17 +294,31 @@ namespace {
                 || particles::exampleCalls().contains(stem);
         }
 
+        void declare(size_t from, size_t to) {
+            for (size_t i = from; i < min(to, tokens.size()); i++) {
+                declares[i] = true;
+            }
+        }
+
+        // 괄호 안에서 '타입 이름 조사' 자리만 선언이다. '=' 뒤의 기본값은 일반 식이다.
         void skipParameters(size_t open) {
-            size_t i  = open;
-            int depth = 0;
-            for (; i < tokens.size() && tokens[i]->type != TokenType::NEW_LINE; i++) {
-                depth += tokens[i]->type == TokenType::LPAREN ? 1 : 0;
-                depth -= tokens[i]->type == TokenType::RPAREN ? 1 : 0;
+            int depth      = 0;
+            bool inDefault = false;
+            for (size_t i = open; i < tokens.size() && tokens[i]->type != TokenType::NEW_LINE; i++) {
+                const auto type = tokens[i]->type;
+                if (type == TokenType::LPAREN || type == TokenType::LBRACKET || type == TokenType::LBRACE) {
+                    depth++;
+                } else if (type == TokenType::RPAREN || type == TokenType::RBRACKET || type == TokenType::RBRACE) {
+                    depth--;
+                }
+                if (depth == 1 && (type == TokenType::ASSIGN || type == TokenType::COMMA)) {
+                    inDefault = type == TokenType::ASSIGN;
+                }
+                declares[i] = !inDefault;
                 if (depth == 0) {
                     break;
                 }
             }
-            declarationEnd = max(declarationEnd, i + 1);
         }
 
         // "영희"를, 3을, (…)을
@@ -363,7 +379,8 @@ KnownNames::KnownNames()
           {"파일쓰기", {"에", "을"}},
           {"매핑", {"을", "로"}},
           {"걸러내기", {"을", "로"}},
-      } {}
+      },
+      logicalSentences{"포함", "시작확인", "끝확인"} {}
 
 void KnownNames::collect(const TokenList& tokens, const SourceReader& readImport) {
     unreadImports.clear();
@@ -427,7 +444,14 @@ void KnownNames::collectDeclared(const TokenList& tokens) {
             declared.insert(name);
         }
 
-        const bool isMethod = !classBodies.empty() && classBodies.back() == depth;
+        const bool isMethod = !classBodies.empty() && classBodies.back() == depth && previous == TokenType::함수
+                           && next == TokenType::LPAREN;
+        if (typed && !isMethod) {
+            logicalSentences.erase(name);
+        }
+        if (isMethod) {
+            methods[name] = at(i + 2) != TokenType::RPAREN;
+        }
         if (previous != TokenType::함수 || next != TokenType::LPAREN || isMethod) {
             continue;
         }
@@ -478,6 +502,11 @@ namespace particles {
             return "와";
         }
         return isParticleText(text) ? text : "";
+    }
+
+    bool endsWithParticle(const string& word) {
+        return !isParticleText(word)
+            && ranges::any_of(kParticles, [&](const char* particle) { return word.ends_with(particle); });
     }
 
     string describe(const string& canonicalParticle) {
@@ -532,7 +561,8 @@ namespace particles {
             {"소문자", "소문자(\"ABC\")"},
             {"자르기", "자르기(\" 안녕 \")"},
             {"되풀이", "되풀이(\"=\", 10)"},
-            {"채우기", "채우기(\"7\", 3, \"0\")"},
+            {"채우기", "채우기(\"사과\", 5, \".\")"},
+            {"앞채우기", "앞채우기(\"7\", 3, \"0\")"},
             {"부분문자", "부분문자(\"안녕하세요\", 0, 2)"},
             {"뒤집기", "뒤집기([1, 2, 3])"},
             {"조각", "조각([1, 2, 3, 4], 1, 3)"},

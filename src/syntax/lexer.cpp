@@ -2,6 +2,7 @@
 
 #include "syntax/keywords.h"
 #include "syntax/parse_error.h"
+#include "syntax/particles.h"
 #include <algorithm>
 #include <stdexcept>
 #include <unordered_map>
@@ -57,8 +58,9 @@ Lexer::Lexer() {
 }
 
 
-std::vector<std::shared_ptr<Token>> Lexer::Tokenize(const std::vector<std::string>& characters) {
-    this->characters      = characters;
+std::vector<std::shared_ptr<Token>> Lexer::Tokenize(const std::vector<std::string>& source) {
+    const bool hasByteOrderMark = !source.empty() && source.front() == "\uFEFF";
+    characters.assign(source.begin() + (hasByteOrderMark ? 1 : 0), source.end());
     current_read_position = 0;
     next_read_position    = 1;
     at_line_start         = true;
@@ -393,22 +395,48 @@ std::string Lexer::readLetter() {
 
 // [begin, end)가 공백을 뺀 앞뒤 모두 +인지
 bool Lexer::isConcatenation(long long begin, long long end) const {
-    const long long closing = end;
+    const auto [first, last] = trimSpaces(begin, end);
+    return first < last && characters[first] == "+" && characters[last - 1] == "+"
+        && (last - first >= 2 || textFollows(end));
+}
+
+// 여러 줄에 걸친 '{' 뒤의 첫 따옴표가 문자열을 끝내는지: `" + 값 + "`, `" + 합치기(글들, "`, `" + 학생["`, `", 값, "`
+bool Lexer::endsTextAcrossLines(long long begin, long long end) const {
+    const auto [first, last] = trimSpaces(begin, end);
+    if (first >= last || string("+,").find(characters[first]) == string::npos) {
+        return false;
+    }
+    return last - first >= 2 ? string("+,([").find(characters[last - 1]) != string::npos
+                             : textFollows(end) && !particleFollows(end);
+}
+
+// 닫는 따옴표에 조사 하나만 붙었는지: (글들을 ", "로 합치기)
+bool Lexer::particleFollows(long long closing) const {
+    string word;
+    for (long long i = closing + 1; i < static_cast<long long>(characters.size()); i++) {
+        if (characters[i] == " " || characters[i] == "\n") {
+            return !particles::canonical(word).empty();
+        }
+        word += characters[i];
+    }
+    return false;
+}
+
+std::pair<long long, long long> Lexer::trimSpaces(long long begin, long long end) const {
     while (begin < end && characters[begin] == " ") {
         begin++;
     }
     while (end > begin && characters[end - 1] == " ") {
         end--;
     }
-    if (begin >= end || characters[begin] != "+" || characters[end - 1] != "+") {
-        return false;
-    }
-    // `+` 하나뿐이면 진짜 인자 {f(" + ")}일 수도 있다. 닫는 따옴표에 글자가 바로 이어질 때만 다음 문자열의 시작으로
-    // 본다.
+    return {begin, end};
+}
+
+// `+` 하나뿐이면 진짜 인자 {f(" + ")}일 수도 있다. 닫는 따옴표에 글자가 바로 이어질 때만 다음 문자열의 시작으로 본다.
+bool Lexer::textFollows(long long closing) const {
     static const string kEndsArgument = " )]},.:+-*/%<>=!&|?\"\n";
-    return end - begin >= 2
-        || (closing + 1 < static_cast<long long>(characters.size())
-            && kEndsArgument.find(characters[closing + 1]) == string::npos);
+    return closing + 1 < static_cast<long long>(characters.size())
+        && kEndsArgument.find(characters[closing + 1]) == string::npos;
 }
 
 // characters[open]의 '{'가 여는 보간 식의 끝('}') 위치. 식 안에 이스케이프하지 않은 따옴표가 없으면 -1이고,
@@ -418,15 +446,18 @@ long long Lexer::rawInterpolationEnd(long long open) const {
     const auto size   = static_cast<long long>(characters.size());
     int brackets      = 0;
     bool hasRawQuotes = false;
-    for (long long i = open + 1; i < size && characters[i] != "\n"; i++) {
+    bool endsText     = false;
+    bool crossesLines = false;
+    for (long long i = open + 1; i < size; i++) {
         const string& c = characters[i];
         if (c == "\\") {
             i++;
+        } else if (c == "\n") {
+            crossesLines = true;
         } else if (c == "\"") {
             if (brackets == 0) {
                 return -1;
             }
-            hasRawQuotes            = true;
             const long long opening = i;
             for (i++; i < size && characters[i] != "\""; i++) {
                 if (characters[i] == "\n") {
@@ -441,13 +472,15 @@ long long Lexer::rawInterpolationEnd(long long open) const {
             if ((before == "[" || before == "(" || before == "{") && i < size && isConcatenation(opening + 1, i)) {
                 return -1;
             }
+            endsText     = endsText || (!hasRawQuotes && endsTextAcrossLines(opening + 1, i));
+            hasRawQuotes = true;
         } else if (c == "(" || c == "[" || c == "{") {
             brackets++;
         } else if (c == ")" || c == "]") {
             brackets--;
         } else if (c == "}") {
             if (brackets == 0) {
-                return hasRawQuotes ? i : -1;
+                return hasRawQuotes && !(crossesLines && endsText) ? i : -1;
             }
             brackets--;
         }

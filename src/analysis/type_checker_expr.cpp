@@ -2,12 +2,67 @@
 #include "analysis/type_checker.h"
 #include "analysis/type_checker_util.h"
 #include "runtime/builtin_registry.h"
+#include "syntax/interpolation.h"
+#include "syntax/particles.h"
 
 #include <climits>
+#include <sstream>
 
 using type_checker_util::isNumeric;
 using type_checker_util::isPrimKind;
 using type_checker_util::nodeLine;
+
+namespace {
+
+    // 문자열 리터럴의 이스케이프를 푼 글. 다른 식이면 nullptr
+    const std::string* literalText(const Expression* expression) {
+        if (auto* text = dynamic_cast<const StringLiteral*>(expression)) {
+            return &text->token->text;
+        }
+        auto* interpolated = dynamic_cast<const InterpolatedStringLiteral*>(expression);
+        return interpolated ? &interpolated->token->text : nullptr;
+    }
+
+    // 받은 함수를 부르는 내장 함수인가?
+    bool runsGivenFunction(const std::string& builtin) {
+        return builtin == "정렬" || BuiltinRegistry::specialOperatorNames().contains(builtin);
+    }
+
+    std::vector<std::string> wordsIn(const std::string& text) {
+        std::istringstream stream(text);
+        std::vector<std::string> words;
+        for (std::string word; stream >> word;) {
+            words.push_back(word);
+        }
+        return words;
+    }
+
+} // namespace
+
+// "{명단을 ", "로 합치기}": 보간 안에 쓴 따옴표에서 문자열이 끊겨 조사로 부르는 문장이 두 글로 갈라졌다.
+void TypeChecker::checkCutInterpolation(const Expression* left, const Expression* right) {
+    while (auto* infix = dynamic_cast<const InfixExpression*>(left)) {
+        left = infix->right.get();
+    }
+    const std::string* before = literalText(left);
+    const std::string* after  = literalText(right);
+    if (!before || !after) {
+        return;
+    }
+    const auto head  = wordsIn(interpolation::unclosedText(*before).value_or(""));
+    const auto close = after->find('}');
+    if (head.empty() || !particles::endsWithParticle(head.back()) || close == std::string::npos) {
+        return;
+    }
+    const auto tail = wordsIn(after->substr(0, close));
+    if (tail.size() < 2 || particles::canonical(tail.front()).empty()) {
+        return;
+    }
+    const auto function = lookup(tail.back());
+    if (dynamic_cast<BuiltinFunctionType*>(function.get()) || dynamic_cast<FunctionType*>(function.get())) {
+        warn(currentLine_, "TC704", interpolation::kQuoteAdvice);
+    }
+}
 
 std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Expression>& expr) {
     if (!expr) {
@@ -87,7 +142,9 @@ std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Express
         for (const auto& arg : methodCall->arguments) {
             argTypes.push_back(inferExpression(arg));
         }
-        forgetValuesAfterCall();
+        if (!dynamic_cast<PrimType*>(objectType.get()) || runsGivenFunction(methodCall->method)) {
+            forgetValuesAfterCall();
+        }
         if (auto* opt = dynamic_cast<OptionalType*>(objectType.get())) {
             warnUnresolvedOptional(*opt);  // TC501: 멤버 접근 좌항
             return makeAny();
@@ -122,7 +179,7 @@ std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Express
         }
         if (auto* inst = dynamic_cast<InstanceType*>(objectType.get())) {
             if (auto fieldType = lookupField(inst->className, member->member)) {
-                // 필드는 '없음' 검사로 좁히지 못하므로, 읽을 때는 Optional을 벗겨 거짓 경고를 막는다.
+                // 바로 쓰는 필드는 확인했는지 따지지 않는다. Optional을 벗겨 거짓 경고를 막는다.
                 auto* optional = dynamic_cast<OptionalType*>(fieldType.get());
                 return optional ? optional->inner : fieldType;
             }
@@ -151,6 +208,9 @@ std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Express
         return makeAny();
     }
 
+    if (auto* lambda = dynamic_cast<LambdaExpression*>(expr.get())) {
+        warnRepeatedParameters(lambda->parameters);
+    }
     // Lambda/패턴 표현식 등: 분석 불가 처리
     return makeAny();
 }
@@ -164,8 +224,13 @@ std::shared_ptr<Type> TypeChecker::inferInfixExpression(InfixExpression& infix) 
     if (op == TokenType::LOGICAL_AND || op == TokenType::LOGICAL_OR) {
         scopes_.back().narrowed = narrowingsWhen(infix.left, op == TokenType::LOGICAL_AND);
     }
-    auto right = inferExpression(infix.right);
+    const long long callsBefore = callsSeen_;
+    auto right                  = inferExpression(infix.right);
+    if (callsSeen_ != callsBefore) {
+        callsOnRight_.insert(&infix);
+    }
     popScope();
+    checkCutInterpolation(infix.left.get(), infix.right.get());
     if (dynamic_cast<NeverType*>(left.get()) || dynamic_cast<NeverType*>(right.get())) {
         return makeNever();  // cascade (spec 1.1.2)
     }
@@ -255,12 +320,23 @@ std::shared_ptr<Type> TypeChecker::inferCallExpression(CallExpression& call) {
     if (auto* ident = dynamic_cast<IdentifierExpression*>(call.function.get())) {
         calleeName = ident->name;
     }
+    if (!call.methodAdvice.empty() && !lookup(calleeName) && !hasImports_ && !isDeclaredLater(calleeName)) {
+        auto ownerType = typeWithoutDiagnostics(call.arguments.front());
+        auto* owner    = dynamic_cast<InstanceType*>(ownerType.get());
+        if (owner && lookupMethod(owner->className, calleeName)) {
+            warn(currentLine_, "TC006", call.methodAdvice);
+            return makeNever();
+        }
+    }
     auto calleeType = inferExpression(call.function);
 
     std::vector<std::shared_ptr<Type>> argTypes;
     argTypes.reserve(call.arguments.size());
     for (const auto& arg : call.arguments) {
         argTypes.push_back(inferExpression(arg));
+    }
+    for (size_t i = 1; i < call.arguments.size(); i++) {
+        checkCutInterpolation(call.arguments[i - 1].get(), call.arguments[i].get());
     }
     return inferCallResult(calleeName, calleeType, argTypes);
 }
@@ -269,6 +345,11 @@ std::shared_ptr<Type> TypeChecker::inferCallExpression(CallExpression& call) {
 std::shared_ptr<Type> TypeChecker::inferPossessive(PossessiveExpression& possessive) {
     const std::string& name = possessive.name->name;
     auto ownerType          = inferExpression(possessive.owner);
+    auto* instance          = dynamic_cast<InstanceType*>(ownerType.get());
+    const auto field        = instance ? lookupField(instance->className, name) : nullptr;
+    if (!field && !dynamic_cast<PrimType*>(ownerType.get()) && mayCallUserCode(name)) {
+        forgetValuesAfterCall();
+    }
     if (auto* optional = dynamic_cast<OptionalType*>(ownerType.get())) {
         warnUnresolvedOptional(*optional);
         return makeAny();
@@ -276,18 +357,24 @@ std::shared_ptr<Type> TypeChecker::inferPossessive(PossessiveExpression& possess
     if (dynamic_cast<AnyType*>(ownerType.get()) || dynamic_cast<NeverType*>(ownerType.get())) {
         return ownerType; // 객체일 수도 있어 어느 쪽인지 모른다
     }
-    if (auto* instance = dynamic_cast<InstanceType*>(ownerType.get())) {
-        if (auto field = lookupField(instance->className, name)) {
+    if (instance) {
+        if (field) {
             auto* optional = dynamic_cast<OptionalType*>(field.get());
             return optional ? optional->inner : field;
         }
         if (auto method = lookupMethod(instance->className, name)) {
             checkCallArguments(*method, name, {});
-            forgetValuesAfterCall();
             return method->ret;
         }
     }
     return inferCallResult(name, inferExpression(possessive.name), {ownerType});
+}
+
+bool TypeChecker::mayCallUserCode(const std::string& name) {
+    const auto known = lookup(name);
+    return hasImports_ || methodNames_.contains(name) || functionNames_.contains(name) || runsGivenFunction(name)
+        || dynamic_cast<AnyType*>(known.get()) || dynamic_cast<FunctionType*>(known.get())
+        || dynamic_cast<ClassType*>(known.get());
 }
 
 std::shared_ptr<Type> TypeChecker::inferCallResult(const std::string& calleeName,
@@ -300,10 +387,12 @@ std::shared_ptr<Type> TypeChecker::inferCallResult(const std::string& calleeName
     }
 
     auto* builtin = dynamic_cast<BuiltinFunctionType*>(calleeType.get());
-    if (!builtin || builtin->name == "정렬" || BuiltinRegistry::specialOperatorNames().contains(builtin->name)) {
+    // 함수 본문은 나중에 실행되므로, 아래에서 같은 이름의 함수를 선언하면 내장 함수 대신 그 함수를 부른다.
+    const bool replaced = builtin && functionDepth_ > 0 && functionNames_.contains(calleeName);
+    if (!builtin || replaced || runsGivenFunction(builtin->name)) {
         forgetValuesAfterCall();
     }
-    if (dynamic_cast<AnyType*>(calleeType.get())) {
+    if (replaced || dynamic_cast<AnyType*>(calleeType.get())) {
         return makeAny();
     }
 
@@ -379,7 +468,7 @@ void TypeChecker::checkCallArguments(const FunctionType& func, const std::string
     }
 }
 
-// spec D3: 이름과 '없음'의 ==/!= 비교를 &&, ||, !로 이은 조건을 읽는다. 멤버 접근은 미지원.
+// spec D3: 이름이나 한 단계 필드와 '없음'의 ==/!= 비교를 &&, ||, !로 이은 조건을 읽는다.
 TypeChecker::Narrowings TypeChecker::narrowingsWhen(const std::shared_ptr<Expression>& condition, bool holds) {
     if (auto* prefix = dynamic_cast<PrefixExpression*>(condition.get())) {
         return prefix->token->type == TokenType::BANG ? narrowingsWhen(prefix->right, !holds) : Narrowings{};
@@ -391,6 +480,9 @@ TypeChecker::Narrowings TypeChecker::narrowingsWhen(const std::shared_ptr<Expres
     // a && b가 참이면 둘 다 참이고, a || b가 거짓이면 둘 다 거짓이다.
     if (infix->token->type == (holds ? TokenType::LOGICAL_AND : TokenType::LOGICAL_OR)) {
         auto narrowed = narrowingsWhen(infix->left, holds);
+        if (callsOnRight_.contains(infix)) {
+            std::erase_if(narrowed, [](const auto& entry) { return entry.first.starts_with('.'); });
+        }
         narrowed.merge(narrowingsWhen(infix->right, holds));
         return narrowed;
     }
@@ -398,13 +490,16 @@ TypeChecker::Narrowings TypeChecker::narrowingsWhen(const std::shared_ptr<Expres
         return {};
     }
 
-    auto* identLeft = dynamic_cast<IdentifierExpression*>(infix->left.get());
-    auto* identRight = dynamic_cast<IdentifierExpression*>(infix->right.get());
-    auto* nullLeft = dynamic_cast<NullLiteral*>(infix->left.get());
-    auto* nullRight = dynamic_cast<NullLiteral*>(infix->right.get());
-    IdentifierExpression* ident = (identLeft && nullRight) ? identLeft
-                                : (identRight && nullLeft) ? identRight
-                                                           : nullptr;
+    const bool nullLeft  = dynamic_cast<NullLiteral*>(infix->left.get()) != nullptr;
+    const bool nullRight = dynamic_cast<NullLiteral*>(infix->right.get()) != nullptr;
+    if (nullLeft == nullRight) {
+        return {};
+    }
+    const Expression* checked = nullRight ? infix->left.get() : infix->right.get();
+    if (const auto place = fieldPlace(checked); !place.empty()) {
+        return {{place, {makeAny(), true}}};
+    }
+    auto* ident = dynamic_cast<const IdentifierExpression*>(checked);
     if (!ident || !dynamic_cast<OptionalType*>(declaredType(ident->name).get())) {
         return {};
     }

@@ -2,9 +2,32 @@
 
 > Write code in Hangul. Think in Korean. Program beautifully.
 
+```
+배열 명단 = ["세종", "장영실"]
+명단에 "홍길동"을 추가
+
+각각 문자 이름 명단에서:
+    "{이름}님, 반갑습니다"를 출력
+
+"모두 {명단의 길이}명입니다"를 출력
+```
+
+Output:
+
+```
+세종님, 반갑습니다
+장영실님, 반갑습니다
+홍길동님, 반갑습니다
+모두 3명입니다
+```
+
+The program adds "홍길동" to a list, greets each name, and prints the length of the list. Try it in the [playground](https://hongik.tolelom.xyz/playground/) without installing anything, or read the [documentation](https://hongik.tolelom.xyz/docs/) (in Korean).
+
 ## Introduction
 
 **hong-ik** is a programming language designed entirely around the Korean alphabet (Hangul). Every keyword, every built-in function, every type declaration -- all in Korean. Written in C++, it ships with both a bytecode VM (the default) and a tree-walking interpreter (`--eval`).
+
+Functions can be called the way a Korean sentence reads: `명단에 "홍길동"을 추가` ("add Hong Gil-dong to the list") is the same call as `추가(명단, "홍길동")`. See [Calling Functions with Particles](#calling-functions-with-particles).
 
 If you've ever wondered what it would look like to write `if` as `만약` (pronounced *man-yak*, meaning "if") or declare a function with `함수` (*ham-su*, meaning "function"), this is the project for you.
 
@@ -90,7 +113,7 @@ x = 3               // an Optional can also hold a regular value
 // 정수 y = 없음    // error: '없음' cannot be assigned to a non-optional variable
 ```
 
-Check an Optional before using it. The type checker treats `x` as a plain value in the body of `만약 x != 없음 라면:`, on the right side of `x != 없음 && x > 3`, and after a check for `없음` that leaves with `리턴`, `계속`, `중단`, or `오류내기`. Filling it instead, as in `x = 3`, works too. Assigning a value that may be `없음` to `x` ends this.
+Check an Optional before using it. The type checker treats `x` as a plain value in the body of `만약 x != 없음 라면:`, on the right side of `x != 없음 && x > 3`, and after a check for `없음` that leaves with `리턴`, `계속`, `중단`, or `오류내기`. Filling it instead, as in `x = 3`, works too. Assigning a value that may be `없음` to `x` ends this. A checked field of a name, such as `자기.처음` or `지금.다음`, also counts as a plain value when you store it in an Optional variable. Assigning to that name or field, or calling a function you defined, ends this.
 
 ```
 함수 다음수(정수? n) -> 정수:
@@ -108,7 +131,7 @@ Check an Optional before using it. The type checker treats `x` as a plain value 
 출력("첫 점수: {점수[0]}, 합: {점수[0] + 점수[1]}")   // 첫 점수: 90, 합: 175
 ```
 
-Any expression works inside `{...}` — indexing, member access, arithmetic, calls. For a literal brace write `{{`/`}}` or `\{`/`\}` (`"{{\"a\": 1}}"` → `{"a": 1}`). An unmatched `{` or an empty `{}` is printed as is. The expression may span several lines.
+Any expression works inside `{...}` — indexing, member access, arithmetic, calls. For a literal brace write `{{`/`}}` or `\{`/`\}` (`"{{\"a\": 1}}"` → `{"a": 1}`). An unmatched `{` or an empty `{}` is printed as is. The expression may span several lines. Quotes need no escaping inside brackets (`"{학생["이름"]}"`), so wrap a sentence that contains quotes in parentheses: `"{(명단에 "영희"가 포함)}"`.
 
 ### Conditionals
 
@@ -223,6 +246,7 @@ Any one-parameter function takes `을/를` and `의`. With more parameters, writ
 - Built-ins that take several particles: `추가` (에, 을), `설정` (에, 을, 로), `삭제` and `찾기` (에서, 을), `치환` (에서, 을, 로), `정렬`, `합치기`, `분리`, `매핑`, and `걸러내기` (을, 로), `파일쓰기` (에, 을), `포함` (에, 이), `시작확인` and `끝확인` (이, 로). Call the others with parentheses when you pass more than one value: `난수(1, 10)`.
 - `삭제` (remove) takes particles only for a dictionary: `표에서 "키"를 삭제`. For an array, write `삭제(array, index)`, or `삭제(array, 찾기(array, value))` to remove a value.
 - `의` binds before operators, so `-명단의 길이` is `-(명단의 길이)`. A `-` in front of a number is part of the number: `-3의 절대값` is 3.
+- Sentences that end in `포함`, `시작확인`, or `끝확인` can be joined with `그리고`, `또는`, `&&`, and `||`: `만약 명단에 "영희"가 포함 그리고 이름이 "김"으로 시작확인 라면:`. After the operator, start with the `에` phrase for `포함` and with the `이/가` phrase for the other two. Put other sentences in parentheses: `x 그리고 y를 출력` prints `x 그리고 y`.
 - To negate a whole sentence, wrap it in parentheses: `!(명단에 "영희"가 포함)`.
 
 ### Default Parameters
@@ -234,6 +258,8 @@ Any one-parameter function takes `을/를` and `의`. With more parameters, writ
 인사("홍길동")        // "홍길동님"
 인사("홍길동", "씨")  // "홍길동씨"
 ```
+
+A default can be any expression and can use the parameters before it: `함수 앞부분(배열 a, 정수 개수 = a의 길이):`.
 
 A parameter that comes before one without a default must always be passed, even if it has a default.
 
@@ -357,7 +383,7 @@ A field can have a default. It is computed for every new object before the const
         자기.주인 = 주인
 ```
 
-A child class that declares the same field again replaces the parent's type and default.
+A child class that declares the same field again replaces the parent's type and default. The new default is computed where the parent declared the field, so the parent's other defaults that read the field use the new value.
 
 ### Inheritance
 
@@ -485,9 +511,9 @@ Other integer arithmetic (`+`, `-`, `*`, ...) raises a runtime error ("정수 �
 
 > `~` is not bitwise NOT -- it is only used for range patterns in `비교` (`경우 1~5:`). `...` is recognized by the lexer, but variadic parameters are not implemented yet.
 
-## Built-in Functions (53 + 3 higher-order)
+## Built-in Functions (54 + 3 higher-order)
 
-There are 53 regular built-ins (registered in `src/runtime/builtin_registry.cpp`) plus 3 higher-order functions (`매핑`, `걸러내기`, `줄이기`) executed directly by each backend.
+There are 54 regular built-ins (registered in `src/runtime/builtin_registry.cpp`) plus 3 higher-order functions (`매핑`, `걸러내기`, `줄이기`) executed directly by each backend.
 
 ### I/O (4)
 
@@ -552,7 +578,8 @@ There are 53 regular built-ins (registered in `src/runtime/builtin_registry.cpp`
 | `자르기(string)` | Trim whitespace | `자르기("  hi  ")` -> `"hi"` |
 | `시작확인(string, prefix)` | Starts with | `시작확인("hello", "he")` -> `참` |
 | `끝확인(string, suffix)` | Ends with | `끝확인("hello", "lo")` -> `참` |
-| `채우기(string, length, char)` | Pad string (right) | `채우기("hi", 5, " ")` -> `"hi   "` |
+| `채우기(string, length, char)` | Pad on the right; text that is already long enough is unchanged | `채우기("hi", 5, ".")` -> `"hi..."` |
+| `앞채우기(string, length, char)` | Pad on the left; text that is already long enough is unchanged | `앞채우기("7", 3, "0")` -> `"007"` |
 | `부분문자(string, start, end)` | Substring | `부분문자("hello", 1, 3)` -> `"el"` (end exclusive) |
 
 ### Math (16)

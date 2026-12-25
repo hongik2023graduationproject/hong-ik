@@ -166,6 +166,10 @@ void TypeChecker::checkClassBody(ClassStatement& cls) {
         }
     };
 
+    std::map<std::string, long long> declaredLines;
+    for (size_t i = 0; i < cls.fieldNames.size(); i++) {
+        warnRepeatedName(cls.fieldNames[i], cls.fieldTypes[i]->line, declaredLines);
+    }
     checkFunctionScope([&] {
         declareSelf();
         functionDepth_++;
@@ -183,6 +187,7 @@ void TypeChecker::checkClassBody(ClassStatement& cls) {
     });
 
     if (cls.constructorBody) {
+        warnRepeatedParameters(cls.constructorParams);
         checkFunctionScope([&] {
             declareSelf();
             for (size_t i = 0; i < cls.constructorParams.size(); i++) {
@@ -202,10 +207,12 @@ void TypeChecker::checkClassBody(ClassStatement& cls) {
         });
     }
 
+    declaredLines.clear();
     for (const auto& method : cls.methods) {
         if (!method) {
             continue;
         }
+        warnRepeatedName(method->name, method->line, declaredLines);
         pushScope();
         declareSelf();
         checkFunctionLike(*method, false);

@@ -19,3 +19,15 @@ TEST(ParseSourceTest, KeepsParserErrorsInResult) {
     EXPECT_FALSE(parsed.errors.empty());
     EXPECT_FALSE(parsed.diagnostics.empty());
 }
+
+// 깨지면: 'UTF-8(BOM)'으로 저장한 파일이 보이지 않는 글자 때문에 첫 줄에서 멈춘다.
+TEST(ParseSourceTest, IgnoresOneByteOrderMarkAtTheStart) {
+    const std::string mark = "\xEF\xBB\xBF";
+    auto parsed            = parseSource(mark + "정수 a = 1\r\n출력(a)\r\n");
+    ASSERT_TRUE(parsed.errors.empty()) << parsed.errors.front();
+    EXPECT_EQ(parsed.tokens.front()->column, 0);
+    EXPECT_EQ(parsed.tokens[1]->column, 3);
+
+    EXPECT_FALSE(parseSource(mark + mark + "출력(1)\n").errors.empty());
+    EXPECT_FALSE(parseSource("출력(1)\n" + mark + "출력(1)\n").errors.empty());
+}

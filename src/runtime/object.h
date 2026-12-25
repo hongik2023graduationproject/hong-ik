@@ -363,7 +363,7 @@ public:
     std::map<std::string, FieldType> declaredFields; // 물려받은 필드 포함
     struct FieldDefault {
         std::string field;
-        std::shared_ptr<Expression> value;
+        std::shared_ptr<Expression> value; // 기본값이 없으면 nullptr
         long long line;
         std::string source; // 필드를 적은 파일
         const ClassDef* owner; // 필드를 적은 클래스

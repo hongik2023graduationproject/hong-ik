@@ -2,6 +2,7 @@
 #define PARSER_H
 
 #include "syntax/ast/program.h"
+#include "syntax/parse_error.h"
 #include "syntax/particles.h"
 #include "syntax/token.h"
 #include <map>
@@ -39,10 +40,15 @@ private:
     // 식 문장을 읽는 중인지. 한 문장으로 쓴 '배열[0]++'만 받는다.
     bool readsStatement_ = false;
 
+    // 지금 읽는 값에 괄호 없이 이은 조사 문장이 들었는지: 켜짐 그리고 명단에 3이 포함
+    bool joinsSentence_ = false;
+
     // 문자열 보간 안의 식도 바깥에서 선언한 이름을 본다.
     std::shared_ptr<KnownNames> names_ = std::make_shared<KnownNames>();
 
     SourceReader readImport_;
+
+    bool readsCondition_ = false; // 만약과 반복 … 동안의 조건
 
     // 지금 읽는 문장이 놓인 자리
     int blockDepth_     = 0;
@@ -143,6 +149,7 @@ private:
     std::vector<std::string> errors;
     void skipToNextLine();
     void addError(const std::string& message, long long line, long long column, long long endColumn);
+    bool cutsInterpolation(const ParseError& error) const;
     void rejectPlacement(const Token& at, const std::string& message);
 
 
@@ -232,14 +239,22 @@ private:
 
     // 연산자로 이은 식. 조사로 부르는 문장(명단에 3을 추가)은 parseExpression이 이것을 이어서 만든다.
     std::shared_ptr<Expression> parseOperatorExpression(Precedence precedence);
+    std::shared_ptr<Expression> parseFollowingOperators(std::shared_ptr<Expression> expression, Precedence precedence);
 
     struct ParticleArgument {
         std::shared_ptr<Token> particle;
         std::shared_ptr<Expression> value;
     };
     std::shared_ptr<Expression> parseSentence(std::shared_ptr<Expression> first);
+    std::shared_ptr<Expression> parseSentenceValue();
+    bool startsLogicalSentence() const;
+    bool endsLogicalSentence(size_t position) const;
+    void rejectParticleAfterJoinedSentence() const;
     std::shared_ptr<Expression> callWithParticles(
         const std::shared_ptr<IdentifierExpression>& function, const std::vector<ParticleArgument>& arguments) const;
+    bool comparesInWords(const std::vector<ParticleArgument>& arguments, const Token& afterParticle) const;
+    std::string methodAdvice(const std::string& name, const std::vector<ParticleArgument>& arguments) const;
+    std::shared_ptr<Expression> parseCondition();
     std::shared_ptr<Expression> parsePossessive(std::shared_ptr<Expression> owner);
 
     std::shared_ptr<Expression> parseInfixExpression(std::shared_ptr<Expression> left);

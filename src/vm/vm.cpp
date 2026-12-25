@@ -494,6 +494,9 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
             case OpCode::OP_CALL:
                 opCall();
                 break;
+            case OpCode::OP_ADVISE_METHOD:
+                opAdviseMethod();
+                break;
             case OpCode::OP_CALL_WITH_PARTICLES:
                 opCallWithParticles();
                 break;

@@ -46,7 +46,8 @@ public:
     // 루프 반복 추적
     void incrementLoopCounter() {
         if (++loopIterationCount > maxLoopIterations) {
-            throw std::runtime_error("루프 반복 횟수 초과: " + std::to_string(maxLoopIterations));
+            throw std::runtime_error("반복이 " + std::to_string(maxLoopIterations)
+                                     + "번을 넘어 멈췄습니다. 조건이 언젠가 거짓이 되는지 확인하세요.");
         }
     }
 

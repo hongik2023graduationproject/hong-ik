@@ -1,5 +1,6 @@
 #include "common/utf8.h"
 #include "syntax/ast/literals.h"
+#include "syntax/interpolation.h"
 #include "syntax/lexer.h"
 #include "syntax/parse_error.h"
 #include "syntax/parser.h"
@@ -24,32 +25,6 @@ using namespace std;
 //               ("{" + 값 + "}" 처럼 나눠 쓰던 코드가 계속 동작).
 //   짝이 맞는 '}'는 중괄호 깊이와 식 안의 "…" 문자열을 고려해 찾는다 ("{f({\"a\": 1})}" 가능).
 namespace {
-    // raw[open]이 '{'일 때 짝이 맞는 '}'의 위치. 없으면 npos.
-    size_t findInterpolationEnd(const string& raw, size_t open) {
-        int depth = 0;
-        for (size_t j = open; j < raw.size(); j++) {
-            const char c = raw[j];
-            if (c == '"') {
-                // 식 안의 중첩 문자열: 닫는 따옴표까지 건너뛴다 (\" 는 문자열 안의 따옴표)
-                for (j++; j < raw.size() && raw[j] != '"'; j++) {
-                    if (raw[j] == '\\') {
-                        j++;
-                    }
-                }
-                if (j >= raw.size()) {
-                    return string::npos;
-                }
-            } else if (c == '{') {
-                depth++;
-            } else if (c == '}') {
-                if (--depth == 0) {
-                    return j;
-                }
-            }
-        }
-        return string::npos;
-    }
-
     bool isBlankText(const string& s) {
         return s.find_first_not_of(" \t\r\n") == string::npos;
     }
@@ -67,11 +42,79 @@ namespace {
 } // namespace
 
 shared_ptr<Expression> Parser::parseExpression(Precedence precedence) {
-    auto expression = parseOperatorExpression(precedence);
-    if (precedence == Precedence::LOWEST && next_token != nullptr && next_token->type == TokenType::조사) {
-        return parseSentence(std::move(expression));
+    if (precedence != Precedence::LOWEST) {
+        auto expression      = parseOperatorExpression(precedence);
+        const bool isLogical = precedence == Precedence::LOGICAL_AND || precedence == Precedence::LOGICAL_OR;
+        if (!isLogical || !startsLogicalSentence()) {
+            return expression;
+        }
+        joinsSentence_ = true;
+        return parseFollowingOperators(parseSentence(std::move(expression)), precedence);
     }
+    auto expression = parseSentenceValue();
+    if (next_token == nullptr || next_token->type != TokenType::조사) {
+        return expression;
+    }
+    const bool outerJoins = joinsSentence_;
+    expression            = parseFollowingOperators(parseSentence(std::move(expression)), precedence);
+    joinsSentence_        = outerJoins;
+    rejectParticleAfterJoinedSentence();
     return expression;
+}
+
+// 조사나 식의 끝이 뒤에 오는 값
+shared_ptr<Expression> Parser::parseSentenceValue() {
+    const bool outerJoins = std::exchange(joinsSentence_, false);
+    auto value            = parseOperatorExpression(Precedence::LOWEST);
+    if (std::exchange(joinsSentence_, outerJoins)) {
+        rejectParticleAfterJoinedSentence();
+    }
+    return value;
+}
+
+// 명단에 3이 포함 그리고 이름을 출력
+void Parser::rejectParticleAfterJoinedSentence() const {
+    if (next_token != nullptr && next_token->type == TokenType::조사) {
+        throw ParseError("[줄 " + to_string(next_token->line)
+                             + "] '그리고'나 '또는'으로 이은 문장 뒤에는 조사를 붙일 수 없습니다. 안쪽 문장은 괄호로 "
+                               "묶습니다. (예: (명단에 \"영희\"가 포함 그리고 켜짐)을 출력)",
+            next_token->line, next_token->column, next_token->endColumn);
+    }
+}
+
+// 논리 연산자 뒤의 값이 새 문장의 시작인지: 켜짐 그리고 명단에 "영희"가 포함
+// 첫 조사가 함수의 첫 자리일 때만 그렇다. '목록에 켜짐 그리고 밝음이 포함'은 전부터 이은 값 하나를 넘긴다.
+bool Parser::startsLogicalSentence() const {
+    if (next_token == nullptr || next_token->type != TokenType::조사) {
+        return false;
+    }
+    int depth = 0;
+    for (auto i = static_cast<size_t>(current_read_position) + 1; i + 1 < tokens.size(); i++) {
+        const auto type = tokens[i]->type;
+        if (type == TokenType::LPAREN || type == TokenType::LBRACKET || type == TokenType::LBRACE) {
+            depth++;
+        } else if (type == TokenType::RPAREN || type == TokenType::RBRACKET || type == TokenType::RBRACE) {
+            depth--;
+        }
+        const bool endsExpression = type == TokenType::COMMA || type == TokenType::COLON || type == TokenType::NEW_LINE;
+        if (depth < 0 || (depth == 0 && endsExpression)) {
+            return false;
+        }
+        if (depth == 0 && type == TokenType::조사 && endsLogicalSentence(i + 1)) {
+            return particles::canonical(next_token->text) == names_->functions.at(tokens[i + 1]->text).front();
+        }
+    }
+    return false;
+}
+
+// 논리를 돌려주는 함수의 이름으로 문장이 끝나는지. 뒤에는 논리 연산자만 더 올 수 있다.
+bool Parser::endsLogicalSentence(size_t position) const {
+    if (tokens[position]->type != TokenType::IDENTIFIER || !names_->logicalSentences.contains(tokens[position]->text)) {
+        return false;
+    }
+    const auto after = position + 1 < tokens.size() ? tokens[position + 1]->type : TokenType::END_OF_FILE;
+    return after == TokenType::LOGICAL_AND || after == TokenType::LOGICAL_OR
+        || (after != TokenType::조사 && !getPrecedence.contains(after));
 }
 
 shared_ptr<Expression> Parser::parseOperatorExpression(Precedence precedence) {
@@ -97,8 +140,16 @@ shared_ptr<Expression> Parser::parseOperatorExpression(Precedence precedence) {
 
     PrefixParseFunction prefixParseFunction = prefixParseFunctions[current_token->type];
     shared_ptr<Expression> expression       = (this->*prefixParseFunction)();
-    int depth                               = nestedExpressionDepth_ + 1;
+    nestedExpressionDepth_++;
+    expression             = parseFollowingOperators(std::move(expression), precedence);
+    nestedExpressionDepth_ = std::max(outerNestedDepth, nestedExpressionDepth_);
+    return expression;
+}
 
+// expression 뒤에 이어지는 연산자를 읽는다. nestedExpressionDepth_는 expression의 깊이에서 시작해 이은 식의 깊이가
+// 된다.
+shared_ptr<Expression> Parser::parseFollowingOperators(shared_ptr<Expression> expression, Precedence precedence) {
+    int depth = nestedExpressionDepth_;
     while (next_token != nullptr) {
         auto precIt         = getPrecedence.find(next_token->type);
         Precedence nextPrec = (precIt != getPrecedence.end()) ? precIt->second : Precedence::LOWEST;
@@ -121,7 +172,7 @@ shared_ptr<Expression> Parser::parseOperatorExpression(Precedence precedence) {
     if (depth > kMaxExpressionDepth) {
         throw ExpressionTooDeepException(*current_token, kMaxExpressionDepth);
     }
-    nestedExpressionDepth_ = std::max(outerNestedDepth, depth);
+    nestedExpressionDepth_ = depth;
     return expression;
 }
 
@@ -131,23 +182,40 @@ namespace {
     }
 } // namespace
 
+// 만약 나이가 18보다 크다면, 만약 x가 7이라면: 조건을 한국어 문장으로 적었다. 이/가 뒤에는 함수 이름만 올 수 있다.
+bool Parser::comparesInWords(const vector<ParticleArgument>& arguments, const Token& afterParticle) const {
+    const bool isFunction = names_->functions.contains(afterParticle.text)
+                         || names_->methods.contains(afterParticle.text)
+                         || particles::exampleCalls().contains(afterParticle.text);
+    return readsCondition_ && arguments.size() == 1 && !isFunction
+        && particles::canonical(arguments[0].particle->text) == "이";
+}
+
 // 값과 조사를 늘어놓고 함수 이름으로 끝내는 호출: 명단에 "영희"를 추가. next_token은 첫 조사
 shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
     vector<ParticleArgument> arguments;
-    auto value = std::move(first);
+    auto value          = std::move(first);
+    auto afterParticle  = current_token;
+    const auto advisory = [&](const Token& at, const string& message) {
+        return particleError(at, comparesInWords(arguments, *afterParticle)
+                                     ? "값을 견줄 때는 ==, >=, < 같은 기호를 씁니다. (예: 만약 나이 >= 18 라면:)"
+                                     : message);
+    };
     while (next_token != nullptr && next_token->type == TokenType::조사) {
         const auto particle = particles::canonical(next_token->text);
         for (const auto& argument : arguments) {
             if (particles::canonical(argument.particle->text) == particle) {
-                throw particleError(*next_token, "조사 '" + particles::describe(particle)
-                                                     + "'이 두 번 나왔습니다. 안쪽 문장은 괄호로 묶습니다. "
-                                                       "(예: (명단을 정렬)을 출력)");
+                throw advisory(*next_token, "조사 '" + particles::describe(particle)
+                                                + "'이 두 번 나왔습니다. 안쪽 문장은 괄호로 묶습니다. "
+                                                  "(예: (명단을 정렬)을 출력)");
             }
         }
         setNextToken();
         arguments.push_back({current_token, std::move(value)});
         setNextToken();
-        value = parseOperatorExpression(Precedence::LOWEST);
+        afterParticle       = current_token;
+        const bool endsHere = endsLogicalSentence(static_cast<size_t>(current_read_position));
+        value               = endsHere ? parseIdentifierExpression() : parseSentenceValue();
     }
 
     if (dynamic_cast<CallExpression*>(value.get()) || dynamic_cast<MethodCallExpression*>(value.get())) {
@@ -155,14 +223,72 @@ shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
     }
     auto function = dynamic_pointer_cast<IdentifierExpression>(value);
     if (!function) {
-        throw particleError(*current_token,
+        throw advisory(*current_token,
             "조사로 부르는 문장은 함수 이름으로 끝납니다. 결과로 계산하려면 문장을 괄호로 묶습니다. "
             "(예: (점수를 반올림) + 1)");
+    }
+    if (comparesInWords(arguments, *afterParticle)) {
+        throw advisory(*current_token, "");
     }
     if (++nestedExpressionDepth_ > kMaxExpressionDepth) {
         throw ExpressionTooDeepException(*current_token, kMaxExpressionDepth);
     }
     return callWithParticles(function, arguments);
+}
+
+namespace {
+    // 오류 문장의 예에 그대로 보일 만큼 짧은 식. 아니면 빈 문자열
+    string shortText(const Expression& expression) {
+        if (auto* name = dynamic_cast<const IdentifierExpression*>(&expression)) {
+            return name->name;
+        }
+        if (auto* member = dynamic_cast<const MemberAccessExpression*>(&expression)) {
+            const string object = shortText(*member->object);
+            return object.empty() ? "" : object + "." + member->member;
+        }
+        if (auto* number = dynamic_cast<const IntegerLiteral*>(&expression)) {
+            return number->token->text;
+        }
+        if (auto* number = dynamic_cast<const FloatLiteral*>(&expression)) {
+            return number->token->text;
+        }
+        if (auto* text = dynamic_cast<const StringLiteral*>(&expression)) {
+            return text->value.find_first_of("\"\\\n") == string::npos ? "\"" + text->value + "\"" : "";
+        }
+        return "";
+    }
+
+    bool namesValue(const Expression& expression) {
+        return !shortText(expression).empty()
+            && (dynamic_cast<const IdentifierExpression*>(&expression)
+                || dynamic_cast<const MemberAccessExpression*>(&expression));
+    }
+} // namespace
+
+// 메서드를 조사로 부른 문장에 보여 줄 말: 통장에 500을 입금 → 통장.입금(500)
+string Parser::methodAdvice(const string& name, const vector<ParticleArgument>& arguments) const {
+    const auto owner = [&] {
+        for (const char* particle : {"에", "에게", "에서", "이", "을", "와", "로"}) {
+            for (const auto& argument : arguments) {
+                if (particles::canonical(argument.particle->text) == particle && namesValue(*argument.value)) {
+                    return argument.value;
+                }
+            }
+        }
+        return shared_ptr<Expression>{};
+    }();
+    string passed;
+    for (const auto& argument : arguments) {
+        if (argument.value != owner) {
+            const string text = shortText(*argument.value);
+            passed += (passed.empty() ? "" : ", ") + (text.empty() ? "…" : text);
+        }
+    }
+    if (passed.empty() && names_->methods.at(name)) {
+        passed = "…";
+    }
+    return withJosa("'" + name + "'", "은", "는") + " 메서드라서 점과 괄호로 부릅니다. (예: "
+         + (owner ? shortText(*owner) : "객체") + "." + name + "(" + passed + "))";
 }
 
 // 조사를 보고 인자를 매개변수 순서로 놓는다
@@ -180,6 +306,17 @@ shared_ptr<Expression> Parser::callWithParticles(
         return particleError(particle, withJosa("'" + name + "'", "은", "는") + " '" + particle.text
                                            + "'를 받지 않습니다. 받는 조사: " + accepted);
     };
+    const bool namesMethod =
+        found == names_->functions.end() && names_->methods.contains(name) && !particles::exampleCalls().contains(name);
+    if (namesMethod) {
+        const bool mayBeFunction = arguments.size() == 1 && particles::canonical(arguments[0].particle->text) == "을";
+        if (!mayBeFunction) {
+            throw particleError(*function->token, methodAdvice(name, arguments));
+        }
+        if (namesValue(*arguments[0].value)) {
+            call->methodAdvice = methodAdvice(name, arguments);
+        }
+    }
     if (ranges::all_of(taken, &string::empty)) {
         if (arguments.size() != 1) {
             const bool declared = found != names_->functions.end();
@@ -487,7 +624,7 @@ shared_ptr<Expression> Parser::parseStringLiteral() {
             continue;
         }
         if (c == '{') {
-            const size_t close = findInterpolationEnd(raw, i);
+            const size_t close = interpolation::findEnd(raw, i);
             if (close == string::npos) {
                 current += c;
                 i++;

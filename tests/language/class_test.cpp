@@ -271,10 +271,43 @@ TEST(FieldDefaultTest, RedeclaredFieldReplacesTheParentDefault) {
         "글 없음\n");
 }
 
+TEST(FieldDefaultTest, RedeclaredDefaultIsComputedInTheParentPlace) {
+    const std::string parent = "클래스 가:\n    정수 값 = 1\n    정수 두배 = 자기.값 * 2\n";
+    expectSameOutputOnBoth(parent + "클래스 나 < 가:\n    정수 값 = 5\n출력(나().두배, 가().두배)\n", "10 2\n");
+    expectSameOutputOnBoth(parent
+                               + "클래스 나 < 가:\n    정수 세배 = 자기.값 * 3\n"
+                                 "클래스 다 < 나:\n    정수 값 = 7\n출력(다().두배, 다().세배)\n",
+        "14 21\n");
+    expectSameOutputOnBoth(parent
+                               + "클래스 나 < 가:\n    정수 값 = 5\n    정수 두배 = 자기.값 * 20\n"
+                                 "클래스 다 < 나:\n    정수 값 = 6\n출력(다().두배, 나().두배)\n",
+        "120 100\n");
+    expectSameOutputOnBoth("클래스 가:\n    정수 값\n    정수 두배 = 자기.값 * 2\n"
+                           "클래스 나 < 가:\n    정수 값 = 5\n출력(나().두배)\n",
+        "10\n");
+    expectSameOutputOnBoth("클래스 가:\n    정수 값 = 1\n    정수 두배 = 자기.값 * 2\n"
+                           "클래스 나 < 가:\n    정수? 값\n    정수 두배 = 0\n"
+                           "클래스 다 < 나:\n    정수 값 = 3\n    정수 두배 = 자기.값 * 2\n출력(다().두배, 나().값)\n",
+        "6 없음\n");
+}
+
+TEST(FieldDefaultTest, RedeclaredDefaultCannotReadALaterParentField) {
+    for (bool useVM : {true, false}) {
+        const auto run = runSourceFile(
+            "클래스 가:\n    정수 값 = 1\n    정수 뒤 = 3\n클래스 나 < 가:\n    정수 값 = 자기.뒤\n나()\n", useVM);
+        EXPECT_EQ(run.output,
+            "[5행] 에러: 선택적 타입이 아닌 변수에 '없음'을 대입할 수 없습니다.\n      정수 값 = 자기.뒤\n");
+    }
+}
+
 TEST(FieldDefaultTest, FieldWrittenTwiceKeepsTheLastDeclaration) {
-    expectSameOutputOnBoth(
-        "클래스 가:\n    정수 a = \"글\"의 길이\n    정수 a\n    정수 b = 1\n    정수 b = 2\n출력(가().a, 가().b)\n",
-        "없음 2\n");
+    for (bool useVM : {true, false}) {
+        const auto run =
+            runSourceFile("클래스 가:\n    정수 a = \"글\"의 길이\n    정수 a\n    정수 b = 1\n    정수 b = 2\n"
+                          "출력(가().a, 가().b)\n",
+                useVM, TypeCheckMode::Off);
+        EXPECT_EQ(run.output, "없음 2\n");
+    }
 }
 
 TEST(FieldDefaultTest, DefaultKeepsTheDeclaredType) {

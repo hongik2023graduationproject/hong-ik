@@ -307,9 +307,8 @@ TEST(ErrorMessageTest, IncrementInsideAnExpressionIsRejectedBeforeRunning) {
 }
 
 TEST(ErrorMessageTest, FunctionThatEndsWithoutReturningPointsAtItsLastStatement) {
-    const std::string message =
-        " 에러: 함수 반환 타입과 실제 반환의 타입이 일치하지 않습니다. (정수 필요, 없음 반환)\n  ";
-    const std::string head                              = "함수 f(정수 n) -> 정수:\n    정수 k = 0\n";
+    const std::string message = " 에러: 정수를 돌려줘야 하는데 돌려준 값이 없습니다. '리턴 값'으로 돌려주세요.\n  ";
+    const std::string head    = "함수 f(정수 n) -> 정수:\n    정수 k = 0\n";
     const std::pair<std::string, std::string> endings[] = {
         {"만약 n > 9 라면:", "\n        리턴 1\n"},
         {"만약 n > 9 라면:", "\n        리턴 1\n    아니면:\n        k = 1\n"},
@@ -324,5 +323,20 @@ TEST(ErrorMessageTest, FunctionThatEndsWithoutReturningPointsAtItsLastStatement)
     };
     for (const auto& [first, rest] : endings) {
         expectSameErrorOnBoth(head + "    " + first + rest + "f(1)\n", "[3행]" + message + "    " + first + "\n");
+    }
+}
+
+TEST(ErrorMessageTest, MissingReturnValueNamesTheTypeAndTheKeyword) {
+    const std::string advice = " 돌려줘야 하는데 돌려준 값이 없습니다. '리턴 값'으로 돌려주세요.\n  ";
+    expectSameErrorOnBoth("함수 f() -> 문자:\n    리턴 없음\nf()\n", "[2행] 에러: 문자를" + advice + "    리턴 없음\n");
+    expectSameErrorOnBoth("클래스 점:\n    정수 x = 0\n    함수 옮긴점() -> 점:\n        자기.x = 1\n점().옮긴점()\n",
+        "[4행] 에러: '점' 객체를" + advice + "        자기.x = 1\n");
+    expectSameErrorOnBoth("함수 f() -> 정수:\n    리턴 \"가\"\nf()\n",
+        "[2행] 에러: 함수 반환 타입과 실제 반환의 타입이 일치하지 "
+        "않습니다. (정수 필요, 문자 반환)\n      리턴 \"가\"\n");
+    for (const bool useVM : {true, false}) {
+        const auto run =
+            runSourceFile("배열 a = []\n함수 f = 함수(정수 x) -> 정수 추가(a, x)\nf(1)\n", useVM, TypeCheckMode::Off);
+        EXPECT_NE(run.output.find("(정수 필요, 없음 반환)"), std::string::npos) << run.output;
     }
 }
