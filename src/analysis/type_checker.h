@@ -124,6 +124,7 @@ private:
     // 이 클래스의 객체에서 '없음'이 나올 수 있는 멤버를 조상의 멤버까지 적는다.
     void noteMembersMaybeNothing(const ClassStatement& cls);
     std::shared_ptr<Type> inferExpression(const std::shared_ptr<Expression>& expr);
+    void checkCutInterpolation(const Expression* left, const Expression* right);
     std::shared_ptr<Type> inferCallExpression(CallExpression& call);
     std::shared_ptr<Type> inferPossessive(PossessiveExpression& possessive);
     std::shared_ptr<Type> inferCallResult(const std::string& calleeName, const std::shared_ptr<Type>& calleeType,

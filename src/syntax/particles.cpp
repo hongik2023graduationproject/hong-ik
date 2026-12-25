@@ -501,6 +501,11 @@ namespace particles {
         return isParticleText(text) ? text : "";
     }
 
+    bool endsWithParticle(const string& word) {
+        return !isParticleText(word)
+            && ranges::any_of(kParticles, [&](const char* particle) { return word.ends_with(particle); });
+    }
+
     string describe(const string& canonicalParticle) {
         if (canonicalParticle == "을") {
             return "을/를";

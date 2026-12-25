@@ -1,5 +1,6 @@
 #include "syntax/parser.h"
 
+#include "syntax/interpolation.h"
 #include "syntax/keywords.h"
 #include "syntax/parse_error.h"
 #include <stdexcept>
@@ -21,7 +22,8 @@ shared_ptr<Program> Parser::Parsing(const std::vector<std::shared_ptr<Token>>& t
                 program->statements.push_back(statement);
             }
         } catch (const ParseError& e) {
-            addError(e.what(), e.line, e.column, e.endColumn);
+            const string advice = cutsInterpolation(e) ? string(" ") + interpolation::kQuoteAdvice : "";
+            addError(e.what() + advice, e.line, e.column, e.endColumn);
             lostPlace_ = true;
             skipToNextLine();
         } catch (const std::exception& e) {
@@ -32,6 +34,24 @@ shared_ptr<Program> Parser::Parsing(const std::vector<std::shared_ptr<Token>>& t
     }
 
     return program;
+}
+
+// 오류가 보간 안의 따옴표에서 끊긴 자리인지: "{명단에 "영희"가 포함}"의 영희
+bool Parser::cutsInterpolation(const ParseError& error) const {
+    auto i = min(current_read_position + 2, static_cast<long long>(tokens.size()) - 1);
+    while (i > 0 && (tokens[i]->line != error.line || tokens[i]->column != error.column)) {
+        i--;
+    }
+    if (i <= 0 || isLayoutToken(tokens[i]->type)) {
+        return false;
+    }
+    const Token& before = *tokens[i - 1];
+    const bool touches  = tokens[i]->column == before.endColumn || tokens[i]->type == TokenType::STRING;
+    if (before.type != TokenType::STRING || before.line != error.line || !touches) {
+        return false;
+    }
+    const auto rest = interpolation::unclosedText(before.text);
+    return rest && rest->find_first_not_of(" \t\r\n") != string::npos;
 }
 
 void Parser::initialization() {

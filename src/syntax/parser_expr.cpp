@@ -1,5 +1,6 @@
 #include "common/utf8.h"
 #include "syntax/ast/literals.h"
+#include "syntax/interpolation.h"
 #include "syntax/lexer.h"
 #include "syntax/parse_error.h"
 #include "syntax/parser.h"
@@ -24,32 +25,6 @@ using namespace std;
 //               ("{" + 값 + "}" 처럼 나눠 쓰던 코드가 계속 동작).
 //   짝이 맞는 '}'는 중괄호 깊이와 식 안의 "…" 문자열을 고려해 찾는다 ("{f({\"a\": 1})}" 가능).
 namespace {
-    // raw[open]이 '{'일 때 짝이 맞는 '}'의 위치. 없으면 npos.
-    size_t findInterpolationEnd(const string& raw, size_t open) {
-        int depth = 0;
-        for (size_t j = open; j < raw.size(); j++) {
-            const char c = raw[j];
-            if (c == '"') {
-                // 식 안의 중첩 문자열: 닫는 따옴표까지 건너뛴다 (\" 는 문자열 안의 따옴표)
-                for (j++; j < raw.size() && raw[j] != '"'; j++) {
-                    if (raw[j] == '\\') {
-                        j++;
-                    }
-                }
-                if (j >= raw.size()) {
-                    return string::npos;
-                }
-            } else if (c == '{') {
-                depth++;
-            } else if (c == '}') {
-                if (--depth == 0) {
-                    return j;
-                }
-            }
-        }
-        return string::npos;
-    }
-
     bool isBlankText(const string& s) {
         return s.find_first_not_of(" \t\r\n") == string::npos;
     }
@@ -68,7 +43,7 @@ namespace {
 
 shared_ptr<Expression> Parser::parseExpression(Precedence precedence) {
     if (precedence != Precedence::LOWEST) {
-        auto expression = parseOperatorExpression(precedence);
+        auto expression      = parseOperatorExpression(precedence);
         const bool isLogical = precedence == Precedence::LOGICAL_AND || precedence == Precedence::LOGICAL_OR;
         if (!isLogical || !startsLogicalSentence()) {
             return expression;
@@ -562,7 +537,7 @@ shared_ptr<Expression> Parser::parseStringLiteral() {
             continue;
         }
         if (c == '{') {
-            const size_t close = findInterpolationEnd(raw, i);
+            const size_t close = interpolation::findEnd(raw, i);
             if (close == string::npos) {
                 current += c;
                 i++;

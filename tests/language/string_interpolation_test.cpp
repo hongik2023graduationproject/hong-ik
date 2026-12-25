@@ -366,6 +366,33 @@ TEST(InterpolationRunTest, UnpairedBraceDoesNotReachTheNextString) {
         "{(\n가\n)}\n{[ㄱ]}\n{[ 나 ]}\n처음 {(\n둘째 ㄱ\n){}}\n");
 }
 
+namespace {
+    const std::string kQuoteAdvice =
+        "보간 안에서 따옴표를 쓰려면 식을 괄호로 묶습니다. (예: \"{(명단에 \"영희\"가 포함)}\")";
+}
+
+TEST(InterpolationQuoteTest, SyntaxErrorsExplainTheParentheses) {
+    const std::string head = "배열 명단 = [\"영희\"]\n문자 이름 = \"홍\"\n";
+    for (const std::string line :
+        {"출력(\"{명단에 \"영희\"가 포함}\")", "\"{이름 == \"홍\"}\"을 출력", "\"오래: {명단을 \", \"로 합치기}\"를 출력",
+            "출력(\"{명단을 \" \"로 합치기}\")", "출력(\"{명단을 \"\"로 합치기}\")"}) {
+        for (const bool vm : {true, false}) {
+            const auto run = runSourceFile(head + line + "\n", vm, TypeCheckMode::Off);
+            EXPECT_NE(run.output.find(kQuoteAdvice), std::string::npos) << line << "\n" << run.output;
+        }
+    }
+    expectSameOutputOnBoth(head + "출력(\"{(명단에 \"영희\"가 포함)}\")\n", "참\n");
+}
+
+TEST(InterpolationQuoteTest, OtherSyntaxErrorsStayAsTheyAre) {
+    for (const std::string line : {"만약 이름 == \"{\":", "출력(\"{이름}\"가)", "출력(\"{{이름\"가)", "출력(\"{이름: \" 3)",
+             "문자 글 = \"가\"나", "문자 글 = 3 + \"{이름: \" +"}) {
+        const auto run = runSourceFile("문자 이름 = \"홍\"\n" + line + "\n", true, TypeCheckMode::Off);
+        EXPECT_NE(run.output.find("에러"), std::string::npos) << line << "\n" << run.output;
+        EXPECT_EQ(run.output.find("괄호로 묶"), std::string::npos) << line << "\n" << run.output;
+    }
+}
+
 // ───────────────────────────── 타입 검사기 ─────────────────────────────
 
 TEST(InterpolationTypeCheckTest, NoFalseWarningsForTypicalUse) {
@@ -387,6 +414,27 @@ TEST(InterpolationTypeCheckTest, UnknownIdentifierInsideInterpolationIsReported)
     ASSERT_EQ(result.diagnostics.size(), 1u);
     EXPECT_EQ(result.diagnostics[0].code, "TC006");
     EXPECT_EQ(result.diagnostics[0].line, 2);
+}
+
+// 깨지면: 오류 없이 '목록: {a를  로 합치기}'라는 글이 나온다.
+TEST(InterpolationTypeCheckTest, SentenceCutByQuotesIsReported) {
+    const std::string head = "배열 a = [\"x\"]\n문자 이름 = \"홍\"\n함수 꾸미기(배열 것 을, 문자 틀 로) -> 문자:\n    리턴 틀\n";
+    for (const std::string line : {"출력(\"목록: {a를 \", \"로 합치기}\")", "출력(\"목록: {a를 \" + \"로 합치기}\")",
+             "출력(1, \"{이름} {a를 \", \"로 합치기} {이름}\")", "출력(\"{a를 \" + \"로 꾸미기}\" + \"!\")",
+             "출력(\"목록: \" + \"{a를 \" + \"로 합치기}\")", "문자 글 = \"{이름이 \" + \"로 시작확인}\""}) {
+        const auto result = typeCheck(head + line + "\n");
+        ASSERT_EQ(result.diagnostics.size(), 1u) << line;
+        EXPECT_EQ(result.diagnostics[0].code, "TC704");
+        EXPECT_EQ(result.diagnostics[0].line, 5);
+        EXPECT_EQ(result.diagnostics[0].message, kQuoteAdvice);
+    }
+}
+
+TEST(InterpolationTypeCheckTest, JoiningBracesByHandIsNotReported) {
+    expectSameOutputOnBoth("문자 이름 = \"홍\"\n출력(\"{\\\"이름\\\": \\\"\" + 이름 + \"\\\"}\")\n출력(\"{ \" + 이름 + \" }\")\n"
+                           "출력(\"{이름: \" + 이름 + \"}\")\n출력(\"{이름: \", \"}\")\n출력(\"{이름을 \", \"로 바꿈}\")\n"
+                           "출력(\"{나는 \" + \"로 합치기}\")\n출력(\"{이름을 \", 이름, \"로 합치기}\")\n",
+        "{\"이름\": \"홍\"}\n{ 홍 }\n{이름: 홍}\n{이름:  }\n{이름을  로 바꿈}\n{나는 로 합치기}\n{이름을  홍 로 합치기}\n");
 }
 
 // ───────────────────────────── LSP ─────────────────────────────

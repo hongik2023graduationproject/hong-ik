@@ -2,6 +2,7 @@
 #define PARSER_H
 
 #include "syntax/ast/program.h"
+#include "syntax/parse_error.h"
 #include "syntax/particles.h"
 #include "syntax/token.h"
 #include <map>
@@ -146,6 +147,7 @@ private:
     std::vector<std::string> errors;
     void skipToNextLine();
     void addError(const std::string& message, long long line, long long column, long long endColumn);
+    bool cutsInterpolation(const ParseError& error) const;
     void rejectPlacement(const Token& at, const std::string& message);
 
 

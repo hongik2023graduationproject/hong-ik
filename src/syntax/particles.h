@@ -41,6 +41,9 @@ namespace particles {
     // 같은 조사의 두 꼴을 하나로 모은다: 를 → 을, 으로 → 로, 과 → 와. 조사가 아니면 빈 문자열
     std::string canonical(const std::string& text);
 
+    // 낱말이 앞말과 조사로 되어 있는지: 명단을
+    bool endsWithParticle(const std::string& word);
+
     // 오류 문장에 적는 꼴: 을 → 을/를
     std::string describe(const std::string& canonicalParticle);
 

@@ -2,12 +2,62 @@
 #include "analysis/type_checker.h"
 #include "analysis/type_checker_util.h"
 #include "runtime/builtin_registry.h"
+#include "syntax/interpolation.h"
+#include "syntax/particles.h"
 
 #include <climits>
+#include <sstream>
 
 using type_checker_util::isNumeric;
 using type_checker_util::isPrimKind;
 using type_checker_util::nodeLine;
+
+namespace {
+
+    // 문자열 리터럴의 이스케이프를 푼 글. 다른 식이면 nullptr
+    const std::string* literalText(const Expression* expression) {
+        if (auto* text = dynamic_cast<const StringLiteral*>(expression)) {
+            return &text->token->text;
+        }
+        auto* interpolated = dynamic_cast<const InterpolatedStringLiteral*>(expression);
+        return interpolated ? &interpolated->token->text : nullptr;
+    }
+
+    std::vector<std::string> wordsIn(const std::string& text) {
+        std::istringstream stream(text);
+        std::vector<std::string> words;
+        for (std::string word; stream >> word;) {
+            words.push_back(word);
+        }
+        return words;
+    }
+
+} // namespace
+
+// "{명단을 ", "로 합치기}": 보간 안에 쓴 따옴표에서 문자열이 끊겨 조사로 부르는 문장이 두 글로 갈라졌다.
+void TypeChecker::checkCutInterpolation(const Expression* left, const Expression* right) {
+    while (auto* infix = dynamic_cast<const InfixExpression*>(left)) {
+        left = infix->right.get();
+    }
+    const std::string* before = literalText(left);
+    const std::string* after  = literalText(right);
+    if (!before || !after) {
+        return;
+    }
+    const auto head  = wordsIn(interpolation::unclosedText(*before).value_or(""));
+    const auto close = after->find('}');
+    if (head.empty() || !particles::endsWithParticle(head.back()) || close == std::string::npos) {
+        return;
+    }
+    const auto tail = wordsIn(after->substr(0, close));
+    if (tail.size() < 2 || particles::canonical(tail.front()).empty()) {
+        return;
+    }
+    const auto function = lookup(tail.back());
+    if (dynamic_cast<BuiltinFunctionType*>(function.get()) || dynamic_cast<FunctionType*>(function.get())) {
+        warn(currentLine_, "TC704", interpolation::kQuoteAdvice);
+    }
+}
 
 std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Expression>& expr) {
     if (!expr) {
@@ -166,6 +216,7 @@ std::shared_ptr<Type> TypeChecker::inferInfixExpression(InfixExpression& infix) 
     }
     auto right = inferExpression(infix.right);
     popScope();
+    checkCutInterpolation(infix.left.get(), infix.right.get());
     if (dynamic_cast<NeverType*>(left.get()) || dynamic_cast<NeverType*>(right.get())) {
         return makeNever();  // cascade (spec 1.1.2)
     }
@@ -261,6 +312,9 @@ std::shared_ptr<Type> TypeChecker::inferCallExpression(CallExpression& call) {
     argTypes.reserve(call.arguments.size());
     for (const auto& arg : call.arguments) {
         argTypes.push_back(inferExpression(arg));
+    }
+    for (size_t i = 1; i < call.arguments.size(); i++) {
+        checkCutInterpolation(call.arguments[i - 1].get(), call.arguments[i].get());
     }
     return inferCallResult(calleeName, calleeType, argTypes);
 }
