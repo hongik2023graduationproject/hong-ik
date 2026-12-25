@@ -113,7 +113,7 @@ x = 3               // an Optional can also hold a regular value
 // 정수 y = 없음    // error: '없음' cannot be assigned to a non-optional variable
 ```
 
-Check an Optional before using it. The type checker treats `x` as a plain value in the body of `만약 x != 없음 라면:`, on the right side of `x != 없음 && x > 3`, and after a check for `없음` that leaves with `리턴`, `계속`, `중단`, or `오류내기`. Filling it instead, as in `x = 3`, works too. Assigning a value that may be `없음` to `x` ends this.
+Check an Optional before using it. The type checker treats `x` as a plain value in the body of `만약 x != 없음 라면:`, on the right side of `x != 없음 && x > 3`, and after a check for `없음` that leaves with `리턴`, `계속`, `중단`, or `오류내기`. Filling it instead, as in `x = 3`, works too. Assigning a value that may be `없음` to `x` ends this. A checked field of a name, such as `자기.처음` or `지금.다음`, also counts as a plain value when you store it in an Optional variable. Assigning to that name or field, or calling a function you defined, ends this.
 
 ```
 함수 다음수(정수? n) -> 정수:
@@ -383,7 +383,7 @@ A field can have a default. It is computed for every new object before the const
         자기.주인 = 주인
 ```
 
-A child class that declares the same field again replaces the parent's type and default.
+A child class that declares the same field again replaces the parent's type and default. The new default is computed where the parent declared the field, so the parent's other defaults that read the field use the new value.
 
 ### Inheritance
 
