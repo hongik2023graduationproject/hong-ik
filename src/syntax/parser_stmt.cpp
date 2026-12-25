@@ -160,20 +160,28 @@ void Parser::rejectBrokenDeclaration(const InitializationStatement& declaration)
         throw errorAt(*declaration.nameToken,
             "처음 값을 함께 적습니다. (예: " + type + " " + declaration.name + " = " + value + ")");
     }
+    rejectBrokenName(*declaration.nameToken, TokenType::ASSIGN);
+}
+
+// 이름이 기호나 빈칸으로 끊겼는지 본다. current_token은 이름 다음 토큰, expected는 그 자리에 와야 할 토큰
+void Parser::rejectBrokenName(const Token& name, TokenType expected) const {
+    if (current_token == nullptr || current_token->type == expected) {
+        return;
+    }
     if (breaksName(current_token->type)) {
-        throw errorAt(*declaration.nameToken, "이름에는 글자, 숫자, _만 쓸 수 있습니다.");
+        throw errorAt(name, "이름에는 글자, 숫자, _만 쓸 수 있습니다.");
     }
 
-    string joined = declaration.name;
+    string joined = name.text;
     auto position = static_cast<size_t>(current_read_position);
     while (position < tokens.size()
            && (tokens[position]->type == TokenType::IDENTIFIER || tokens[position]->type == TokenType::INTEGER)) {
         joined += "_" + tokens[position]->text;
         position++;
     }
-    const bool split = joined != declaration.name && position < tokens.size();
-    if (split && tokens[position]->type == TokenType::ASSIGN) {
-        throw errorAt(*declaration.nameToken, "이름에는 빈칸을 쓸 수 없습니다. (예: " + joined + ")");
+    const bool split = joined != name.text && position < tokens.size();
+    if (split && tokens[position]->type == expected) {
+        throw errorAt(name, "이름에는 빈칸을 쓸 수 없습니다. (예: " + joined + ")");
     }
 }
 
@@ -867,10 +875,11 @@ shared_ptr<ClassStatement> Parser::parseClassStatement() {
                 statement->fieldTypes.push_back(current_token);
                 setNextToken();
                 statement->fieldOptionals.push_back(skipOptionalMark());
-                checkToken(TokenType::IDENTIFIER);
+                checkDeclaredName();
                 statement->fieldNames.push_back(current_token->text);
                 statement->fieldNameTokens.push_back(current_token);
                 skipToken(TokenType::IDENTIFIER);
+                rejectBrokenName(*statement->fieldNameTokens.back(), TokenType::NEW_LINE);
                 skipToken(TokenType::NEW_LINE);
                 continue;
             }

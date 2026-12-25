@@ -80,6 +80,7 @@ private:
     bool startsDeclaration() const;
     void checkDeclaredName();
     void rejectBrokenDeclaration(const InitializationStatement& declaration) const;
+    void rejectBrokenName(const Token& name, TokenType expected) const;
     void rejectUntypedRange() const;
     void rejectUntypedElement(const Token& type) const;
     void rejectLoneParameter(const Token& word) const;
