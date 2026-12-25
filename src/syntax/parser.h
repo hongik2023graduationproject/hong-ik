@@ -25,6 +25,8 @@ public:
     static constexpr int kMaxExpressionDepth = 3000;
 
     std::shared_ptr<Program> Parsing(const std::vector<std::shared_ptr<Token>>& tokens);
+    // 이름에서 조사를 떼어 낸 토큰. 나눈 토큰도 소스에서의 열을 지닌다.
+    const std::vector<std::shared_ptr<Token>>& getTokens() const { return tokens; }
     const std::vector<std::string>& getErrors() const { return errors; }
     const std::vector<ParseDiagnostic>& getDiagnostics() const { return diagnostics; }
 
@@ -98,8 +100,8 @@ private:
 
     void parseParameters(std::vector<std::shared_ptr<Token>>& types,
         std::vector<std::shared_ptr<IdentifierExpression>>& names, std::vector<bool>& optionals,
-        std::vector<std::shared_ptr<Expression>>& defaults, bool takesParticles = false);
-    void checkParameterParticle(std::vector<std::string>& taken, bool takesParticles);
+        std::vector<std::shared_ptr<Expression>>& defaults, std::vector<std::string>* particles = nullptr);
+    std::string parseParameterParticle(const std::vector<std::string>* earlier);
     bool skipOptionalMark();
     bool anotherItemFollows(TokenType closing);
 

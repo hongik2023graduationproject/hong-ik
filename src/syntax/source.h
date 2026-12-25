@@ -9,7 +9,7 @@
 #include <vector>
 
 struct ParsedSource {
-    std::vector<std::shared_ptr<Token>> tokens;
+    std::vector<std::shared_ptr<Token>> tokens; // 이름에서 조사를 떼어 낸 토큰
     std::shared_ptr<Program> program;
     std::vector<std::string> errors;
     std::vector<ParseDiagnostic> diagnostics;

@@ -33,6 +33,9 @@ namespace {
                 s += " ";
             }
             s += fn.parameters[i]->name;
+            if (i < fn.parameterParticles.size() && !fn.parameterParticles[i].empty()) {
+                s += " " + fn.parameterParticles[i];
+            }
         }
         s += ")";
         if (fn.returnType) {

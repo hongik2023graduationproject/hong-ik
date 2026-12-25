@@ -632,8 +632,7 @@ shared_ptr<TryCatchStatement> Parser::parseTryCatchStatement() {
 
 // (타입 이름, 타입? 이름, 타입 이름 = 기본값)
 void Parser::parseParameters(vector<shared_ptr<Token>>& types, vector<shared_ptr<IdentifierExpression>>& names,
-    vector<bool>& optionals, vector<shared_ptr<Expression>>& defaults, bool takesParticles) {
-    vector<string> taken;
+    vector<bool>& optionals, vector<shared_ptr<Expression>>& defaults, vector<string>* particles) {
     skipToken(TokenType::LPAREN);
     while (current_token != nullptr && current_token->type != TokenType::RPAREN) {
         types.push_back(current_token);
@@ -648,7 +647,10 @@ void Parser::parseParameters(vector<shared_ptr<Token>>& types, vector<shared_ptr
         name->token = current_token;
         names.push_back(name);
         skipToken(TokenType::IDENTIFIER);
-        checkParameterParticle(taken, takesParticles);
+        const string particle = parseParameterParticle(particles);
+        if (particles != nullptr) {
+            particles->push_back(particle);
+        }
 
         defaults.push_back(nullptr);
         if (current_token != nullptr && current_token->type == TokenType::ASSIGN) {
@@ -682,25 +684,27 @@ void Parser::rejectNothingAsReturnType() const {
     }
 }
 
-// 매개변수 이름 뒤의 조사: 문자 내용 을. 부를 때 쓰는 표는 KnownNames::collect가 만든다.
-void Parser::checkParameterParticle(vector<string>& taken, bool takesParticles) {
+// 매개변수 이름 뒤의 조사: 문자 내용 을. 없으면 빈 문자열. 부를 때 쓰는 표는 KnownNames::collect가 만든다.
+// earlier는 앞의 매개변수들이 받는 조사다. 조사를 적을 수 없는 자리면 nullptr
+string Parser::parseParameterParticle(const vector<string>* earlier) {
     const string particle = current_token == nullptr ? "" : particles::canonical(current_token->text);
     if (particle.empty() || particle == "의") {
-        return;
+        return "";
     }
     const auto fail = [&](const string& message) {
         return ParseError("[줄 " + to_string(current_token->line) + "] " + message, current_token->line,
             current_token->column, current_token->endColumn);
     };
-    if (!takesParticles) {
+    if (earlier == nullptr) {
         throw fail("메서드와 생성자의 매개변수에는 조사를 적을 수 없습니다. 함수에만 적습니다.");
     }
-    if (ranges::find(taken, particle) != taken.end()) {
+    if (ranges::find(*earlier, particle, particles::canonical) != earlier->end()) {
         throw fail(
             "조사 '" + particles::describe(particle) + "'이 두 번 나왔습니다. 매개변수마다 다른 조사를 적습니다.");
     }
-    taken.push_back(particle);
+    const string written = current_token->text;
     setNextToken();
+    return written;
 }
 
 // 타입 뒤의 '?'가 있으면 건너뛰고 true
@@ -724,7 +728,7 @@ shared_ptr<FunctionStatement> Parser::parseFunctionStatement(bool isMethod) {
     skipToken(TokenType::IDENTIFIER);
 
     parseParameters(statement->parameterTypes, statement->parameters, statement->parameterOptionals,
-        statement->defaultValues, !isMethod);
+        statement->defaultValues, isMethod ? nullptr : &statement->parameterParticles);
 
     // 리턴 타입 (선택)
     if (current_token->type == TokenType::RIGHT_ARROW) {

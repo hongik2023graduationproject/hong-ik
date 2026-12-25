@@ -163,6 +163,7 @@ public:
     std::vector<std::shared_ptr<IdentifierExpression>> parameters;
     std::vector<std::shared_ptr<Expression>> defaultValues;
     std::vector<bool> parameterOptionals;
+    std::vector<std::string> parameterParticles; // 적은 그대로(을, 에게 …). 적지 않은 매개변수는 빈 문자열, 메서드는 빈 목록
     std::string name;
     std::shared_ptr<Token> nameToken;  // 이름 토큰 (LSP 위치용, 없으면 nullptr)
     std::shared_ptr<BlockStatement> body;

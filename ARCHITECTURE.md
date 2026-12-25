@@ -54,7 +54,7 @@ include는 `"syntax/lexer.h"`, `"cli/repl.h"`처럼 `src/`·`apps/` 기준으로
 
 ## 조사
 
-렉서는 `명단에`를 이름 하나로 읽습니다. 파서는 시작할 때 `KnownNames`로 선언된 이름과 함수가 받는 조사를 모으고, `particles::separate`로 이름에 붙은 문법 낱말과 조사를 떼어 냅니다. 조사로 부른 문장은 파서가 `CallExpression`으로 바꿉니다. 타입 검사기는 조사를 모릅니다. 두 백엔드는 조사로 불렀다는 표시(`withParticles`)만 보고, `Builtin::particleCallError`가 배열의 `삭제`처럼 다른 뜻으로 읽히는 호출을 거절합니다. `의`는 다릅니다. 앞말이 객체인지는 실행해야 알 수 있어 `PossessiveExpression`으로 남기고, 두 백엔드가 필드, 메서드, 함수 순서로 찾습니다. 가져오는 파일의 함수가 받는 조사는 `parseSource`에 넘긴 `SourceReader`로 그 파일을 읽어 알아냅니다. 실행할 때 읽는 파일과 같도록 `src/runtime/import_reader.h`의 `importReader`를 넘깁니다. 떼는 자리는 그대로 두면 파스 오류가 나는 곳뿐입니다. 규칙을 늘릴 때도 이 조건을 지킵니다.
+렉서는 `명단에`를 이름 하나로 읽습니다. 파서는 시작할 때 `KnownNames`로 선언된 이름과 함수가 받는 조사를 모으고, `particles::separate`로 이름에 붙은 문법 낱말과 조사를 떼어 냅니다. `parseSource`는 떼어 낸 토큰을 `ParsedSource::tokens`로 돌려주고, LSP의 호버와 정의로 이동이 이것을 씁니다. 조사로 부른 문장은 파서가 `CallExpression`으로 바꿉니다. 타입 검사기는 조사를 모릅니다. 두 백엔드는 조사로 불렀다는 표시(`withParticles`)만 보고, `Builtin::particleCallError`가 배열의 `삭제`처럼 다른 뜻으로 읽히는 호출을 거절합니다. `의`는 다릅니다. 앞말이 객체인지는 실행해야 알 수 있어 `PossessiveExpression`으로 남기고, 두 백엔드가 필드, 메서드, 함수 순서로 찾습니다. 가져오는 파일의 함수가 받는 조사는 `parseSource`에 넘긴 `SourceReader`로 그 파일을 읽어 알아냅니다. 실행할 때 읽는 파일과 같도록 `src/runtime/import_reader.h`의 `importReader`를 넘깁니다. 떼는 자리는 그대로 두면 파스 오류가 나는 곳뿐입니다. 규칙을 늘릴 때도 이 조건을 지킵니다.
 
 ## 지켜야 할 규칙
 
