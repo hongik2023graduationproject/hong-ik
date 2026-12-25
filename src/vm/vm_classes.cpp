@@ -275,7 +275,7 @@ void VM::opInvokeParent() {
     auto owner       = frame.function->ownerClass.lock();
     auto* parent     = owner ? dynamic_cast<CompiledClassDef*>(owner->parent.get()) : nullptr;
     if (!parent) {
-        throw RuntimeException("부모 클래스가 없는 클래스에서는 '부모'를 쓸 수 없습니다.", currentLine());
+        throw RuntimeException(kNoParentMessage, currentLine());
     }
     callMethod(parent, methodName->value, argCount);
 }

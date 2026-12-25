@@ -19,7 +19,12 @@ inline std::string intendedName(const std::string& name, const std::vector<std::
     return korean.empty() ? similar_name::closest(name, candidates) : korean;
 }
 
+inline constexpr const char* kNoParentMessage = "'부모'는 부모 클래스가 있는 클래스 안에서만 쓸 수 있습니다.";
+
 inline std::string unknownNameMessage(const std::string& name, const std::vector<std::string>& candidates) {
+    if (name == "부모") {
+        return kNoParentMessage;
+    }
     const std::string head     = withJosa("'" + name + "'", "을", "를") + " 찾을 수 없습니다. ";
     const std::string intended = intendedName(name, candidates);
     return intended.empty() ? head + "먼저 선언했는지, 이름이 맞는지 확인하세요."

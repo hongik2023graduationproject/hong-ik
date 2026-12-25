@@ -343,3 +343,17 @@ TEST(FieldDefaultTest, ParameterDefaultsReadFields) {
 )",
         "4 7 4\n");
 }
+
+TEST(ParentAccessTest, ClassWithoutAParentCannotUseIt) {
+    const auto expectError = [](const std::string& source, const std::string& expected) {
+        for (bool useVM : {true, false}) {
+            const auto run = runSourceFile(source, useVM, TypeCheckMode::Off);
+            EXPECT_EQ(run.output.substr(0, run.output.find('\n')), expected) << (useVM ? "VM" : "트리워킹");
+        }
+    };
+    const std::string message = "에러: '부모'는 부모 클래스가 있는 클래스 안에서만 쓸 수 있습니다.";
+    expectError("클래스 가:\n    정수 a = 1\n    정수 b = 부모.a\n가()\n", "[3행] " + message);
+    expectError("클래스 가:\n    함수 말():\n        출력(부모.말())\n가().말()\n", "[3행] " + message);
+    expectError("클래스 가:\n    함수 말():\n        출력(부모)\n가().말()\n", "[3행] " + message);
+    expectError("출력(부모)\n", "[1행] " + message);
+}
