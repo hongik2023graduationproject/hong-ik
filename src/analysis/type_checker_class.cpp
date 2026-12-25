@@ -67,46 +67,47 @@ void TypeChecker::checkClassBody(ClassStatement& cls) {
     std::shared_ptr<Type> parentType =
         cls.parentName.empty() ? nullptr : instanceTypeOf(cls.parentName);
 
-    pushScope();
-    declare("자기", self);
-    if (parentType) {
-        declare("부모", parentType);
-    }
-    functionDepth_++;
-    for (size_t i = 0; i < cls.fieldNames.size(); i++) {
-        if (!cls.fieldDefaults[i]) {
-            continue;
-        }
-        const auto declared  = typeFromToken(cls.fieldTypes[i], cls.fieldOptionals[i]);
-        const auto valueType = inferExpression(cls.fieldDefaults[i]);
-        if (!declared->isAssignableFrom(*valueType)) {
-            warnWrongInitialValue(*declared, cls.fieldNames[i], *valueType);
-        }
-    }
-    functionDepth_--;
-    popScope();
-
-    if (cls.constructorBody) {
-        pushScope();
+    const auto declareSelf = [&] {
         declare("자기", self);
         if (parentType) {
             declare("부모", parentType);
         }
-        for (size_t i = 0; i < cls.constructorParams.size(); i++) {
-            if (!cls.constructorParams[i]) {
+    };
+
+    checkFunctionScope([&] {
+        declareSelf();
+        functionDepth_++;
+        for (size_t i = 0; i < cls.fieldNames.size(); i++) {
+            if (!cls.fieldDefaults[i]) {
                 continue;
             }
-            declare(cls.constructorParams[i]->name,
-                typeFromToken(i < cls.constructorParamTypes.size() ? cls.constructorParamTypes[i] : nullptr,
-                    cls.constructorParamOptionals[i]));
+            const auto declared  = typeFromToken(cls.fieldTypes[i], cls.fieldOptionals[i]);
+            const auto valueType = inferExpression(cls.fieldDefaults[i]);
+            if (!declared->isAssignableFrom(*valueType)) {
+                warnWrongInitialValue(*declared, cls.fieldNames[i], *valueType);
+            }
         }
-        for (const auto& defaultValue : cls.constructorDefaults) {
-            inferExpression(defaultValue);
-        }
-        functionDepth_++;
-        checkFlowBody(cls.constructorBody);
         functionDepth_--;
-        popScope();
+    });
+
+    if (cls.constructorBody) {
+        checkFunctionScope([&] {
+            declareSelf();
+            for (size_t i = 0; i < cls.constructorParams.size(); i++) {
+                if (!cls.constructorParams[i]) {
+                    continue;
+                }
+                declare(cls.constructorParams[i]->name,
+                    typeFromToken(i < cls.constructorParamTypes.size() ? cls.constructorParamTypes[i] : nullptr,
+                        cls.constructorParamOptionals[i]));
+            }
+            for (const auto& defaultValue : cls.constructorDefaults) {
+                inferExpression(defaultValue);
+            }
+            functionDepth_++;
+            checkFlowBody(cls.constructorBody);
+            functionDepth_--;
+        });
     }
 
     for (const auto& method : cls.methods) {
@@ -114,10 +115,7 @@ void TypeChecker::checkClassBody(ClassStatement& cls) {
             continue;
         }
         pushScope();
-        declare("자기", self);
-        if (parentType) {
-            declare("부모", parentType);
-        }
+        declareSelf();
         checkFunctionLike(*method, false);
         popScope();
     }

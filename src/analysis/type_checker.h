@@ -4,6 +4,7 @@
 #include "analysis/type.h"
 #include "syntax/ast/program.h"
 #include "syntax/token.h"
+#include <functional>
 #include <map>
 #include <memory>
 #include <set>
@@ -52,14 +53,30 @@ public:
 private:
     using TypesByName = std::map<std::string, std::shared_ptr<Type>>;
 
+    // 선언보다 좁게 아는 타입 (spec D3)
+    struct Narrowed {
+        std::shared_ptr<Type> type;
+        bool byValue = false; // 확인한 것이 아니라 담은 값으로 안다. 나중에 실행되는 코드에서는 믿지 않는다.
+    };
+    using Narrowings = std::map<std::string, Narrowed>;
+    using Flow       = std::vector<Narrowings>; // 맨 바깥부터 지금 스코프까지의 좁힘
+
+    struct Branch {
+        Flow end; // 본문 끝에 남은 좁힘
+        bool leaves = false;
+    };
+
     struct Scope {
         TypesByName vars;
-        TypesByName narrowed; // 이 블록에서 '없음'이 아님을 확인한 이름 (spec D3)
+        Narrowings narrowed;
     };
     std::vector<Scope> scopes_;                                      // 함수/블록 스코프 push/pop
     size_t flowDepth_ = 0; // 지금 검사 중인 함수, 반복문, 시도 본문의 스코프 깊이. 맨 바깥은 0
     TypesByName globalTypes_;                                        // 누적 보존
-    TypesByName globalNarrowed_;                                     // check마다 비운다
+    Narrowings globalNarrowed_;                                      // check마다 비운다
+    size_t functionScope_ = 0; // 지금 검사 중인 함수가 시작한 스코프 깊이. 함수 밖이면 0
+    std::set<std::string> emptiedHere_; // 지금 검사 중인 함수가 '없음'일 수 있는 값을 담은 바깥 변수
+    std::set<std::string> emptiedInFunctions_; // 검사를 마친 함수들의 emptiedHere_
     std::map<std::string, std::shared_ptr<ClassType>> classTypes_;   // 누적 보존
 
     // Phase B-2: 클래스 본문 정보 (spec D5). 필드/메서드는 자신 것만 — 부모는 lookup 시 체인 탐색.
@@ -105,13 +122,20 @@ private:
         const std::vector<std::shared_ptr<Type>>& argTypes);
     std::shared_ptr<Type> inferInfixExpression(InfixExpression& infix);
     // 조건이 참(holds) 또는 거짓일 때 '없음'이 아닌 이름과 그 타입
-    TypesByName narrowingsWhen(const std::shared_ptr<Expression>& condition, bool holds);
+    Narrowings narrowingsWhen(const std::shared_ptr<Expression>& condition, bool holds);
     // '경우 정수:'나 '경우 고양이:'가 맞았을 때 비교하는 이름의 타입
-    TypesByName narrowingsInCase(const Expression* subject, const Expression* caseValue);
-    // 새 스코프에서 본문을 검사하고, 끝까지 남은 좁힘을 돌려준다.
-    TypesByName checkBranch(TypesByName narrowed, const std::shared_ptr<BlockStatement>& body);
+    Narrowings narrowingsInCase(const Expression* subject, const Expression* caseValue);
+    // 새 스코프에서 가지를 검사하고, 좁힘은 검사하기 전으로 되돌린다.
+    Branch checkBranch(Narrowings narrowed, const std::function<void()>& checkBody, const BlockStatement* body);
+    Branch checkBranch(Narrowings narrowed, const std::shared_ptr<BlockStatement>& body);
+    // 아래 문장에 오는 모든 길에서 아는 것만 남긴다.
+    void continueAfter(const std::vector<Branch>& branches);
     // 함수, 반복문, 시도의 본문. 여기서 빠져나가도 바깥 문장은 이어서 실행될 수 있다.
     void checkFlowBody(const std::shared_ptr<BlockStatement>& body);
+    // 여러 번 도는 본문. 본문이 비우는 변수는 처음부터 비어 있을 수 있다고 보고 다시 검사한다.
+    void checkRepeated(const std::function<void()>& checkBody);
+    // 나중에 실행되는 본문. 바깥 변수에 지금 담긴 값은 그때 달라질 수 있다.
+    void checkFunctionScope(const std::function<void()>& checkBody);
     bool alwaysLeaves(const Statement* statement);
 
     // Phase B-2 클래스 헬퍼 (spec D5)
@@ -126,9 +150,18 @@ private:
     void popScope();
     void declare(const std::string& name, std::shared_ptr<Type> type);
     std::shared_ptr<Type> lookup(const std::string& name);
-    TypesByName& narrowingsAt(size_t depth); // 0은 맨 바깥
-    TypesByName& currentNarrowings();
-    void forgetNarrowing(const std::string& name);
+    size_t declaredDepth(const std::string& name) const; // 0은 맨 바깥
+    std::shared_ptr<Type> declaredType(const std::string& name) const;
+    Narrowings& narrowingsAt(size_t depth);
+    Narrowings& currentNarrowings();
+    const Narrowed* findNarrowed(const Flow& flow, const std::string& name) const;
+    Flow currentFlow();
+    void restoreFlow(Flow flow);
+    Flow join(const Flow& left, const Flow& right) const;
+    static Narrowings join(const Narrowings& left, const Narrowings& right);
+    bool mayBeNothing(const Expression& value, const Type& type);
+    // 변수에 담은 값에 맞춰 좁힘을 고친다.
+    void narrowByValue(const std::string& name, const Expression& value, const Type& type);
 
     void error(long long line, const std::string& code, const std::string& msg);
     void warn(long long line, const std::string& code, const std::string& msg);
