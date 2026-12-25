@@ -49,7 +49,7 @@ ctest --test-dir cmake-build-debug
 ./cmake-build-debug/HongIk --help
 ```
 
-The exit code is 0 when a file runs to the end, and 1 when a runtime or syntax error stops it, the file cannot be opened, an option is unknown, or `strict` finds a type error. Runtime and syntax error messages go to standard output.
+The exit code is 0 when a file runs to the end, and 1 when a runtime or syntax error stops it, the file cannot be opened, more than one file is given, an option is unknown, or `strict` finds a type error. Runtime and syntax error messages go to standard output.
 
 With `--type-check=warn` (the default) type errors found before execution are printed as `type-warning[...]` and the program still runs; `strict` prints them as `type-error[...]` and does not run the program; `off` skips the check.
 

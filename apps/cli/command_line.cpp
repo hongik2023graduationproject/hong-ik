@@ -2,6 +2,7 @@
 
 #include "cli/repl.h"
 #include <iostream>
+#include <optional>
 
 namespace {
 
@@ -27,7 +28,7 @@ int runCommandLine(const std::vector<std::string>& arguments) {
     const std::string typeCheckOption = "--type-check=";
     bool useVM                        = true;
     TypeCheckMode typeCheckMode       = TypeCheckMode::Warn;
-    std::string filename;
+    std::optional<std::string> filename;
 
     for (const auto& argument : arguments) {
         if (argument == "--help") {
@@ -53,15 +54,18 @@ int runCommandLine(const std::vector<std::string>& arguments) {
         } else if (argument.starts_with("--")) {
             std::cerr << "알 수 없는 옵션: " << argument << " (쓸 수 있는 옵션은 --help로 봅니다)" << std::endl;
             return 1;
+        } else if (filename) {
+            std::cerr << "파일은 하나만 적습니다: " << *filename << ", " << argument << std::endl;
+            return 1;
         } else {
             filename = argument;
         }
     }
 
     Repl repl(useVM, typeCheckMode);
-    if (filename.empty()) {
+    if (!filename) {
         repl.Run();
         return 0;
     }
-    return repl.FileMode(filename);
+    return repl.FileMode(*filename);
 }

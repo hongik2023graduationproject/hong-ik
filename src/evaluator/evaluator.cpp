@@ -278,7 +278,7 @@ shared_ptr<Object> Evaluator::evalImport(const string& filename, Environment* en
         // 정규화된 경로로 중복 체크
         if (canonicalPath != filename && importedFiles.contains(canonicalPath)) return nullptr;
         ifstream file(filename);
-        if (!file.is_open()) {
+        if (!file.is_open() || std::filesystem::is_directory(filename)) {
             throw RuntimeException("파일을 열 수 없습니다: " + filename, current_line);
         }
 

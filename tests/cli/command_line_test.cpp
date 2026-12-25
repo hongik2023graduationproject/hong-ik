@@ -85,6 +85,35 @@ TEST(CommandLineTest, FolderIsNotAProgram) {
     EXPECT_EQ(result.output, "Error: cannot open file: " + folder + "\n");
 }
 
+// 깨지면: 폴더를 빈 파일로 읽어, 잘못 적은 경로가 성공으로 끝난다.
+TEST(ExitCodeTest, FolderInsideProgramCannotBeOpened) {
+    for (const std::string source : {"가져오기 \".\"\n", "출력(파일읽기(\".\"))\n"}) {
+        for (const bool useVM : {true, false}) {
+            const auto result = runSourceFile(source, useVM);
+            EXPECT_EQ(result.exitCode, 1) << source;
+            EXPECT_NE(result.output.find("[1행] 에러: 파일을 열 수 없습니다: .\n"), std::string::npos) << result.output;
+        }
+    }
+}
+
+// 깨지면: 스크립트가 빈 변수를 넘겼을 때 REPL이 열리고 0으로 끝난다.
+TEST(CommandLineTest, EmptyFileNameFails) {
+    for (const auto& arguments : std::vector<std::vector<std::string>>{{""}, {"--eval", ""}}) {
+        const auto result = run(arguments);
+        EXPECT_EQ(result.exitCode, 1);
+        EXPECT_EQ(result.output, "Error: cannot open file: \n");
+    }
+}
+
+// 깨지면: 앞에 적은 파일이 실행되지 않았는데도 0으로 끝난다.
+TEST(CommandLineTest, SecondFileIsRefusedBeforeRunning) {
+    const std::string folder = HONGIK_GOLDEN_FIXTURES_DIR;
+    const auto result        = run({folder + "/error_undefined.hik", folder + "/arith_basic.hik"});
+    EXPECT_EQ(result.exitCode, 1);
+    EXPECT_EQ(result.output, "");
+    EXPECT_NE(result.errors.find("파일은 하나만 적습니다"), std::string::npos) << result.errors;
+}
+
 TEST(CommandLineTest, HelpListsEveryOption) {
     const auto result = run({"--help"});
     EXPECT_EQ(result.exitCode, 0);

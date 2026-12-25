@@ -1,5 +1,6 @@
 #include "runtime/path_utils.h"
 #include "runtime/built_in.h"
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -79,7 +80,7 @@ std::shared_ptr<Object> FileRead::function(const std::vector<std::shared_ptr<Obj
     }
 
     ifstream file(filename->value);
-    if (!file.is_open()) {
+    if (!file.is_open() || std::filesystem::is_directory(filename->value)) {
         throw runtime_error("파일을 열 수 없습니다: " + filename->value);
     }
 

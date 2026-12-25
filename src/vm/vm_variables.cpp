@@ -180,7 +180,7 @@ void VM::opImport() {
             return;
         }
         ifstream importFile(path);
-        if (!importFile.is_open()) {
+        if (!importFile.is_open() || std::filesystem::is_directory(path)) {
             throw RuntimeException("파일을 열 수 없습니다: " + path, currentLine());
         }
         importedFiles.insert(key);
