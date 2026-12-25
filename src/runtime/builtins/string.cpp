@@ -74,6 +74,9 @@ std::shared_ptr<Object> Replace::function(const std::vector<std::shared_ptr<Obje
     if (!str || !target || !replacement) {
         throw runtime_error("치환 함수의 인자는 모두 문자열이어야 합니다.");
     }
+    if (target->value.empty()) {
+        throw runtime_error("치환 함수의 두 번째 인자는 빈 문자열일 수 없습니다.");
+    }
     string result = str->value;
     size_t pos = 0;
     while ((pos = result.find(target->value, pos)) != string::npos) {

@@ -57,3 +57,8 @@ TEST(BuiltinFunctionTest, CurrentTime) {
 )",
         "[년, 월, 일, 요일, 시, 분, 초]\n참 참 참\n참 참 참 참\n");
 }
+
+TEST(BuiltinFunctionTest, ReplaceRejectsAnEmptyTarget) {
+    expectSameOutputOnBoth("출력(치환(\"가나\", \"나\", \"\"))\n치환(\"가나\", \"\", \"x\")\n",
+        "가\n[2행] 에러: 치환 함수의 두 번째 인자는 빈 문자열일 수 없습니다.\n  치환(\"가나\", \"\", \"x\")\n");
+}
