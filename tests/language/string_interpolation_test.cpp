@@ -366,6 +366,26 @@ TEST(InterpolationRunTest, UnpairedBraceDoesNotReachTheNextString) {
         "{(\n가\n)}\n{[ㄱ]}\n{[ 나 ]}\n처음 {(\n둘째 ㄱ\n){}}\n");
 }
 
+// 깨지면: 여러 줄로 쓴 글을 중괄호 안에서 이어 붙인 코드가 말없이 다른 글을 찍는다.
+TEST(InterpolationRunTest, TextJoinedInsideUnpairedBracesOverSeveralLinesStaysJoined) {
+    const std::string head = "문자 값 = \"7\"\n배열 글들 = [\"1\", \"2\"]\n";
+    expectSameOutputOnBoth(head + "출력(\"{\n  [\n    \" + 값 + \"\n  ]\n}\")\n", "{\n  [\n    7\n  ]\n}\n");
+    expectSameOutputOnBoth(
+        head + "출력(\"{\n  [\" + 합치기(글들, \", \") + \"]\n}\")\n", "{\n  [1, 2]\n}\n");
+    expectSameOutputOnBoth(head + "사전 표 = {\"가\": \"1\"}\n출력(\"{(\n\" + 표[\"가\"] + \"\n)}\")\n", "{(\n1\n)}\n");
+    expectSameOutputOnBoth(head + "출력(\"{[\n\", 값, \"]}\")\n", "{[\n 7 ]}\n");
+    expectSameOutputOnBoth(head + "출력(\"{[\n\", 값 + \"]}\")\n", "{[\n 7]}\n");
+    expectSameOutputOnBoth(head + "출력(\"{f( \" + 값 + \"\n)}\")\n", "{f( 7\n)}\n");
+    expectSameOutputOnBoth(head + "출력(\"{(\n\" + \"가\" + \"\n)}\")\n", "{(\n가\n)}\n");
+}
+
+TEST(InterpolationRunTest, SignsInQuotesOverSeveralLinesAreArguments) {
+    expectSameOutputOnBoth("배열 글들 = [\"1\", \"2\"]\n출력(\"{\n합치기(글들, \", \")}\", \"{합치기(\n  글들, \" + \"\n)}\")\n"
+                           "출력(\"{치환(\"1-2\",\n \"-\", \"+ 0 +\")}\")\n",
+        "1, 2 1 + 2\n1+ 0 +2\n");
+    expectSameOutputOnBoth("출력(\"{(\n \"+82\" + 되풀이(\"0\",\n 2))}\")\n", "+8200\n");
+}
+
 namespace {
     const std::string kQuoteAdvice =
         "보간 안에서 따옴표를 쓰려면 식을 괄호로 묶습니다. (예: \"{(명단에 \"영희\"가 포함)}\")";
