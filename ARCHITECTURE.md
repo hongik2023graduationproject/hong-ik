@@ -59,6 +59,6 @@ include는 `"syntax/lexer.h"`, `"cli/repl.h"`처럼 `src/`·`apps/` 기준으로
 ## 지켜야 할 규칙
 
 - 실행 오류 문장을 두 백엔드에서 낼 때는 `src/runtime/error_message.h`에 적고 함께 씁니다.
-- 내장 함수는 `src/runtime/builtin_registry.cpp`에 등록합니다. 인자가 둘 이상이고 조사로 부를 함수는 `src/syntax/particles.cpp`의 `KnownNames`에, 나머지 내장 함수는 같은 파일의 `exampleCalls`에 적습니다. 한 곳에라도 있어야 그 이름 뒤의 조사를 읽습니다. 정적 검사용 시그니처는 `src/runtime/builtin_signatures.h`에 있습니다.
+- 내장 함수는 `src/runtime/builtin_registry.cpp`에 등록합니다. 인자가 둘 이상이고 조사로 부를 함수는 `src/syntax/particles.cpp`의 `KnownNames`에, 나머지 내장 함수는 같은 파일의 `exampleCalls`에 적습니다. 한 곳에라도 있어야 그 이름 뒤의 조사를 읽습니다. 정적 검사용 시그니처는 `src/runtime/builtin_signatures.h`에 있습니다. 결과를 버리면 경고할 함수인지도 거기에 적습니다(`BuiltinUse`).
 - 네이티브 빌드(C++26)와 WASM 빌드(C++20)는 같은 코어 소스(`HONGIK_CORE_SOURCES`)를 컴파일합니다.
 - 키워드는 `src/syntax/keywords.cpp`에만 적습니다. 키워드나 내장 함수를 더하면 `editors/vscode/syntaxes/hongik.tmLanguage.json`도 함께 고칩니다. `tests/editors/vscode_grammar_test.cpp`가 둘이 같은지 봅니다. 이 문법 파일은 릴리스 `wasm-latest`에 함께 올라가 hongik-new-web이 받아 씁니다.

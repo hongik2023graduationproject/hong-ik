@@ -48,6 +48,14 @@ ctest --test-dir cmake-build-debug
 
 With `--type-check=warn` (the default) type errors found before execution are printed as `type-warning[...]` and the program still runs; `strict` prints them as `type-error[...]` and does not run the program; `off` skips the check.
 
+The checker also reports statements that do nothing:
+
+- A built-in whose result is dropped: `점수를 정렬` does not change `점수`. Keep the result with `점수 = 점수를 정렬`.
+- A function name on its own: write `인사()`, not `인사`.
+- A name assigned to itself where a field was meant: in a constructor, write `자기.이름 = 이름`, not `이름 = 이름`.
+
+The first two are not reported in the REPL or for the last statement of a file, because the value is shown there.
+
 ## Language Syntax
 
 ### Variable Declaration
@@ -75,6 +83,15 @@ x == 없음           // true
 x = 3               // an Optional can also hold a regular value
 
 // 정수 y = 없음    // error: '없음' cannot be assigned to a non-optional variable
+```
+
+Check an Optional before using it. The type checker treats `x` as a plain value in the body of `만약 x != 없음 라면:`, on the right side of `x != 없음 && x > 3`, and after a check for `없음` that leaves with `리턴`, `계속`, `중단`, or `오류내기`. Assigning to `x` again ends this.
+
+```
+함수 다음수(정수? n) -> 정수:
+    만약 n == 없음 라면:
+        리턴 0
+    리턴 n + 1
 ```
 
 ### String Interpolation
@@ -469,7 +486,7 @@ There are 53 regular built-ins (registered in `src/runtime/builtin_registry.cpp`
 
 | Function | Description | Example |
 |----------|-------------|---------|
-| `정렬(array)` | Sort array | `정렬([3,1,2])` -> `[1,2,3]` |
+| `정렬(array)` | A new, sorted array | `정렬([3,1,2])` -> `[1,2,3]` |
 | `뒤집기(array/string)` | Reverse | `뒤집기([1,2,3])` -> `[3,2,1]` |
 | `조각(array, start, end)` | Slice subarray | `조각([1,2,3,4], 1, 3)` -> `[2,3]` |
 
