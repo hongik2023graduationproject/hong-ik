@@ -894,6 +894,13 @@ shared_ptr<ClassStatement> Parser::parseClassStatement() {
     if (blockDepth_ > 0) {
         rejectPlacement(*keyword, "클래스는 맨 바깥에서만 선언할 수 있습니다.");
     }
+    const string bodyAdvice = " 클래스 아래에는 필드나 함수를 네 칸 들여 하나는 적으세요. (예: 정수 값 = 0)";
+    if (current_token == nullptr) {
+        throw NoTokenException(*tokens[current_read_position - 1], TokenType::START_BLOCK, bodyAdvice);
+    }
+    if (current_token->type != TokenType::START_BLOCK) {
+        throw UnexpectedTokenException(TokenType::START_BLOCK, *current_token, bodyAdvice);
+    }
 
     skipToken(TokenType::START_BLOCK);
     blockDepth_++;

@@ -114,9 +114,9 @@ public:
 
 class NoTokenException : public ParseError {
 public:
-    NoTokenException(const Token& lastTok, TokenType expected)
+    NoTokenException(const Token& lastTok, TokenType expected, const std::string& hint = "")
         : ParseError("[줄 " + std::to_string(lastTok.line) + "] " + withJosa(describeTokenType(expected), "이", "가")
-                         + " 와야 할 자리에서 코드가 끝났습니다.",
+                         + " 와야 할 자리에서 코드가 끝났습니다." + hint,
               lastTok.line, lastTok.column, lastTok.endColumn) {}
 };
 
