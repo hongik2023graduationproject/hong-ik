@@ -331,6 +331,9 @@ shared_ptr<Object> Evaluator::instantiateClass(shared_ptr<Object> classDefObj, v
 void Evaluator::fillFieldDefaults(const shared_ptr<Instance>& instance) {
     const long long callLine = current_line;
     for (const auto& [field, expression, line, source, owner] : instance->classDef->fieldDefaults) {
+        if (!expression) {
+            continue;
+        }
         auto scope = make_shared<Environment>(owner->env);
         scope->Set("자기", instance);
         bindParent(scope.get(), instance, owner);

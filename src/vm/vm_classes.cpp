@@ -15,7 +15,7 @@ using vm_internal::valueMatchesTypeName;
 using vm_internal::vmValueToObjectType;
 
 namespace {
-    // 같은 이름의 필드는 부모의 자리에 두고 타입만 자식 것으로 바꾼다.
+    // 같은 이름의 필드는 부모의 자리에 두고 타입과 기본값만 자식 것으로 바꾼다.
     void inheritFields(CompiledClassDef& child, const CompiledClassDef& parent) {
         auto names = parent.fieldNames;
         auto types = parent.fieldTypes;
@@ -32,8 +32,15 @@ namespace {
         child.fieldTypes = std::move(types);
 
         auto defaults = parent.compiledFieldDefaults;
-        std::erase_if(defaults, [&](const auto& inherited) { return child.declaredFields.contains(inherited.field); });
-        defaults.insert(defaults.end(), child.compiledFieldDefaults.begin(), child.compiledFieldDefaults.end());
+        for (auto& own : child.compiledFieldDefaults) {
+            const auto inherited =
+                std::ranges::find(defaults, own.field, &CompiledClassDef::CompiledFieldDefault::field);
+            if (inherited != defaults.end()) {
+                *inherited = std::move(own);
+            } else {
+                defaults.push_back(std::move(own));
+            }
+        }
         child.compiledFieldDefaults = std::move(defaults);
         child.declaredFields.insert(parent.declaredFields.begin(), parent.declaredFields.end());
     }
@@ -69,12 +76,15 @@ void VM::linkParentClass(CompiledClassDef& classDef) {
 }
 
 void VM::fillFieldDefaults(const CompiledClassDef& classDef, const std::shared_ptr<Instance>& instance) {
-    if (classDef.compiledFieldDefaults.empty()) {
+    if (std::ranges::all_of(classDef.compiledFieldDefaults, [](const auto& field) { return !field.function; })) {
         return;
     }
     const NestedRun nested(*this);
     const size_t depth = frames.size();
     for (const auto& fieldDefault : classDef.compiledFieldDefaults) {
+        if (!fieldDefault.function) {
+            continue;
+        }
         push(VMValue::Obj(instance));
         CallFrame frame;
         frame.function   = fieldDefault.function.get();

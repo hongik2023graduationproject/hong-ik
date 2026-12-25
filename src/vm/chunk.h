@@ -145,7 +145,7 @@ struct CompiledClassDef : public ClassDef {
     std::string parentName;
     struct CompiledFieldDefault {
         std::string field;
-        std::shared_ptr<CompiledFunction> function; // 기본값을 계산해 필드에 담는다
+        std::shared_ptr<CompiledFunction> function; // 기본값을 계산해 필드에 담는다. 기본값이 없으면 nullptr
     };
     std::vector<CompiledFieldDefault> compiledFieldDefaults; // 계산할 순서. 물려받은 필드가 앞에 온다
     std::shared_ptr<CompiledFunction> compiledConstructor;

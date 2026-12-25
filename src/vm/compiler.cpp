@@ -163,7 +163,9 @@ void Compiler::optimize(CompiledFunction& fn) {
             optimize(*nested);
         } else if (auto* ccd = dynamic_cast<CompiledClassDef*>(c.get())) {
             for (auto& fieldDefault : ccd->compiledFieldDefaults) {
-                optimize(*fieldDefault.function);
+                if (fieldDefault.function) {
+                    optimize(*fieldDefault.function);
+                }
             }
             if (ccd->compiledConstructor) {
                 optimize(*ccd->compiledConstructor);

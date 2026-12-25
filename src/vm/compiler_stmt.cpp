@@ -743,9 +743,8 @@ void Compiler::compileClass(ClassStatement* stmt) {
     for (size_t i = 0; i < stmt->fieldNames.size(); i++) {
         const string& name = stmt->fieldNames[i];
         std::erase_if(classDef->compiledFieldDefaults, [&](const auto& earlier) { return earlier.field == name; });
-        if (stmt->fieldDefaults[i]) {
-            classDef->compiledFieldDefaults.push_back({name, compileFieldDefault(*stmt, i)});
-        }
+        classDef->compiledFieldDefaults.push_back(
+            {name, stmt->fieldDefaults[i] ? compileFieldDefault(*stmt, i) : nullptr});
     }
     if (stmt->constructorBody) {
         classDef->compiledConstructor = compileConstructor(stmt);

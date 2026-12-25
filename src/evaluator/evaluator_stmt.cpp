@@ -548,10 +548,14 @@ shared_ptr<Object> Evaluator::evalClassStatement(ClassStatement* class_statement
         }
 
         const string& name = class_statement->fieldNames[i];
-        std::erase_if(classDef->fieldDefaults, [&](const auto& inherited) { return inherited.field == name; });
-        if (const auto& value = class_statement->fieldDefaults[i]) {
-            classDef->fieldDefaults.push_back(
-                {name, value, class_statement->fieldTypes[i]->line, current_source, classDef.get()});
+        ClassDef::FieldDefault own{name, class_statement->fieldDefaults[i], class_statement->fieldTypes[i]->line,
+            current_source, classDef.get()};
+        if (classDef->parent && classDef->parent->declaredFields.contains(name)) {
+            // 부모가 그 필드를 적은 자리에서 계산한다. 부모의 기본값이 이 값을 읽을 수 있다.
+            *std::ranges::find(classDef->fieldDefaults, name, &ClassDef::FieldDefault::field) = std::move(own);
+        } else {
+            std::erase_if(classDef->fieldDefaults, [&](const auto& earlier) { return earlier.field == name; });
+            classDef->fieldDefaults.push_back(std::move(own));
         }
     }
 
