@@ -57,6 +57,7 @@ private:
         TypesByName narrowed; // 이 블록에서 '없음'이 아님을 확인한 이름 (spec D3)
     };
     std::vector<Scope> scopes_;                                      // 함수/블록 스코프 push/pop
+    size_t flowDepth_ = 0; // 지금 검사 중인 함수, 반복문, 시도 본문의 스코프 깊이. 맨 바깥은 0
     TypesByName globalTypes_;                                        // 누적 보존
     TypesByName globalNarrowed_;                                     // check마다 비운다
     std::map<std::string, std::shared_ptr<ClassType>> classTypes_;   // 누적 보존
@@ -107,6 +108,8 @@ private:
     TypesByName narrowingsWhen(const std::shared_ptr<Expression>& condition, bool holds);
     // 새 스코프에서 본문을 검사하고, 끝까지 남은 좁힘을 돌려준다.
     TypesByName checkBranch(TypesByName narrowed, const std::shared_ptr<BlockStatement>& body);
+    // 함수, 반복문, 시도의 본문. 여기서 빠져나가도 바깥 문장은 이어서 실행될 수 있다.
+    void checkFlowBody(const std::shared_ptr<BlockStatement>& body);
     bool alwaysLeaves(const Statement* statement);
 
     // Phase B-2 클래스 헬퍼 (spec D5)
@@ -121,6 +124,7 @@ private:
     void popScope();
     void declare(const std::string& name, std::shared_ptr<Type> type);
     std::shared_ptr<Type> lookup(const std::string& name);
+    TypesByName& narrowingsAt(size_t depth); // 0은 맨 바깥
     TypesByName& currentNarrowings();
     void forgetNarrowing(const std::string& name);
 

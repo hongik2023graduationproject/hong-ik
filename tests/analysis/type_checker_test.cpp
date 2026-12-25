@@ -988,6 +988,73 @@ TEST(TypeCheckerTest, NarrowingIsNotKeptWhenTheNameChangedInTheBranchThatFallsTh
     expectSingleDiagnostic(result, "TC103");
 }
 
+// 값을 바꾸고 빠져나간 가지는 아래 문장에 닿지 않으므로, 아래의 좁힘은 그대로다.
+TEST(TypeCheckerTest, NarrowingSurvivesAReassignInABranchThatLeaves) {
+    const std::string sources[] = {
+        "함수 f(정수? x, 논리 c) -> 정수:\n"
+        "    만약 x == 없음 라면:\n"
+        "        리턴 0\n"
+        "    만약 c 라면:\n"
+        "        x = 없음\n"
+        "        리턴 1\n"
+        "    비교 1:\n"
+        "        경우 1:\n"
+        "            x = 없음\n"
+        "            리턴 1\n"
+        "    리턴 x\n",
+        "정수? x = 3\n"
+        "반복 x != 없음 동안:\n"
+        "    만약 x == 3 라면:\n"
+        "        x = 없음\n"
+        "        계속\n"
+        "    출력(x + 1)\n"
+        "    x = 없음\n",
+        "정수? x = 3\n"
+        "만약 x == 없음 라면:\n"
+        "    오류내기(\"없다\")\n"
+        "만약 참 라면:\n"
+        "    x = 없음\n"
+        "    오류내기(\"끝\")\n"
+        "출력(x + 1)\n",
+    };
+    for (const auto& source : sources) {
+        TypeChecker tc;
+        EXPECT_TRUE(checkSource(tc, source).diagnostics.empty()) << source;
+    }
+}
+
+// 반복문이나 시도의 가지는 빠져나가도 그 바깥 문장으로 이어진다.
+TEST(TypeCheckerTest, NarrowingOutsideALoopOrTryIsCanceledByABranchThatLeavesIt) {
+    const std::string blocks[] = {
+        "    반복 참 동안:\n        만약 참 라면:\n            x = 없음\n            중단\n",
+        "    반복 참 동안:\n        x = 없음\n        중단\n",
+        "    각각 정수 i [1] 에서:\n        만약 참 라면:\n            x = 없음\n            중단\n",
+        "    반복 정수 i = 0 부터 3 까지:\n        만약 참 라면:\n            x = 없음\n            중단\n",
+        "    시도:\n        만약 참 라면:\n            x = 없음\n            오류내기(\"가\")\n"
+        "    실패 오류:\n        출력(오류)\n",
+    };
+    for (const auto& block : blocks) {
+        TypeChecker tc;
+        auto result = checkSource(tc, "함수 f(정수? x) -> 정수:\n"
+                                      "    만약 x == 없음 라면:\n"
+                                      "        리턴 0\n"
+                + block + "    리턴 x\n");
+        SCOPED_TRACE(block);
+        expectSingleDiagnostic(result, "TC103");
+    }
+    TypeChecker tc;
+    auto result = checkSource(tc, "정수? x = 1\n"
+                                  "만약 x == 없음 라면:\n"
+                                  "    오류내기(\"없다\")\n"
+                                  "함수 비우기():\n"
+                                  "    만약 참 라면:\n"
+                                  "        x = 없음\n"
+                                  "        리턴\n"
+                                  "비우기()\n"
+                                  "출력(x + 1)\n");
+    expectSingleDiagnostic(result, "TC501");
+}
+
 TEST(TypeCheckerTest, NarrowingIsNotKeptWhenTheBranchMayFallThrough) {
     const std::string bodies[] = {
         "        만약 참 라면:\n            리턴 0\n",

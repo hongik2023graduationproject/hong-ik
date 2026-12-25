@@ -8,6 +8,7 @@
 #include "syntax/ast/declarations.h"
 #include "syntax/ast/generator.h"
 #include <algorithm>
+#include <utility>
 
 using type_checker_util::isPrimKind;
 using type_checker_util::nodeLine;
@@ -166,7 +167,11 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
     if (auto* whileStmt = dynamic_cast<WhileStatement*>(stmt.get())) {
         inferExpression(whileStmt->condition);
         // 런타임은 반복마다 새 env — 체커는 단일 블록 스코프로 근사
-        checkBranch(narrowingsWhen(whileStmt->condition, true), whileStmt->body);
+        auto whenTrue = narrowingsWhen(whileStmt->condition, true);
+        pushScope();
+        currentNarrowings() = std::move(whenTrue);
+        checkFlowBody(whileStmt->body);
+        popScope();
         return;
     }
 
@@ -184,7 +189,7 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
                 "'" + iterableType->toKorean()
                     + "' 타입은 순회할 수 없습니다. 배열, 튜플, 사전 또는 문자만 가능합니다.");
         }
-        checkStatement(forEach->body);
+        checkFlowBody(forEach->body);
         popScope();
         return;
     }
@@ -206,7 +211,7 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
         if (forRange->stepExpr) {
             checkBound(inferExpression(forRange->stepExpr));
         }
-        checkStatement(forRange->body);
+        checkFlowBody(forRange->body);
         popScope();
         return;
     }
@@ -214,7 +219,7 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
     if (auto* tryCatch = dynamic_cast<TryCatchStatement*>(stmt.get())) {
         pushScope();  // 블록 스코프 (런타임 일관성 D2 통일 이후)
         tryDepth_++;
-        checkStatement(tryCatch->tryBody);
+        checkFlowBody(tryCatch->tryBody);
         tryDepth_--;
         popScope();
         pushScope();
@@ -344,7 +349,7 @@ void TypeChecker::checkFunctionLike(FunctionStatement& fn, bool declareName) {
     currentReturnType_ = ret;
     currentFunctionName_ = fn.name;
     functionDepth_++;
-    checkStatement(fn.body);
+    checkFlowBody(fn.body);
     functionDepth_--;
     currentReturnType_ = prevReturnType;
     currentFunctionName_ = prevFunctionName;
@@ -387,8 +392,12 @@ std::shared_ptr<Type> TypeChecker::lookup(const std::string& name) {
     return findIn(globalNarrowed_, globalTypes_);
 }
 
+TypeChecker::TypesByName& TypeChecker::narrowingsAt(size_t depth) {
+    return depth == 0 ? globalNarrowed_ : scopes_[depth - 1].narrowed;
+}
+
 TypeChecker::TypesByName& TypeChecker::currentNarrowings() {
-    return scopes_.empty() ? globalNarrowed_ : scopes_.back().narrowed;
+    return narrowingsAt(scopes_.size());
 }
 
 // 안쪽 스코프부터 그 이름을 선언한 스코프까지 푼다. 더 바깥의 같은 이름은 다른 변수다.
@@ -403,15 +412,31 @@ void TypeChecker::forgetNarrowing(const std::string& name) {
 }
 
 TypeChecker::TypesByName TypeChecker::checkBranch(TypesByName narrowed, const std::shared_ptr<BlockStatement>& body) {
+    // 늘 빠져나가는 본문에서 다시 대입한 값은 아래 문장에 닿지 않는다.
+    std::vector<TypesByName> kept;
+    if (alwaysLeaves(body.get())) {
+        for (size_t depth = flowDepth_; depth <= scopes_.size(); depth++) {
+            kept.push_back(narrowingsAt(depth));
+        }
+    }
     pushScope();
-    scopes_.back().narrowed = std::move(narrowed);
+    currentNarrowings() = std::move(narrowed);
     checkStatement(body);
     auto scope = std::move(scopes_.back());
     popScope();
     for (const auto& [name, type] : scope.vars) {
         scope.narrowed.erase(name);
     }
+    for (size_t i = 0; i < kept.size(); i++) {
+        narrowingsAt(flowDepth_ + i) = std::move(kept[i]);
+    }
     return scope.narrowed;
+}
+
+void TypeChecker::checkFlowBody(const std::shared_ptr<BlockStatement>& body) {
+    const size_t outerDepth = std::exchange(flowDepth_, scopes_.size());
+    checkStatement(body);
+    flowDepth_ = outerDepth;
 }
 
 // 실행이 이 문장 다음으로 넘어가지 않는가? 리턴·계속·중단·오류내기로 늘 끝나는 본문을 찾는다.
