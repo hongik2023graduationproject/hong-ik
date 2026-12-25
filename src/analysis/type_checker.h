@@ -75,8 +75,11 @@ private:
     TypesByName globalTypes_;                                        // 누적 보존
     Narrowings globalNarrowed_;                                      // check마다 비운다
     size_t functionScope_ = 0; // 지금 검사 중인 함수가 시작한 스코프 깊이. 함수 밖이면 0
-    std::set<std::string> emptiedHere_; // 지금 검사 중인 함수가 '없음'일 수 있는 값을 담은 바깥 변수
-    std::set<std::string> emptiedInFunctions_; // 검사를 마친 함수들의 emptiedHere_
+    std::set<std::string> emptiedInFunctions_; // 지금까지 본 함수가 '없음'일 수 있는 값을 담은 바깥 변수
+    // 앞선 검사에서 찾은 것까지. 함수 본문은 아래에 선언한 함수도 부를 수 있다.
+    std::set<std::string> emptiedAnywhere_;
+    // '?' 없이 선언했어도 '없음'이 나올 수 있는 멤버: "클래스.이름"
+    std::set<std::string> membersMaybeNothing_;
     std::map<std::string, std::shared_ptr<ClassType>> classTypes_;   // 누적 보존
 
     // Phase B-2: 클래스 본문 정보 (spec D5). 필드/메서드는 자신 것만 — 부모는 lookup 시 체인 탐색.
@@ -85,6 +88,7 @@ private:
         std::string parentName;
         int constructorArity = 0;
         std::map<std::string, std::shared_ptr<Type>> fields;
+        std::set<std::string> fieldsWithoutDefault;
         std::map<std::string, std::shared_ptr<FunctionType>> methods;
     };
     std::map<std::string, ClassInfo> classInfos_;
@@ -101,6 +105,7 @@ private:
     std::vector<std::set<std::string>> namesInBlocks_; // 지금 검사 중인 블록들에서 선언하는 이름
     long long currentLine_ = 0;  // 토큰 보유 노드 방문 시 갱신 (evaluator current_line 준용)
 
+    void checkProgram(const Program& program);
     void checkStatement(const std::shared_ptr<Statement>& stmt);
     void checkStatements(const std::vector<std::shared_ptr<Statement>>& statements);
     bool isDeclaredLater(const std::string& name) const;
@@ -115,6 +120,8 @@ private:
     void checkFunctionLike(FunctionStatement& fn, bool declareName);
     void checkClassStatement(ClassStatement& cls);  // type_checker_class.cpp
     void checkClassBody(ClassStatement& cls);
+    // 이 클래스의 객체에서 '없음'이 나올 수 있는 멤버를 조상의 멤버까지 적는다.
+    void noteMembersMaybeNothing(const ClassStatement& cls);
     std::shared_ptr<Type> inferExpression(const std::shared_ptr<Expression>& expr);
     std::shared_ptr<Type> inferCallExpression(CallExpression& call);
     std::shared_ptr<Type> inferPossessive(PossessiveExpression& possessive);
@@ -159,9 +166,13 @@ private:
     void restoreFlow(Flow flow);
     Flow join(const Flow& left, const Flow& right) const;
     static Narrowings join(const Narrowings& left, const Narrowings& right);
+    static bool mayBeNothing(const Type& type);
     bool mayBeNothing(const Expression& value, const Type& type);
+    bool memberMayBeNothing(const std::string& className, const std::string& member) const;
     // 변수에 담은 값에 맞춰 좁힘을 고친다.
     void narrowByValue(const std::string& name, const Expression& value, const Type& type);
+    // 부른 함수가 비울 수 있는 변수는 담은 값을 더 믿지 않는다.
+    void forgetValuesAfterCall();
 
     void error(long long line, const std::string& code, const std::string& msg);
     void warn(long long line, const std::string& code, const std::string& msg);

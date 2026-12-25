@@ -1,6 +1,7 @@
 // TypeChecker — 표현식 추론 (inferExpression 계열). spec 1.1.2/1.3/D2/D3/부록 A.
 #include "analysis/type_checker.h"
 #include "analysis/type_checker_util.h"
+#include "runtime/builtin_registry.h"
 
 #include <climits>
 
@@ -69,8 +70,8 @@ std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Express
         return inferInfixExpression(*infix);
     }
     if (auto* prefix = dynamic_cast<PrefixExpression*>(expr.get())) {
-        inferExpression(prefix->right);
-        return makeAny();
+        auto right = inferExpression(prefix->right);
+        return prefix->token->type == TokenType::MINUS && isNumeric(*right) ? right : makeAny();
     }
     if (auto* postfix = dynamic_cast<PostfixExpression*>(expr.get())) {
         inferExpression(postfix->left);
@@ -86,6 +87,7 @@ std::shared_ptr<Type> TypeChecker::inferExpression(const std::shared_ptr<Express
         for (const auto& arg : methodCall->arguments) {
             argTypes.push_back(inferExpression(arg));
         }
+        forgetValuesAfterCall();
         if (auto* opt = dynamic_cast<OptionalType*>(objectType.get())) {
             warnUnresolvedOptional(*opt);  // TC501: 멤버 접근 좌항
             return makeAny();
@@ -281,6 +283,7 @@ std::shared_ptr<Type> TypeChecker::inferPossessive(PossessiveExpression& possess
         }
         if (auto method = lookupMethod(instance->className, name)) {
             checkCallArguments(*method, name, {});
+            forgetValuesAfterCall();
             return method->ret;
         }
     }
@@ -295,11 +298,16 @@ std::shared_ptr<Type> TypeChecker::inferCallResult(const std::string& calleeName
     if (dynamic_cast<NeverType*>(calleeType.get())) {
         return makeNever();
     }
+
+    auto* builtin = dynamic_cast<BuiltinFunctionType*>(calleeType.get());
+    if (!builtin || builtin->name == "정렬" || BuiltinRegistry::specialOperatorNames().contains(builtin->name)) {
+        forgetValuesAfterCall();
+    }
     if (dynamic_cast<AnyType*>(calleeType.get())) {
         return makeAny();
     }
 
-    if (auto* builtin = dynamic_cast<BuiltinFunctionType*>(calleeType.get())) {
+    if (builtin) {
         if (argCount < builtin->minArity || argCount > builtin->maxArity) {
             std::string expected = builtin->minArity == builtin->maxArity
                                        ? std::to_string(builtin->minArity) + "개의"

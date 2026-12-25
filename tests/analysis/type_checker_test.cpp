@@ -1145,6 +1145,8 @@ TEST(TypeCheckerTest, EveryPathThatFillsTheVariableEndsTheWarning) {
         "사람? q = 없음\n만약 q == 없음 라면:\n    q = 사람(\"b\")\n출력(q.이름)\n",
         "사람? q = 없음\nq = 사람(\"b\")\n출력(q.이름)\n",
         "사람? q = 사람(\"b\")\n출력(q.이름)\n",
+        "정수? n = -3\n출력(n + 1)\n",
+        "실수? n = -1.5\n출력(n + 1)\n",
         "사람? q, 정수 n = 없음, 1\nq, n = 사람(\"b\"), 2\n출력(q.이름)\n",
         "함수 f(사람? q, 정수 n) -> 사람:\n"
         "    만약 n == 1 라면:\n        q = 사람(\"b\")\n"
@@ -1216,6 +1218,81 @@ TEST(TypeCheckerTest, ALaterRoundOfTheLoopMayStartWithNothing) {
     expectPeopleDiagnostics(
         filled + "반복 참 동안:\n    만약 참 라면:\n        q = 없음\n        중단\n    출력(1)\n출력(q.이름)\n",
         {"TC501"});
+}
+
+TEST(TypeCheckerTest, ACallMayRunAFunctionThatEmptiesTheVariable) {
+    const std::string emptied = "사람? q = 없음\n함수 비우기():\n    q = 없음\n";
+    expectPeopleDiagnostics("사람? q = 없음\n"
+                            "함수 가():\n    q = 사람(\"b\")\n    나()\n    출력(q.이름)\n"
+                            "함수 나():\n    q = 없음\n",
+        {"TC501"});
+    expectPeopleDiagnostics("사람? q = 없음\n"
+                            "함수 가(정수 n):\n    q = 사람(\"b\")\n    만약 n > 0 라면:\n        가(n - 1)\n"
+                            "    출력(q.이름)\n    q = 없음\n",
+        {"TC501"});
+    expectPeopleDiagnostics("함수 가():\n    사람? q = 없음\n    함수 나():\n        q = 없음\n"
+                            "    q = 사람(\"b\")\n    나()\n    출력(q.이름)\n",
+        {"TC501"});
+    expectPeopleDiagnostics(emptied
+                                + "클래스 통:\n    함수 비우기():\n        q = 없음\n통 t = 통()\n"
+                                  "q = 사람(\"b\")\nt.비우기()\n출력(q.이름)\n"
+                                  "q = 사람(\"b\")\nt의 비우기\n출력(q.이름)\n",
+        {"TC501", "TC501"});
+    expectPeopleDiagnostics(
+        emptied + "함수 안():\n    비우기()\n안()\nq = 사람(\"b\")\n안()\n출력(q.이름)\n", {"TC501"});
+    expectPeopleDiagnostics(emptied
+                                + "함수 하나씩(정수 a) -> 정수:\n    q = 없음\n    리턴 a\n"
+                                  "q = 사람(\"b\")\n배열 b = 매핑([1], 하나씩)\n출력(q.이름)\n",
+        {"TC501"});
+    expectPeopleDiagnostics(emptied
+                                + "q = 사람(\"b\")\n시도:\n    비우기()\n    q = 사람(\"c\")\n실패 오류:\n"
+                                  "    출력(오류)\n출력(q.이름)\n",
+        {"TC501"});
+    expectPeopleDiagnostics(emptied + "q = 사람(\"b\")\n출력(q.이름)\n비우기()\n", {});
+    expectPeopleDiagnostics(emptied + "함수 얻기() -> 사람:\n    q = 사람(\"b\")\n    리턴 q\n", {});
+}
+
+TEST(TypeCheckerTest, AFieldThatNobodyFillsMayBeNothing) {
+    const auto readsOwner = [](const std::string& cls) {
+        return cls + "함수 f(통 t):\n    사람? q = t.주인\n    출력(q.이름)\n    q = t의 주인\n    출력(q.이름)\n";
+    };
+    const std::vector<std::string> twice = {"TC501", "TC501"};
+    const std::string filling            = "    생성(사람 p):\n        자기.주인 = p\n";
+    expectPeopleDiagnostics(readsOwner("클래스 통:\n    사람 주인\n"), twice);
+    expectPeopleDiagnostics(readsOwner("클래스 통:\n    사람 주인\n    생성(사람 p):\n        출력(p.이름)\n"), twice);
+    expectPeopleDiagnostics(readsOwner("클래스 통:\n    사람 주인\n    생성(논리 c):\n        만약 c 라면:\n"
+                                       "            리턴\n        자기.주인 = 사람(\"a\")\n"),
+        twice);
+    expectPeopleDiagnostics(
+        readsOwner("클래스 통:\n    사람? 뒤\n    함수 채우기():\n        자기.주인 = 자기.뒤\n"), twice);
+    expectPeopleDiagnostics(
+        readsOwner("클래스 통:\n    사람 주인\n" + filling + "클래스 새통 < 통:\n    생성():\n        출력(1)\n"),
+        twice);
+
+    expectPeopleDiagnostics(readsOwner("클래스 통:\n    사람 주인\n" + filling), {});
+    expectPeopleDiagnostics(readsOwner("클래스 통:\n    사람 주인 = 사람(\"a\")\n"), {});
+    expectPeopleDiagnostics(readsOwner("클래스 통:\n    사람 주인 = 사람(\"a\")\n"
+                                       "클래스 새통 < 통:\n    생성():\n        출력(1)\n"),
+        {});
+    expectPeopleDiagnostics(readsOwner("클래스 통:\n    사람 주인\n    정수 수\n    생성(사람 p):\n"
+                                       "        자기.주인, 자기.수 = p, 1\n"),
+        {});
+    expectPeopleDiagnostics(readsOwner("클래스 통:\n    사람 주인\n" + filling
+                                       + "클래스 새통 < 통:\n    생성():\n        부모.생성(사람(\"a\"))\n"
+                                         "클래스 헌통 < 통:\n    생성():\n        자기.주인 = 사람(\"a\")\n"),
+        {});
+}
+
+TEST(TypeCheckerTest, AnOverridingMethodMayReturnNothing) {
+    const std::string box = "클래스 통:\n    함수 얻기() -> 사람:\n        리턴 사람(\"a\")\n";
+    const std::string use =
+        "함수 f(통 t):\n    사람? q = t.얻기()\n    출력(q.이름)\n    q = t의 얻기\n    출력(q.이름)\n";
+    const std::string nothing = "클래스 빈통 < 통:\n    함수 얻기() -> 사람?:\n        리턴 없음\n";
+    expectPeopleDiagnostics(box + use, {});
+    expectPeopleDiagnostics(box + nothing + use, {"TC501", "TC501"});
+    expectPeopleDiagnostics(box + use + nothing, {"TC501", "TC501"});
+    expectPeopleDiagnostics(
+        box + nothing.substr(0, nothing.find(" -> ")) + ":\n        출력(1)\n" + use, {"TC501", "TC501"});
 }
 
 TEST(TypeCheckerTest, AFunctionMayRunWhenTheVariableIsEmpty) {

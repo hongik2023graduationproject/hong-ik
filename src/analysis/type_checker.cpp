@@ -28,9 +28,27 @@ TypeChecker::Result TypeChecker::check(const std::shared_ptr<Program>& program) 
     shownStatement_ = nullptr;
     if (program && !program->statements.empty()) {
         shownStatement_ = program->statements.back().get();
-        checkStatements(program->statements);
+        checkProgram(*program);
     }
     return Result{diagnostics_};
+}
+
+// 위의 함수가 믿은 것을 아래의 선언이 깨면, 알게 된 것을 들고 처음부터 다시 검사한다.
+void TypeChecker::checkProgram(const Program& program) {
+    const TypeChecker before = *this;
+    while (true) {
+        const size_t known = emptiedAnywhere_.size() + membersMaybeNothing_.size();
+        checkStatements(program.statements);
+        emptiedAnywhere_.insert(emptiedInFunctions_.begin(), emptiedInFunctions_.end());
+        if (emptiedAnywhere_.size() + membersMaybeNothing_.size() == known) {
+            return;
+        }
+        auto emptied         = std::move(emptiedAnywhere_);
+        auto members         = std::move(membersMaybeNothing_);
+        *this                = before;
+        emptiedAnywhere_     = std::move(emptied);
+        membersMaybeNothing_ = std::move(members);
+    }
 }
 
 void TypeChecker::checkStatements(const std::vector<std::shared_ptr<Statement>>& statements) {
@@ -320,6 +338,7 @@ void TypeChecker::checkMemberAssignment(MemberAssignmentStatement& assign) {
     if (target && target->name == "자기" && !currentClassName_.empty() && !assign.op) {
         // 동적 필드 등록 (부록 C — 양 런타임 허용). 첫 대입 값으로 타입 추론.
         classInfos_[currentClassName_].fields[assign.member] = valueType;
+        membersMaybeNothing_.insert(currentClassName_ + "." + assign.member);
         return;
     }
     warnUnknownMember(instance->className, assign.member);

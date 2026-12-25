@@ -150,7 +150,6 @@ void TypeChecker::checkRepeated(const std::function<void()>& checkBody) {
 void TypeChecker::checkFunctionScope(const std::function<void()>& checkBody) {
     const auto before       = currentFlow();
     const size_t outerScope = functionScope_;
-    auto outerEmptied       = std::exchange(emptiedHere_, {});
     for (size_t depth = 0; depth < before.size(); depth++) {
         std::erase_if(narrowingsAt(depth), [](const auto& entry) { return entry.second.byValue; });
     }
@@ -162,46 +161,46 @@ void TypeChecker::checkFunctionScope(const std::function<void()>& checkBody) {
 
     for (size_t depth = 0; depth < before.size(); depth++) {
         for (const auto& [name, narrowed] : before[depth]) {
-            if (narrowed.byValue && !emptiedHere_.contains(name)) {
+            if (narrowed.byValue) {
                 narrowingsAt(depth)[name] = narrowed;
             }
         }
     }
-    for (const auto& name : emptiedHere_) {
-        emptiedInFunctions_.insert(name);
-        if (declaredDepth(name) < functionScope_) {
-            outerEmptied.insert(name);
-        }
-    }
-    emptiedHere_ = std::move(outerEmptied);
 }
 
-// 필드는 읽을 때 '?'를 벗기므로 선언을 다시 본다.
+bool TypeChecker::mayBeNothing(const Type& type) {
+    return dynamic_cast<const AnyType*>(&type) || dynamic_cast<const NeverType*>(&type)
+        || dynamic_cast<const OptionalType*>(&type) || isPrimKind(type, ObjectType::NULL_OBJ);
+}
+
+// 멤버의 타입만으로는 모른다. 필드는 읽을 때 '?'를 벗기고, 채우지 않은 필드는 '없음'이다.
 bool TypeChecker::mayBeNothing(const Expression& value, const Type& type) {
     if (auto* unpacked = dynamic_cast<const UnpackedElement*>(&value)) {
         return !unpacked->written || mayBeNothing(*unpacked->written, type);
     }
-    if (dynamic_cast<const AnyType*>(&type) || dynamic_cast<const NeverType*>(&type)
-        || dynamic_cast<const OptionalType*>(&type) || isPrimKind(type, ObjectType::NULL_OBJ)) {
+    if (mayBeNothing(type)) {
         return true;
     }
-    auto* member     = dynamic_cast<const MemberAccessExpression*>(&value);
-    auto* possessive = dynamic_cast<const PossessiveExpression*>(&value);
-    if (!member && !possessive) {
-        return false;
+    const auto isUnsureMember = [this](const std::shared_ptr<Expression>& owner, const std::string& name) {
+        const auto ownerType = typeWithoutDiagnostics(owner);
+        auto* instance       = dynamic_cast<const InstanceType*>(ownerType.get());
+        return instance && memberMayBeNothing(instance->className, name);
+    };
+    if (auto* field = dynamic_cast<const MemberAccessExpression*>(&value)) {
+        return isUnsureMember(field->object, field->member);
     }
-    const auto owner = typeWithoutDiagnostics(member ? member->object : possessive->owner);
-    auto* instance   = dynamic_cast<const InstanceType*>(owner.get());
-    const auto field =
-        instance ? lookupField(instance->className, member ? member->member : possessive->name->name) : nullptr;
-    return dynamic_cast<const OptionalType*>(field.get()) != nullptr;
+    if (auto* call = dynamic_cast<const MethodCallExpression*>(&value)) {
+        return isUnsureMember(call->object, call->method);
+    }
+    auto* possessive = dynamic_cast<const PossessiveExpression*>(&value);
+    return possessive && isUnsureMember(possessive->owner, possessive->name->name);
 }
 
 void TypeChecker::narrowByValue(const std::string& name, const Expression& value, const Type& type) {
     const bool empties    = mayBeNothing(value, type);
     const size_t declared = declaredDepth(name);
     if (empties && declared < functionScope_) {
-        emptiedHere_.insert(name);
+        emptiedInFunctions_.insert(name);
     }
     for (size_t depth = declared; depth <= scopes_.size(); depth++) {
         auto& narrowings = narrowingsAt(depth);
@@ -217,8 +216,19 @@ void TypeChecker::narrowByValue(const std::string& name, const Expression& value
     }
     auto known     = lookup(name);
     auto* optional = dynamic_cast<OptionalType*>(known.get());
-    if (optional && !empties && !emptiedInFunctions_.contains(name)) {
+    if (optional && !empties) {
         currentNarrowings()[name] = {optional->inner, true};
+    }
+}
+
+void TypeChecker::forgetValuesAfterCall() {
+    for (const auto& name : functionScope_ > 0 ? emptiedAnywhere_ : emptiedInFunctions_) {
+        for (size_t depth = declaredDepth(name); depth <= scopes_.size(); depth++) {
+            auto& narrowings = narrowingsAt(depth);
+            if (const auto found = narrowings.find(name); found != narrowings.end() && found->second.byValue) {
+                narrowings.erase(found);
+            }
+        }
     }
 }
 
