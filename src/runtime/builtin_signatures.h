@@ -20,6 +20,7 @@ struct BuiltinSignature {
     bool skipArgTypeCheck;
     ObjectType retKind;    // retIsAny == true면 무시
     bool retIsAny;
+    bool neverReturns = false; // 늘 오류를 내고 끝난다
 };
 
 inline constexpr BuiltinSignature kBuiltinSignatures[] = {
@@ -28,6 +29,9 @@ inline constexpr BuiltinSignature kBuiltinSignatures[] = {
     {"입력", 0, 1, true, ObjectType::STRING, false}, // io.cpp:56
     {"파일읽기", 1, 1, true, ObjectType::STRING, false}, // io.cpp:81
     {"파일쓰기", 2, 2, true, ObjectType::NULL_OBJ, false}, // io.cpp:119
+
+    // 오류 (error.cpp)
+    {"오류내기", 1, 1, true, ObjectType::NULL_OBJ, false, true},
 
     // 수학 (math.cpp)
     {"절대값", 1, 1, true, ObjectType::NULL_OBJ, true}, // math.cpp:12 (정수→정수, 실수→실수)
@@ -95,6 +99,6 @@ inline constexpr BuiltinSignature kBuiltinSignatures[] = {
 inline constexpr std::size_t kBuiltinSignatureCount =
     sizeof(kBuiltinSignatures) / sizeof(kBuiltinSignatures[0]);
 
-static_assert(kBuiltinSignatureCount == 52, "빌트인 시그니처는 레지스트리와 같은 52개");
+static_assert(kBuiltinSignatureCount == 53, "빌트인 시그니처는 레지스트리와 같은 53개");
 
 #endif // BUILTIN_SIGNATURES_H

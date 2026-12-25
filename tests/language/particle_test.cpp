@@ -278,7 +278,7 @@ TEST(ParticleCallTest, EveryBuiltinHasParticlesOrExampleCall) {
 TEST(ParticleCallTest, ExampleCallsRun) {
     for (const auto& [name, example] : particles::exampleCalls()) {
         EXPECT_TRUE(example.starts_with(name + "(")) << example;
-        if (name == "입력" || name == "파일읽기") {
+        if (name == "입력" || name == "파일읽기" || name == "오류내기") {
             continue;
         }
         for (const bool useVM : {true, false}) {

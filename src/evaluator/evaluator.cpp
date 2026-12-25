@@ -166,7 +166,7 @@ shared_ptr<Object> Evaluator::callBuiltin(Builtin& builtin, const vector<shared_
     } catch (const RuntimeException&) {
         throw;
     } catch (const std::exception& e) {
-        throw RuntimeException(e.what(), current_line);
+        throw RuntimeException(e, current_line);
     }
 }
 

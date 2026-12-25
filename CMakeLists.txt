@@ -82,6 +82,7 @@ set(HONGIK_CORE_SOURCES
         src/runtime/builtins/io.cpp
         src/runtime/builtins/conversion.cpp
         src/runtime/builtins/json.cpp
+        src/runtime/builtins/error.cpp
         src/vm/compiler.cpp
         src/vm/compiler_stmt.cpp
         src/vm/compiler_expr.cpp
@@ -261,6 +262,7 @@ else()
             tests/language/equality_test.cpp
             tests/language/parse_message_test.cpp
             tests/language/builtin_function_test.cpp
+            tests/language/raise_error_test.cpp
             tests/common/josa_test.cpp
             tests/language/string_interpolation_test.cpp
             tests/cli/repl_test.cpp

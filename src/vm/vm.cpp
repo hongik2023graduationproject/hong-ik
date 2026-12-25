@@ -642,19 +642,19 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
             if (!exceptionHandlers.empty() && exceptionHandlers.back().frameDepth > static_cast<int>(stopDepth)) {
                 const auto handler = exceptionHandlers.back();
                 exceptionHandlers.pop_back();
-                unwindTo(handler, e.what());
+                unwindTo(handler, e.caughtMessage());
                 continue;
             }
             throw;
         } catch (const std::exception& e) {
             // 내장 함수의 오류에 줄과 파일을 붙인다. 프레임을 걷어내기 전에 만들어야 한다.
-            RuntimeException located(e.what(), currentLine());
+            RuntimeException located(e, currentLine());
             located.setSource(currentFrame().function->source);
             // 이 run()이 시작되기 전에 열린 시도 블록은 바깥 run()이 처리한다.
             if (!exceptionHandlers.empty() && exceptionHandlers.back().frameDepth > static_cast<int>(stopDepth)) {
                 const auto handler = exceptionHandlers.back();
                 exceptionHandlers.pop_back();
-                unwindTo(handler, located.what());
+                unwindTo(handler, located.caughtMessage());
                 continue;
             }
             throw located;

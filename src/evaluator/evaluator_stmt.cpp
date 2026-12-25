@@ -364,16 +364,19 @@ shared_ptr<Object> Evaluator::evalForRangeStatement(ForRangeStatement* for_range
 }
 
 shared_ptr<Object> Evaluator::evalTryCatchStatement(TryCatchStatement* trycatch, Environment* environment) {
+    string message;
     try {
         // 블록 스코프 (런타임 일관성 D2): 시도 블록 내 선언은 밖에서 안 보임
         auto tryEnv = make_shared<Environment>(environment->shared_from_this());
         return eval(trycatch->tryBody.get(), tryEnv.get());
+    } catch (const RuntimeException& e) {
+        message = e.caughtMessage();
     } catch (const std::exception& e) {
-        auto catchEnv = make_shared<Environment>(environment->shared_from_this());
-        catchEnv->Set(trycatch->errorName, make_shared<String>(string(e.what())));
-        return eval(trycatch->catchBody.get(), catchEnv.get());
+        message = e.what();
     }
-
+    auto catchEnv = make_shared<Environment>(environment->shared_from_this());
+    catchEnv->Set(trycatch->errorName, make_shared<String>(message));
+    return eval(trycatch->catchBody.get(), catchEnv.get());
 }
 
 shared_ptr<Object> Evaluator::evalReturnStatement(ReturnStatement* return_statement, Environment* environment) {

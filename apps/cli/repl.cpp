@@ -192,7 +192,7 @@ int Repl::FileMode(const string& filename) {
         string msg = e.what();
         // 줄 번호 추출 시도: "[줄 N] ..." 형식
         long long errorLine = 0;
-        std::regex lineRegex("\\[줄 ([0-9]+)\\]");
+        std::regex lineRegex("^\\[줄 ([0-9]+)\\]");
         std::smatch match;
         if (std::regex_search(msg, match, lineRegex)) {
             errorLine = std::stoll(match[1].str());

@@ -36,6 +36,10 @@ class ToString_ : public Builtin {
     std::shared_ptr<Object> function(const std::vector<std::shared_ptr<Object>>& parameters) override;
 };
 
+class RaiseError : public Builtin {
+    std::shared_ptr<Object> function(const std::vector<std::shared_ptr<Object>>& parameters) override;
+};
+
 class Input : public Builtin {
     IOContext* ioCtx = nullptr;
 

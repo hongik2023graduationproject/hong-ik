@@ -886,3 +886,9 @@ TEST(TypeCheckerTest, UnpackedValuesKeepTheirTypes) {
     expectSingleDiagnostic(checkSource(tc, "정수 c, 정수 d = 없는이름, 1\n"), "TC006");
     EXPECT_TRUE(checkSource(tc, "정수 e, 문자 f = [1, \"가\"]\n출력(e, f)\n").diagnostics.empty());
 }
+
+TEST(TypeCheckerTest, RaisingGivesNoValueToCheck) {
+    TypeChecker tc;
+    auto result = checkSource(tc, "함수 f() -> 정수:\n    리턴 오류내기(\"가\")\n정수 x = 오류내기(\"나\")\n");
+    EXPECT_TRUE(result.diagnostics.empty());
+}

@@ -432,7 +432,7 @@ std::shared_ptr<Type> TypeChecker::typeFromToken(const std::shared_ptr<Token>& t
 
 void TypeChecker::registerBuiltins() {
     for (const auto& sig : kBuiltinSignatures) {
-        auto ret = sig.retIsAny ? makeAny() : makePrim(sig.retKind);
+        auto ret = sig.neverReturns ? makeNever() : sig.retIsAny ? makeAny() : makePrim(sig.retKind);
         globalTypes_[sig.name] =
             makeBuiltin(sig.name, sig.minArity, sig.maxArity, sig.skipArgTypeCheck, std::move(ret));
     }

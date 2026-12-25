@@ -351,6 +351,20 @@ Inside a method, `부모` (parent/super) calls the parent class's method.
     출력(오류)           //     print(error)
 ```
 
+`오류내기(message)` raises an error. `실패` receives the message exactly as written. An uncaught error stops the program and is shown with its line number.
+
+```
+함수 출금(정수 잔액, 정수 금액) -> 정수:       // withdraw(balance, amount)
+    만약 금액 > 잔액 라면:
+        "잔액이 부족합니다"를 오류내기          // raise "insufficient balance"
+    리턴 잔액 - 금액
+
+시도:
+    출금(100, 500)
+실패 오류:
+    출력(오류)                                // 잔액이 부족합니다
+```
+
 ### Module Import
 
 `가져오기` (import).
@@ -407,9 +421,9 @@ Other integer arithmetic (`+`, `-`, `*`, ...) raises a runtime error ("정수 �
 
 > `~` is not bitwise NOT -- it is only used for range patterns in `비교` (`경우 1~5:`). `...` is recognized by the lexer, but variadic parameters are not implemented yet.
 
-## Built-in Functions (52 + 3 higher-order)
+## Built-in Functions (53 + 3 higher-order)
 
-There are 52 regular built-ins (registered in `src/runtime/builtin_registry.cpp`) plus 3 higher-order functions (`매핑`, `걸러내기`, `줄이기`) executed directly by each backend.
+There are 53 regular built-ins (registered in `src/runtime/builtin_registry.cpp`) plus 3 higher-order functions (`매핑`, `걸러내기`, `줄이기`) executed directly by each backend.
 
 ### I/O (4)
 
@@ -419,6 +433,12 @@ There are 52 regular built-ins (registered in `src/runtime/builtin_registry.cpp`
 | `입력(prompt)` | Read user input | `입력("이름: ")` |
 | `파일읽기(path)` | Read a file | `파일읽기("data.txt")` |
 | `파일쓰기(path, content)` | Write to a file | `파일쓰기("out.txt", "내용")` |
+
+### Errors (1)
+
+| Function | Description | Example |
+|----------|-------------|---------|
+| `오류내기(message)` | Raise an error that `시도`/`실패` can catch | `오류내기("잔액이 부족합니다")` |
 
 ### Type & Conversion (4)
 
@@ -464,7 +484,7 @@ There are 52 regular built-ins (registered in `src/runtime/builtin_registry.cpp`
 | `분리(string, delimiter)` | Split string | `분리("a,b", ",")` -> `["a", "b"]` |
 | `대문자(string)` | To uppercase | `대문자("hello")` -> `"HELLO"` |
 | `소문자(string)` | To lowercase | `소문자("HELLO")` -> `"hello"` |
-| `치환(original, target, replacement)` | Replace | `치환("hello", "l", "r")` -> `"herro"` |
+| `치환(original, target, replacement)` | Replace. An empty target is an error | `치환("hello", "l", "r")` -> `"herro"` |
 | `자르기(string)` | Trim whitespace | `자르기("  hi  ")` -> `"hi"` |
 | `시작확인(string, prefix)` | Starts with | `시작확인("hello", "he")` -> `참` |
 | `끝확인(string, suffix)` | Ends with | `끝확인("hello", "lo")` -> `참` |

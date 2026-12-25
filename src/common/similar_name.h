@@ -59,6 +59,8 @@ namespace similar_name {
             {"float", "실수변환"},
             {"str", "문자변환"},
             {"type", "타입"},
+            {"throw", "오류내기"},
+            {"raise", "오류내기"},
             {"range", "범위"},
             {"append", "추가"},
             {"push", "추가"},
