@@ -173,11 +173,12 @@ TEST(ParticleCallTest, NamesEndingInParticleStillWork) {
 }
 
 TEST(ParticleCallTest, DefaultValuesReadAsSentences) {
-    expectSameOutputOnBoth("배열 명단 = [3, 1, 2]\n"
-                           "함수 f(배열 a, 정수 n = a의 길이, 배열 차례 = 명단을 정렬, 정수 끝 = 차례[a의 길이]) -> 문자:\n"
-                           "    리턴 \"{n} {차례} {끝}\"\n출력(f([7]))\n"
-                           "함수 g(배열 짝 을, 배열 것 로 = [명단의 길이, 9], 정수 합 = (명단의 합계) + 1) -> 문자:\n"
-                           "    리턴 \"{짝} {것} {합}\"\n([1]을 g)를 출력\n",
+    expectSameOutputOnBoth(
+        "배열 명단 = [3, 1, 2]\n"
+        "함수 f(배열 a, 정수 n = a의 길이, 배열 차례 = 명단을 정렬, 정수 끝 = 차례[a의 길이]) -> 문자:\n"
+        "    리턴 \"{n} {차례} {끝}\"\n출력(f([7]))\n"
+        "함수 g(배열 짝 을, 배열 것 로 = [명단의 길이, 9], 정수 합 = (명단의 합계) + 1) -> 문자:\n"
+        "    리턴 \"{짝} {것} {합}\"\n([1]을 g)를 출력\n",
         "1 [1, 2, 3] 2\n[1] [3, 9] 7\n");
     expectSameOutputOnBoth("클래스 통장:\n    정수 한도 = 50\n    정수 잔액\n"
                            "    생성(문자 이름, 정수 잔액 = 이름의 길이):\n        자기.잔액 = 잔액\n"
@@ -187,10 +188,11 @@ TEST(ParticleCallTest, DefaultValuesReadAsSentences) {
 }
 
 TEST(ParticleCallTest, ParameterNamesEndingInParticleStayWholeInDefaults) {
-    expectSameOutputOnBoth("정수 최고가 = 9\n"
-                           "함수 f(정수 결과, 정수 정도 = 결과 - 1, 정수 회의 = 정도 + 최고가) -> 정수:\n    리턴 회의\n"
-                           "출력(f(3))\n함수 g(함수 바꾸기 = 함수(정수 나이) 나이 - 1, 정수 값을 = 5) -> 정수:\n"
-                           "    리턴 바꾸기(값을)\n출력(g())\n",
+    expectSameOutputOnBoth(
+        "정수 최고가 = 9\n"
+        "함수 f(정수 결과, 정수 정도 = 결과 - 1, 정수 회의 = 정도 + 최고가) -> 정수:\n    리턴 회의\n"
+        "출력(f(3))\n함수 g(함수 바꾸기 = 함수(정수 나이) 나이 - 1, 정수 값을 = 5) -> 정수:\n"
+        "    리턴 바꾸기(값을)\n출력(g())\n",
         "11\n4\n");
 }
 

@@ -57,8 +57,9 @@ Lexer::Lexer() {
 }
 
 
-std::vector<std::shared_ptr<Token>> Lexer::Tokenize(const std::vector<std::string>& characters) {
-    this->characters      = characters;
+std::vector<std::shared_ptr<Token>> Lexer::Tokenize(const std::vector<std::string>& source) {
+    const bool hasByteOrderMark = !source.empty() && source.front() == "\uFEFF";
+    characters.assign(source.begin() + (hasByteOrderMark ? 1 : 0), source.end());
     current_read_position = 0;
     next_read_position    = 1;
     at_line_start         = true;
