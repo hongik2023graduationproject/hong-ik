@@ -31,6 +31,19 @@ TEST_F(ExecutionLimiterTest, LoopCounter) {
     EXPECT_THROW(limiter.incrementLoopCounter(), std::runtime_error);
 }
 
+TEST_F(ExecutionLimiterTest, LoopLimitExplainsWhyItStopped) {
+    ExecutionLimiter limiter(5000, 3);
+    std::string message;
+    try {
+        for (int i = 0; i < 4; i++) {
+            limiter.incrementLoopCounter();
+        }
+    } catch (const std::runtime_error& e) {
+        message = e.what();
+    }
+    EXPECT_EQ(message, "반복이 3번을 넘어 멈췄습니다. 조건이 언젠가 거짓이 되는지 확인하세요.");
+}
+
 TEST_F(ExecutionLimiterTest, LoopCounterReset) {
     ExecutionLimiter limiter(5000, 5);
     for (int i = 0; i < 5; i++) {

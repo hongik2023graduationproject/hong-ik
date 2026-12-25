@@ -52,7 +52,7 @@ TEST(RobustnessTest, ArgumentsWithoutAConstructorAreAnError) {
 
 TEST(RobustnessTest, TypedFunctionMustReturnThroughReturn) {
     expectErrorOnBoth("함수 f() -> 정수:\n    정수 x = 1\nf()\n",
-        "[2행] 에러: 함수 반환 타입과 실제 반환의 타입이 일치하지 않습니다. (정수 필요, 없음 반환)");
+        "[2행] 에러: 정수를 돌려줘야 하는데 돌려준 값이 없습니다. '리턴 값'으로 돌려주세요.");
 }
 
 TEST(RobustnessTest, HugeIntegerLiteralNamesTheLine) {
