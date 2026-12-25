@@ -2042,3 +2042,9 @@ TEST(ReplFileModeTest, RuntimeErrorShowsLineAndSource) {
 
     EXPECT_EQ(result.output, "앞\n[2행] 에러: 0으로 나눌 수 없습니다.\n  정수 x = 1 / 0\n");
 }
+
+TEST_F(ReplTest, ShowsValuesWithoutWarningThatTheyAreDiscarded) {
+    testing::internal::CaptureStderr();
+    runRepl("배열 점수 = [3, 1]\n만약 참 라면:\n    점수를 정렬\n    길이\n\n점수를 정렬\n종료하기\n");
+    EXPECT_EQ(testing::internal::GetCapturedStderr(), "");
+}

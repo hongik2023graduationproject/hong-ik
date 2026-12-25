@@ -154,3 +154,19 @@ TEST(ControlFlowTest, FunctionInsideALoopHasItsOwnLoops) {
 )",
         "0\n2\n");
 }
+
+// 없음을 먼저 걸러 내는 프로그램은 strict 타입 검사를 통과하고 두 엔진에서 똑같이 돈다.
+TEST(ControlFlowTest, LeavingEarlyOnNothing) {
+    test_helper::expectSameOutputOnBoth(R"(함수 다음수(정수? n) -> 정수:
+    만약 n == 없음 || n < 0 라면:
+        리턴 0
+    리턴 n + 1
+출력(다음수(3), 다음수(없음), 다음수(-1))
+각각 정수? 점수 [90, 없음, 70] 에서:
+    만약 점수 == 없음 라면:
+        계속
+    만약 점수 != 없음 && 점수 > 80 라면:
+        출력(점수 + 1)
+)",
+        "4 0 0\n91\n");
+}
