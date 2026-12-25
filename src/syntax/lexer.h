@@ -3,8 +3,8 @@
 
 #include "syntax/token.h"
 #include <memory>
-#include <unordered_map>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 class Lexer {
@@ -12,11 +12,14 @@ public:
     Lexer();
 
     std::vector<std::shared_ptr<Token>> Tokenize(const std::vector<std::string>& characters);
+    // 괄호 안처럼 줄바꿈과 들여쓰기를 보지 않고 식 하나를 읽는다.
+    std::vector<std::shared_ptr<Token>> TokenizeExpression(const std::vector<std::string>& characters);
 
 
 private:
     bool at_line_start = true;
-    int indent = 0;
+    bool joinLines     = false;
+    int indent         = 0;
     std::vector<std::string> characters;
     std::vector<std::shared_ptr<Token>> tokens;
     struct OpenBracket {
@@ -31,15 +34,16 @@ private:
     bool isConcatenation(long long begin, long long end) const;
 
     long long current_read_position = 0;
-    long long next_read_position = 0;
-    long long line = 1;
-    long long line_start_pos = 0;  // 현재 줄 시작의 character 인덱스
-    long long token_start = 0;    // 현재 토큰 시작 위치 (addToken에서 column 계산용)
+    long long next_read_position    = 0;
+    long long line                  = 1;
+    long long line_start_pos        = 0; // 현재 줄 시작의 character 인덱스
+    long long token_start           = 0; // 현재 토큰 시작 위치 (addToken에서 column 계산용)
     std::unordered_map<std::string, TokenType> singleCharacterTokens;
     std::unordered_map<std::string, TokenType> multiCharacterTokens;
 
     void readIndentation();
     int skipIndentSpaces();
+    void requireIndentUnit(int spaces) const;
     void skipBlankLine();
     void changeIndent(int current_indent);
     void readToken();

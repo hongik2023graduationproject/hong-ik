@@ -136,3 +136,21 @@ TEST(ControlFlowTest, ChangingTheRangeVariableMovesTheLoop) {
 )",
         "0\n2\n4\n");
 }
+
+TEST(ControlFlowTest, FunctionInsideALoopHasItsOwnLoops) {
+    expectSameOutputOnBoth(R"(반복 정수 i = 0 부터 5 까지:
+    함수 첫짝수(배열 목록) -> 정수:
+        각각 정수 값 목록 에서:
+            만약 값 % 2 == 1 라면:
+                계속
+            리턴 값
+        리턴 -1
+    만약 i == 1 라면:
+        계속
+    출력(첫짝수([1, i, 8]))
+    비교 i:
+        경우 2:
+            중단
+)",
+        "0\n2\n");
+}

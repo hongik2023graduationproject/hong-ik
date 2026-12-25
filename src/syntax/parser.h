@@ -39,6 +39,13 @@ private:
 
     SourceReader readImport_;
 
+    // 지금 읽는 문장이 놓인 자리
+    int blockDepth_     = 0;
+    int loopDepth_      = 0; // 지금 읽는 함수 본문 안에서만 센다
+    bool inConstructor_ = false;
+    // 문법 오류 뒤에는 남은 본문을 바깥 문장으로 읽으므로 자리를 알 수 없다.
+    bool lostPlace_ = false;
+
     std::vector<ParseDiagnostic> diagnostics;
     std::vector<std::shared_ptr<Token>> tokens;
 
@@ -92,6 +99,11 @@ private:
     std::shared_ptr<ReturnStatement> parseReturnStatement();
 
     std::shared_ptr<BlockStatement> parseBlockStatement();
+    std::shared_ptr<BlockStatement> parseLoopBody();
+    std::shared_ptr<BlockStatement> parseFunctionBody(bool isConstructor = false);
+
+    template <typename LeaveLoopStatement>
+    std::shared_ptr<Statement> parseLeaveLoopStatement();
 
     std::shared_ptr<IfStatement> parseIfStatement();
     std::shared_ptr<IfStatement> parseIfHead();
@@ -116,6 +128,8 @@ private:
 
     std::vector<std::string> errors;
     void skipToNextLine();
+    void addError(const std::string& message, long long line, long long column, long long endColumn);
+    void rejectPlacement(const Token& at, const std::string& message);
 
 
     using PrefixParseFunction                                     = std::shared_ptr<Expression> (Parser::*) ();

@@ -21,12 +21,12 @@ shared_ptr<Program> Parser::Parsing(const std::vector<std::shared_ptr<Token>>& t
                 program->statements.push_back(statement);
             }
         } catch (const ParseError& e) {
-            errors.push_back(e.what());
-            diagnostics.push_back({e.line, e.column, e.endColumn, e.what()});
+            addError(e.what(), e.line, e.column, e.endColumn);
+            lostPlace_ = true;
             skipToNextLine();
         } catch (const std::exception& e) {
-            errors.push_back(e.what());
-            diagnostics.push_back({current_token ? current_token->line : 0, 0, 0, e.what()});
+            addError(e.what(), current_token ? current_token->line : 0, 0, 0);
+            lostPlace_ = true;
             skipToNextLine();
         }
     }
@@ -41,7 +41,23 @@ void Parser::initialization() {
     diagnostics.clear();
     expressionNesting_     = 0;
     nestedExpressionDepth_ = 0;
+    blockDepth_            = 0;
+    loopDepth_             = 0;
+    inConstructor_         = false;
+    lostPlace_             = false;
     setToken();
+}
+
+void Parser::addError(const string& message, long long line, long long column, long long endColumn) {
+    errors.push_back(message);
+    diagnostics.push_back({line, column, endColumn, message});
+}
+
+// 문장의 꼴은 맞고 자리만 틀렸다. 오류만 남기고 계속 읽는다.
+void Parser::rejectPlacement(const Token& at, const string& message) {
+    if (!lostPlace_) {
+        addError("[줄 " + to_string(at.line) + "] " + message, at.line, at.column, at.endColumn);
+    }
 }
 
 void Parser::skipToNextLine() {

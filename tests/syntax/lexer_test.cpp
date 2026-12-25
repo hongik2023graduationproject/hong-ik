@@ -1,5 +1,6 @@
-#include "syntax/lexer.h"
 #include "common/utf8.h"
+#include "syntax/lexer.h"
+#include "syntax/parse_error.h"
 #include <gtest/gtest.h>
 #include <memory>
 
@@ -121,18 +122,46 @@ TEST_F(LexerTest, KeywordTest) {
         make_shared<Token>(Token{TokenType::FALSE, "false", 1}),
     };
     auto actual = lexer.Tokenize({
-        "정", "수", " ",
-        "실", "수", " ",
-        "문", "자", " ",
-        "리", "턴", " ",
-        "만", "약", " ",
-        "라", "면", " ",
-        "함", "수", " ",
-        "반", "복", " ",
-        "동", "안", " ",
-        "중", "단", " ",
-        "t", "r", "u", "e", " ",
-        "f", "a", "l", "s", "e",
+        "정",
+        "수",
+        " ",
+        "실",
+        "수",
+        " ",
+        "문",
+        "자",
+        " ",
+        "리",
+        "턴",
+        " ",
+        "만",
+        "약",
+        " ",
+        "라",
+        "면",
+        " ",
+        "함",
+        "수",
+        " ",
+        "반",
+        "복",
+        " ",
+        "동",
+        "안",
+        " ",
+        "중",
+        "단",
+        " ",
+        "t",
+        "r",
+        "u",
+        "e",
+        " ",
+        "f",
+        "a",
+        "l",
+        "s",
+        "e",
     });
 
     ExpectTokensEqual(actual, expected);
@@ -169,9 +198,17 @@ TEST_F(LexerTest, FloatLiteralTest) {
         make_shared<Token>(Token{TokenType::INTEGER, "42", 1}),
     };
     auto actual = lexer.Tokenize({
-        "3", ".", "1", "4", " ",
-        "0", ".", "5", " ",
-        "4", "2",
+        "3",
+        ".",
+        "1",
+        "4",
+        " ",
+        "0",
+        ".",
+        "5",
+        " ",
+        "4",
+        "2",
     });
 
     ExpectTokensEqual(actual, expected);
@@ -186,11 +223,20 @@ TEST_F(LexerTest, CompoundAssignTest) {
         make_shared<Token>(Token{TokenType::PERCENT_ASSIGN, "%=", 1}),
     };
     auto actual = lexer.Tokenize({
-        "+", "=", " ",
-        "-", "=", " ",
-        "*", "=", " ",
-        "/", "=", " ",
-        "%", "=",
+        "+",
+        "=",
+        " ",
+        "-",
+        "=",
+        " ",
+        "*",
+        "=",
+        " ",
+        "/",
+        "=",
+        " ",
+        "%",
+        "=",
     });
 
     ExpectTokensEqual(actual, expected);
@@ -201,7 +247,14 @@ TEST_F(LexerTest, LineCommentTest) {
         make_shared<Token>(Token{TokenType::INTEGER, "42", 1}),
     };
     auto actual = lexer.Tokenize({
-        "4", "2", " ", "/", "/", " ", "주", "석",
+        "4",
+        "2",
+        " ",
+        "/",
+        "/",
+        " ",
+        "주",
+        "석",
     });
 
     ExpectTokensEqual(actual, expected);
@@ -214,7 +267,20 @@ TEST_F(LexerTest, BlockCommentTest) {
         make_shared<Token>(Token{TokenType::INTEGER, "2", 1}),
     };
     auto actual = lexer.Tokenize({
-        "1", " ", "/", "*", " ", "주", "석", " ", "*", "/", " ", "+", " ", "2",
+        "1",
+        " ",
+        "/",
+        "*",
+        " ",
+        "주",
+        "석",
+        " ",
+        "*",
+        "/",
+        " ",
+        "+",
+        " ",
+        "2",
     });
 
     ExpectTokensEqual(actual, expected);
@@ -294,6 +360,57 @@ TEST(LexerBlankLineTest, ReplStyleLineByLineEmptyLineClosesBlock) {
     EXPECT_EQ(tokens.front()->type, TokenType::END_BLOCK);
 }
 
+// ===== 잘못 적은 소스 =====
+
+namespace {
+    ParseError lexError(const string& src) {
+        try {
+            Lexer().Tokenize(utf8::toCodePoints(src));
+        } catch (const ParseError& e) {
+            return e;
+        }
+        ADD_FAILURE() << "렉서 오류가 나지 않음:\n" << src;
+        return ParseError("", 0, 0, 0);
+    }
+} // namespace
+
+TEST(LexerIndentationTest, RejectsCodeLineThatIsNotAMultipleOfFour) {
+    for (const int width : {1, 2, 3, 5, 6, 7}) {
+        const auto error = lexError("만약 a 라면:\n    b\n" + string(width, ' ') + "c\n");
+        EXPECT_EQ(
+            string(error.what()), "[줄 3] 들여쓰기는 공백 4칸 단위입니다. 이 줄은 " + to_string(width) + "칸입니다.");
+        EXPECT_EQ(error.line, 3);
+        EXPECT_EQ(error.column, 0);
+        EXPECT_EQ(error.endColumn, width);
+    }
+}
+
+TEST(LexerIndentationTest, TabCountsAsFourSpaces) {
+    EXPECT_EQ(blockTokenTypes("만약 a 라면:\n\tb\n"), blockTokenTypes("만약 a 라면:\n    b\n"));
+    EXPECT_EQ(
+        string(lexError("만약 a 라면:\n\t  b\n").what()), "[줄 2] 들여쓰기는 공백 4칸 단위입니다. 이 줄은 6칸입니다.");
+}
+
+TEST(LexerIndentationTest, IgnoresBracketsBlankLinesAndComments) {
+    EXPECT_NO_THROW(blockTokenTypes("배열 a = [\n  1,\n   2\n ]\n"));
+    EXPECT_NO_THROW(blockTokenTypes("만약 a 라면:\n  \n   // 주석\n /* 여러\n  줄 */\n    b\n"));
+    EXPECT_NO_THROW(blockTokenTypes("만약 a 라면:\n    b\n  "));
+    EXPECT_NO_THROW(blockTokenTypes("만약 a 라면:\n    b\n  // 주석\n"));
+    EXPECT_NO_THROW(blockTokenTypes("문자 a = \"가\n  나\"\n"));
+}
+
+TEST(LexerCommentTest, UnclosedBlockCommentPointsAtItsOpening) {
+    const auto error = lexError("출력(1)\n출력(2) /* 설명\n출력(3)\n");
+    EXPECT_EQ(string(error.what()), "[줄 2] 여기서 연 주석을 닫는 */가 없습니다.");
+    EXPECT_EQ(error.line, 2);
+    EXPECT_EQ(error.column, 6);
+    EXPECT_EQ(error.endColumn, 8);
+
+    EXPECT_EQ(lexError("출력(1)\n\n  /* 설명").line, 3);
+    EXPECT_EQ(lexError("/*/\n").line, 1);
+    EXPECT_NO_THROW(blockTokenTypes("a /**/ b // /* 줄 주석\n문자 c = \"/*\"\n"));
+}
+
 // ===== Lexer Column Tests =====
 
 class LexerColumnTest : public ::testing::Test {
@@ -302,45 +419,45 @@ protected:
 };
 
 TEST_F(LexerColumnTest, SingleCharOperatorColumn) {
-    auto utf8 = utf8::toCodePoints("1 + 2\n");
+    auto utf8   = utf8::toCodePoints("1 + 2\n");
     auto tokens = lexer.Tokenize(utf8);
     // tokens: 1(col 0-1), +(col 2-3), 2(col 4-5), \n
     ASSERT_GE(tokens.size(), 3u);
-    EXPECT_EQ(tokens[0]->column, 0);    // "1"
-    EXPECT_EQ(tokens[1]->column, 2);    // "+"
-    EXPECT_EQ(tokens[2]->column, 4);    // "2"
+    EXPECT_EQ(tokens[0]->column, 0); // "1"
+    EXPECT_EQ(tokens[1]->column, 2); // "+"
+    EXPECT_EQ(tokens[2]->column, 4); // "2"
 }
 
 TEST_F(LexerColumnTest, MultiCharOperatorColumn) {
-    auto utf8 = utf8::toCodePoints("1 == 2\n");
+    auto utf8   = utf8::toCodePoints("1 == 2\n");
     auto tokens = lexer.Tokenize(utf8);
     ASSERT_GE(tokens.size(), 3u);
-    EXPECT_EQ(tokens[0]->column, 0);      // "1"
-    EXPECT_EQ(tokens[1]->column, 2);      // "=="
-    EXPECT_EQ(tokens[1]->endColumn, 4);   // "==" 끝
-    EXPECT_EQ(tokens[2]->column, 5);      // "2"
+    EXPECT_EQ(tokens[0]->column, 0); // "1"
+    EXPECT_EQ(tokens[1]->column, 2); // "=="
+    EXPECT_EQ(tokens[1]->endColumn, 4); // "==" 끝
+    EXPECT_EQ(tokens[2]->column, 5); // "2"
 }
 
 TEST_F(LexerColumnTest, StringLiteralColumn) {
-    auto utf8 = utf8::toCodePoints("\"hello\"\n");
+    auto utf8   = utf8::toCodePoints("\"hello\"\n");
     auto tokens = lexer.Tokenize(utf8);
     ASSERT_GE(tokens.size(), 1u);
-    EXPECT_EQ(tokens[0]->column, 0);      // 문자열 시작 (")
-    EXPECT_EQ(tokens[0]->endColumn, 7);   // 문자열 끝 (closing " 뒤)
+    EXPECT_EQ(tokens[0]->column, 0); // 문자열 시작 (")
+    EXPECT_EQ(tokens[0]->endColumn, 7); // 문자열 끝 (closing " 뒤)
 }
 
 TEST_F(LexerColumnTest, IdentifierColumn) {
-    auto utf8 = utf8::toCodePoints("abc def\n");
+    auto utf8   = utf8::toCodePoints("abc def\n");
     auto tokens = lexer.Tokenize(utf8);
     ASSERT_GE(tokens.size(), 2u);
-    EXPECT_EQ(tokens[0]->column, 0);      // "abc"
+    EXPECT_EQ(tokens[0]->column, 0); // "abc"
     EXPECT_EQ(tokens[0]->endColumn, 3);
-    EXPECT_EQ(tokens[1]->column, 4);      // "def"
+    EXPECT_EQ(tokens[1]->column, 4); // "def"
     EXPECT_EQ(tokens[1]->endColumn, 7);
 }
 
 TEST_F(LexerColumnTest, NumberColumn) {
-    auto utf8 = utf8::toCodePoints("123 45\n");
+    auto utf8   = utf8::toCodePoints("123 45\n");
     auto tokens = lexer.Tokenize(utf8);
     ASSERT_GE(tokens.size(), 2u);
     EXPECT_EQ(tokens[0]->column, 0);

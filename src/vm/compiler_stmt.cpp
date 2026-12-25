@@ -486,7 +486,11 @@ void Compiler::compileForRange(ForRangeStatement* stmt) {
 
 
 void Compiler::compileReturn(ReturnStatement* stmt) {
-    compileExpression(stmt->expression.get());
+    if (current->isConstructor) {
+        compileIdentifier("자기", 0);
+    } else {
+        compileExpression(stmt->expression.get());
+    }
     chunk().emitOp(OpCode::OP_RETURN, 0);
     current->isUnreachable = true;
 }
@@ -657,7 +661,8 @@ shared_ptr<CompiledFunction> Compiler::compileConstructor(ClassStatement* stmt) 
     CompilerState* enclosing = current;
     CompilerState state      = beginFunction(stmt->name + ".생성", nullptr);
 
-    current = &state;
+    state.isConstructor = true;
+    current             = &state;
     declareLocal("자기");
     declareParameters(stmt->constructorParams, stmt->constructorParamTypes, stmt->constructorParamOptionals);
     compileDefaultValues(stmt->constructorDefaults);

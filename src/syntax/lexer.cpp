@@ -8,6 +8,10 @@
 
 using namespace std;
 
+namespace {
+    constexpr int kIndentWidth = 4;
+} // namespace
+
 Lexer::Lexer() {
     singleCharacterTokens = {
         {"+", TokenType::PLUS},
@@ -84,6 +88,11 @@ std::vector<std::shared_ptr<Token>> Lexer::Tokenize(const std::vector<std::strin
     return tokens;
 }
 
+vector<shared_ptr<Token>> Lexer::TokenizeExpression(const vector<string>& characters) {
+    joinLines = true;
+    return Tokenize(characters);
+}
+
 void Lexer::trackBracket(const string& character) {
     if (character == "(" || character == "[" || character == "{") {
         openBrackets.push_back({character, line, token_start - line_start_pos});
@@ -111,8 +120,20 @@ void Lexer::readIndentation() {
         skipBlankLine();
         return;
     }
-    changeIndent(spaces / 4);
+    if (!isBlankLine(current_read_position)) {
+        requireIndentUnit(spaces);
+    }
+    changeIndent(spaces / kIndentWidth);
     at_line_start = false;
+}
+
+void Lexer::requireIndentUnit(int spaces) const {
+    if (spaces % kIndentWidth == 0) {
+        return;
+    }
+    throw ParseError("[줄 " + to_string(line) + "] 들여쓰기는 공백 " + to_string(kIndentWidth)
+                         + "칸 단위입니다. 이 줄은 " + to_string(spaces) + "칸입니다.",
+        line, 0, current_read_position - line_start_pos);
 }
 
 int Lexer::skipIndentSpaces() {
@@ -124,7 +145,7 @@ int Lexer::skipIndentSpaces() {
         }
 
         if (characters[current_read_position] == "\t") {
-            space_counter += 4;
+            space_counter += kIndentWidth;
         }
 
         current_read_position++;
@@ -163,7 +184,8 @@ void Lexer::changeIndent(int current_indent) {
 
 void Lexer::readToken() {
     string current_character = characters[current_read_position];
-    string next_character    = (next_read_position < static_cast<long long>(characters.size())) ? characters[next_read_position] : "";
+    string next_character =
+        (next_read_position < static_cast<long long>(characters.size())) ? characters[next_read_position] : "";
 
     if (current_character == " " || current_character == "\t") {
         current_read_position++;
@@ -181,7 +203,7 @@ void Lexer::readToken() {
     if (current_character == "\n") {
         current_read_position++;
         next_read_position++;
-        if (openBrackets.empty()) {
+        if (openBrackets.empty() && !joinLines) {
             addToken(TokenType::NEW_LINE, "\n");
             at_line_start = true;
         }
@@ -236,7 +258,7 @@ void Lexer::readToken() {
 
     // 숫자 (정수 또는 실수)
     if (isNumber(current_character)) {
-        bool isFloat = false;
+        bool isFloat         = false;
         string number_string = readNumber(isFloat);
         if (isFloat) {
             addToken(TokenType::FLOAT, number_string);
@@ -256,8 +278,7 @@ void Lexer::readToken() {
     // DOT 또는 ELLIPSIS
     if (current_character == ".") {
         // ... (ELLIPSIS) 체크
-        if (next_character == "."
-            && next_read_position + 1 < static_cast<long long>(characters.size())
+        if (next_character == "." && next_read_position + 1 < static_cast<long long>(characters.size())
             && characters[next_read_position + 1] == ".") {
             current_read_position += 3;
             next_read_position += 3;
@@ -281,7 +302,7 @@ bool Lexer::isBlankLine(long long pos) const {
 // pos부터 줄 끝까지 공백과 주석뿐이면 그 줄바꿈의 위치(입력 끝이면 크기), 코드가 있으면 -1.
 // 여러 줄 주석은 주석이 끝나는 줄까지 한 줄로 본다.
 long long Lexer::blankLineEnd(long long pos) const {
-    const auto size = static_cast<long long>(characters.size());
+    const auto size       = static_cast<long long>(characters.size());
     const auto startsWith = [&](const char* first, const char* second) {
         return pos + 1 < size && characters[pos] == first && characters[pos + 1] == second;
     };
@@ -531,13 +552,15 @@ void Lexer::skipLineComment() {
 
 void Lexer::skipBlockComment() {
     // "/*" 이후 "*/" 까지 무시
+    const long long openedLine   = line;
+    const long long openedColumn = token_start - line_start_pos;
     current_read_position += 2;
     next_read_position += 2;
 
     while (current_read_position < static_cast<long long>(characters.size())) {
         string current_character = characters[current_read_position];
-        string next_character = (next_read_position < static_cast<long long>(characters.size()))
-                                    ? characters[next_read_position] : "";
+        string next_character =
+            (next_read_position < static_cast<long long>(characters.size())) ? characters[next_read_position] : "";
 
         if (current_character == "\n") {
             line++;
@@ -553,6 +576,9 @@ void Lexer::skipBlockComment() {
         current_read_position++;
         next_read_position++;
     }
+
+    throw ParseError("[줄 " + to_string(openedLine) + "] 여기서 연 주석을 닫는 */가 없습니다.", openedLine,
+        openedColumn, openedColumn + 2);
 }
 
 // literal이 주어지지 않는 경우 lexer가 바라보는 토큰을 literal으로 전달한다.
@@ -563,10 +589,14 @@ void Lexer::addToken(TokenType type) {
 }
 
 void Lexer::addToken(TokenType type, string literal) {
-    long long col = token_start - line_start_pos;
+    long long col    = token_start - line_start_pos;
     long long endCol = current_read_position - line_start_pos;
-    if (col < 0) col = 0;
-    if (endCol < col) endCol = col;
+    if (col < 0) {
+        col = 0;
+    }
+    if (endCol < col) {
+        endCol = col;
+    }
     tokens.push_back(make_shared<Token>(Token{type, std::move(literal), line, col, endCol}));
 }
 

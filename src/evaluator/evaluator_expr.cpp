@@ -642,7 +642,7 @@ shared_ptr<Object> Evaluator::evalMethodCall(shared_ptr<Object> obj, const strin
         const auto self = instance->self ? instance->self : instance;
         if (method == "생성" && instance->classDef->constructorBody) {
             runConstructor(*instance->classDef, self, std::move(arguments));
-            return make_shared<Null>();
+            return self;
         }
         // 현재 클래스에서 메서드 검색 (상속된 메서드 포함 - 이미 classDef에 복사됨)
         for (size_t i = 0; i < instance->classDef->methodNames.size(); i++) {

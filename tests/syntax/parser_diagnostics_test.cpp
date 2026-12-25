@@ -77,3 +77,25 @@ TEST(DeclNameTokenTest, ClassCarriesNameAndFieldTokens) {
     ASSERT_EQ(cls->fieldNameTokens.size(), 1u);
     EXPECT_EQ(cls->fieldNameTokens[0]->text, "x");
 }
+
+TEST(ParserDiagnosticsTest, MisplacedStatementsKeepTheRestOfTheProgram) {
+    Parser parser;
+    auto program      = parseWith(parser, "함수 f():\n    클래스 B:\n        정수 x\n    중단\n정수 y = 1\n");
+    const auto& diags = parser.getDiagnostics();
+    ASSERT_EQ(diags.size(), 2u);
+    EXPECT_EQ(diags[0].line, 2);
+    EXPECT_EQ(diags[0].column, 4);
+    EXPECT_EQ(diags[0].endColumn, 7);
+    EXPECT_EQ(diags[1].line, 4);
+    EXPECT_EQ(parser.getErrors().size(), diags.size());
+    EXPECT_EQ(program->statements.size(), 2u);
+}
+
+// 문법 오류가 나면 남은 본문을 바깥 문장으로 읽으므로, 자리 규칙은 견주지 않는다.
+TEST(ParserDiagnosticsTest, BrokenLoopHeadDoesNotBlameItsBreak) {
+    Parser parser;
+    parseWith(parser, "반복 참:\n    중단\n");
+    for (const auto& diag : parser.getDiagnostics()) {
+        EXPECT_EQ(diag.message.find("반복문 안에서만"), std::string::npos) << diag.message;
+    }
+}

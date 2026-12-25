@@ -86,7 +86,7 @@ x = 3               // an Optional can also hold a regular value
 출력("첫 점수: {점수[0]}, 합: {점수[0] + 점수[1]}")   // 첫 점수: 90, 합: 175
 ```
 
-Any expression works inside `{...}` — indexing, member access, arithmetic, calls. For a literal brace write `{{`/`}}` or `\{`/`\}` (`"{{\"a\": 1}}"` → `{"a": 1}`). An unmatched `{` or an empty `{}` is printed as is.
+Any expression works inside `{...}` — indexing, member access, arithmetic, calls. For a literal brace write `{{`/`}}` or `\{`/`\}` (`"{{\"a\": 1}}"` → `{"a": 1}`). An unmatched `{` or an empty `{}` is printed as is. The expression may span several lines.
 
 ### Conditionals
 
@@ -153,6 +153,8 @@ Add `포함` (including) to run through the end value.
         중단          // stop at 5
     출력(i)           // 1, 3, 4
 ```
+
+`중단` and `계속` are allowed only inside a loop.
 
 ### Functions
 
@@ -270,6 +272,8 @@ a, b = b, a                          // swap
 강아지.소개()    // "뽀삐"
 ```
 
+Classes can be declared only at the top level. Use a bare `리턴` to leave a constructor early; a constructor cannot return a value.
+
 ### Inheritance
 
 Continuing from the `동물` class above:
@@ -320,6 +324,16 @@ Inside a method, `부모` (parent/super) calls the parent class's method.
 ```
 가져오기 "파일명.hik"    // import "filename.hik"
 ```
+
+### Indentation and Comments
+Blocks are indented in steps of 4 spaces, and a tab counts as 4. A line whose indentation is not a multiple of 4 is an error. Blank lines, comment-only lines, and lines inside brackets are not checked.
+```
+만약 참 라면:
+    출력("네 칸")    // comment to the end of the line
+/* comment over
+   several lines */
+```
+A comment opened with `/*` must be closed with `*/`.
 
 ### Negative Indexing
 

@@ -544,7 +544,7 @@ shared_ptr<Expression> Parser::parseInterpolationExpression(
     Parser sub;
     try {
         Lexer lexer;
-        sub.tokens = lexer.Tokenize(utf8::toCodePoints(trimmed));
+        sub.tokens = lexer.TokenizeExpression(utf8::toCodePoints(trimmed));
     } catch (const ParseError& e) {
         throw fail(stripLinePrefix(e.what()));
     }

@@ -1,11 +1,11 @@
+#include "cli/repl.h"
+#include "evaluator/evaluator.h"
+#include "run_source_helper.h"
 #include "syntax/ast/expressions.h"
 #include "syntax/ast/literals.h"
 #include "syntax/ast/program.h"
 #include "syntax/ast/statements.h"
-#include "evaluator/evaluator.h"
 #include "syntax/parser.h"
-#include "cli/repl.h"
-#include "run_source_helper.h"
 #include <cstdio>
 #include <fstream>
 #include <gtest/gtest.h>
@@ -20,7 +20,7 @@ protected:
         std::istringstream fakeStdin(user_input);
         std::ostringstream fakeStdout;
 
-        auto* cinbuf = std::cin.rdbuf();
+        auto* cinbuf  = std::cin.rdbuf();
         auto* coutbuf = std::cout.rdbuf();
 
         std::cin.rdbuf(fakeStdin.rdbuf());
@@ -1872,13 +1872,13 @@ TEST_F(ReplTest, generatorWithConditionTest) {
 
 TEST_F(ReplTest, indexAssignmentArray) {
     string user_input = "배열 목록 = [1, 2, 3]\n목록[0] = 10\n출력(목록[0])\n종료하기\n";
-    auto output = runRepl(user_input);
+    auto output       = runRepl(user_input);
     EXPECT_TRUE(output.find("10") != string::npos);
 }
 
 TEST_F(ReplTest, indexAssignmentHashMap) {
     string user_input = "사전 정보 = {\"이름\": \"홍길동\"}\n정보[\"나이\"] = \"25\"\n출력(정보[\"나이\"])\n종료하기\n";
-    auto output = runRepl(user_input);
+    auto output       = runRepl(user_input);
     EXPECT_TRUE(output.find("25") != string::npos);
 }
 
@@ -1886,19 +1886,21 @@ TEST_F(ReplTest, indexAssignmentHashMap) {
 
 TEST_F(ReplTest, VariableInitTypeCheck) {
     string user_input = "정수 x = \"hello\"\n종료하기\n";
-    auto output = runRepl(user_input);
-    EXPECT_TRUE(output.find("자료형") != string::npos || output.find("일치") != string::npos) << "Expected type error, got: " << output;
+    auto output       = runRepl(user_input);
+    EXPECT_TRUE(output.find("자료형") != string::npos || output.find("일치") != string::npos)
+        << "Expected type error, got: " << output;
 }
 
 TEST_F(ReplTest, VariableReassignTypeCheck) {
     string user_input = "정수 x = 10\nx = \"hello\"\n종료하기\n";
-    auto output = runRepl(user_input);
-    EXPECT_TRUE(output.find("형식") != string::npos || output.find("일치") != string::npos) << "Expected type error, got: " << output;
+    auto output       = runRepl(user_input);
+    EXPECT_TRUE(output.find("형식") != string::npos || output.find("일치") != string::npos)
+        << "Expected type error, got: " << output;
 }
 
 TEST_F(ReplTest, OptionalAllowsNull) {
     string user_input = "정수? x = 없음\n출력(x)\n종료하기\n";
-    auto output = runRepl(user_input);
+    auto output       = runRepl(user_input);
     EXPECT_TRUE(output.find("없음") != string::npos) << "Expected '없음', got: " << output;
 }
 
@@ -1994,6 +1996,33 @@ TEST_F(ReplTest, EofFlushesPendingBlockBothBackends) {
     for (bool useVM : {false, true}) {
         auto output = runRepl("만약 1 == 1 라면:\n    출력(\"블록\")\n", useVM);
         EXPECT_NE(output.find("블록"), string::npos) << (useVM ? "VM" : "Evaluator") << " output: " << output;
+    }
+}
+
+TEST_F(ReplTest, WrongIndentDropsBlockAndNextInputRunsBothBackends) {
+    for (bool useVM : {false, true}) {
+        auto output = runRepl("만약 거짓 라면:\n    출력(\"안\")\n   출력(\"밖\")\n출력(\"다음\")\n", useVM);
+        EXPECT_NE(output.find("들여쓰기는 공백 4칸 단위입니다. 이 줄은 3칸입니다."), string::npos) << output;
+        EXPECT_EQ(output.find("밖\n"), string::npos) << output;
+        EXPECT_NE(output.find("다음\n"), string::npos) << output;
+    }
+}
+
+TEST_F(ReplTest, BlankLineWithOddSpacesClosesBlockBothBackends) {
+    for (bool useVM : {false, true}) {
+        auto output = runRepl("만약 참 라면:\n    출력(\"블록\")\n  \n출력(\"다음\")\n", useVM);
+        EXPECT_NE(output.find("블록\n"), string::npos) << output;
+        EXPECT_NE(output.find("다음\n"), string::npos) << output;
+        EXPECT_EQ(output.find("Error"), string::npos) << output;
+    }
+}
+
+TEST_F(ReplTest, UnclosedCommentIsReportedOnItsLineBothBackends) {
+    for (bool useVM : {false, true}) {
+        auto output = runRepl("출력(\"앞\") /* 설명\n출력(\"다음\")\n", useVM);
+        EXPECT_NE(output.find("여기서 연 주석을 닫는 */가 없습니다."), string::npos) << output;
+        EXPECT_EQ(output.find("앞\n"), string::npos) << output;
+        EXPECT_NE(output.find("다음\n"), string::npos) << output;
     }
 }
 
