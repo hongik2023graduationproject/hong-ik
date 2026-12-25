@@ -231,8 +231,11 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
         inferExpression(match->subject);
         for (size_t i = 0; i < match->caseValues.size(); i++) {
             inferExpression(match->caseValues[i]);
+            pushScope();
+            currentNarrowings() = narrowingsInCase(match->subject.get(), match->caseValues[i].get());
             inferExpression(match->caseGuards[i]);
             checkBranch(narrowingsWhen(match->caseGuards[i], true), match->caseBodies[i]);
+            popScope();
         }
         checkBranch({}, match->defaultBody);
         return;

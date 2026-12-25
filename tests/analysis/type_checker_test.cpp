@@ -1145,6 +1145,75 @@ TEST(TypeCheckerTest, NarrowingFromACaseGuardAppliesToItsBody) {
     expectSingleDiagnostic(result, "TC501");
 }
 
+namespace {
+
+    const std::string kAnimals = "클래스 동물:\n"
+                                 "    정수 다리 = 4\n"
+                                 "클래스 고양이 < 동물:\n"
+                                 "    문자 털 = \"검정\"\n";
+}
+
+TEST(TypeCheckerTest, ClassCaseNarrowsTheSubject) {
+    TypeChecker tc;
+    auto result = checkSource(tc, kAnimals + "함수 보기(동물? 대상):\n"
+                                             "    비교 대상:\n"
+                                             "        경우 고양이 만약 대상.털 == \"검정\":\n"
+                                             "            출력(대상.털)\n"
+                                             "        경우 동물:\n"
+                                             "            출력(대상.다리)\n"
+                                             "        기본:\n"
+                                             "            출력(대상.다리)\n");
+    expectSingleDiagnostic(result, "TC501");
+    EXPECT_EQ(result.diagnostics.at(0).line, 12);
+}
+
+TEST(TypeCheckerTest, ClassCaseKeepsAMoreExactType) {
+    TypeChecker tc;
+    auto result = checkSource(tc, kAnimals + "고양이 나비 = 고양이()\n"
+                                             "비교 나비:\n"
+                                             "    경우 동물:\n"
+                                             "        출력(나비.털)\n"
+                                             "        출력(나비.꼬리)\n");
+    expectSingleDiagnostic(result, "TC201");
+}
+
+TEST(TypeCheckerTest, ClassCaseNarrowingEndsWithReassignmentAndBody) {
+    TypeChecker tc;
+    auto result = checkSource(tc, kAnimals + "동물 대상 = 고양이()\n"
+                                             "비교 대상:\n"
+                                             "    경우 고양이:\n"
+                                             "        대상 = 동물()\n"
+                                             "        출력(대상.털)\n");
+    expectSingleDiagnostic(result, "TC201");
+    TypeChecker after;
+    result = checkSource(after, kAnimals + "동물 대상 = 고양이()\n"
+                                           "비교 대상:\n"
+                                           "    경우 고양이:\n"
+                                           "        출력(대상.털)\n"
+                                           "출력(대상.털)\n");
+    expectSingleDiagnostic(result, "TC201");
+}
+
+TEST(TypeCheckerTest, CaseOfAnImportedClassAcceptsItsMembers) {
+    TypeChecker tc;
+    auto result = checkSource(tc, "가져오기 \"개.hik\"\n" + kAnimals + "동물 대상 = 고양이()\n"
+                                                                      "비교 대상:\n"
+                                                                      "    경우 개:\n"
+                                                                      "        출력(대상.꼬리)\n");
+    EXPECT_TRUE(result.diagnostics.empty());
+}
+
+TEST(TypeCheckerTest, TypeCaseNarrowsAnOptionalSubject) {
+    TypeChecker tc;
+    auto result = checkSource(tc, "정수? x = 1\n"
+                                  "비교 x:\n"
+                                  "    경우 정수:\n"
+                                  "        출력(x + 1)\n"
+                                  "    기본:\n"
+                                  "        출력(x + 2)\n");
+    expectSingleDiagnostic(result, "TC501");
+}
+
 // 아무 일도 하지 않는 문장. 아래 소스는 모두 `출력(0)`으로 끝나 마지막 식의 예외에 걸리지 않는다.
 namespace {
 

@@ -404,6 +404,35 @@ TypeChecker::TypesByName TypeChecker::narrowingsWhen(const std::shared_ptr<Expre
     return {};
 }
 
+TypeChecker::TypesByName TypeChecker::narrowingsInCase(const Expression* subject, const Expression* caseValue) {
+    auto* name = dynamic_cast<const IdentifierExpression*>(subject);
+    auto type  = name ? lookup(name->name) : nullptr;
+    if (!type) {
+        return {};
+    }
+    if (auto* optional = dynamic_cast<OptionalType*>(type.get())) {
+        type = optional->inner;
+    }
+
+    if (auto* pattern = dynamic_cast<const TypePatternExpression*>(caseValue)) {
+        return {{name->name, typeFromToken(pattern->typeToken, false)}};
+    }
+    auto* value = dynamic_cast<const IdentifierExpression*>(caseValue);
+    if (!value) {
+        return {};
+    }
+    auto known = lookup(value->name);
+    if (!known) {
+        return {{name->name, makeAny()}}; // 가져온 클래스일 수 있다.
+    }
+    auto* cls = dynamic_cast<ClassType*>(known.get());
+    if (!cls) {
+        return {};
+    }
+    auto matched = instanceTypeOf(cls->name);
+    return {{name->name, matched->isAssignableFrom(*type) ? type : matched}};
+}
+
 void TypeChecker::warnUnresolvedOptional(const OptionalType& opt) {
     warn(
         currentLine_, "TC501", "'" + opt.toKorean() + "' 값은 '없음'일 수 있습니다. '!= 없음'으로 확인한 뒤에 쓰세요.");
