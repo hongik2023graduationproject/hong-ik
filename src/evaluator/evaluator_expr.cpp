@@ -221,9 +221,6 @@ shared_ptr<Object> Evaluator::evalCallExpression(CallExpression* call_expression
         arguments.push_back(eval(argument.get(), environment));
     }
 
-    if (dynamic_cast<ClassDef*>(function.get())) {
-        return instantiateClass(function, arguments, environment);
-    }
     if (call_expression->withParticles) {
         checkParticleCall(*function, *arguments.front(), current_line);
     }
@@ -259,9 +256,6 @@ shared_ptr<Object> Evaluator::evalPossessiveExpression(PossessiveExpression* pos
             dictionaryNameMessage(static_cast<HashMap&>(*owner), name, knownNames(environment)), current_line);
     }
     auto function = eval(possessive->name.get(), environment);
-    if (dynamic_cast<ClassDef*>(function.get())) {
-        return instantiateClass(function, {owner}, environment);
-    }
     return applyFunction(function, {owner}, name);
 }
 

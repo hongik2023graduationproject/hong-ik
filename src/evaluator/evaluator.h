@@ -143,7 +143,7 @@ private:
     std::shared_ptr<Object> evalInterpolatedString(class InterpolatedStringLiteral* node, Environment* environment);
 
     // 클래스 관련
-    std::shared_ptr<Object> instantiateClass(std::shared_ptr<Object> classDefObj, std::vector<std::shared_ptr<Object>> arguments, Environment* environment);
+    std::shared_ptr<Object> instantiateClass(std::shared_ptr<Object> classDefObj, std::vector<std::shared_ptr<Object>> arguments);
 
     std::shared_ptr<Object> evalMemberAccess(std::shared_ptr<Object> obj, const std::string& member);
 

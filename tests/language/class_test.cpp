@@ -357,3 +357,17 @@ TEST(ParentAccessTest, ClassWithoutAParentCannotUseIt) {
     expectError("클래스 가:\n    함수 말():\n        출력(부모)\n가().말()\n", "[3행] " + message);
     expectError("출력(부모)\n", "[1행] " + message);
 }
+
+TEST(ClassValueTest, ClassWorksWhereAFunctionIsCalledBack) {
+    expectSameOutputOnBoth(R"(클래스 점:
+    정수 x = 0
+    생성(정수 x):
+        자기.x = x
+클래스 공장:
+    생성():
+        자기.틀 = 점
+배열 점들 = [3, 1].매핑(점)
+출력(점들[0].x, 점들.정렬(함수(점 p) p.x)[0].x, 공장().틀(7).x)
+)",
+        "3 1 7\n");
+}

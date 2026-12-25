@@ -141,6 +141,10 @@ shared_ptr<Object> Evaluator::applyFunction(
         return evaluated;
     }
 
+    if (function->type == ObjectType::CLASS_DEF) {
+        return instantiateClass(function, std::move(arguments));
+    }
+
     throw RuntimeException(notCallableMessage(name, function->type), current_line);
 }
 
@@ -297,7 +301,7 @@ shared_ptr<Object> Evaluator::evalImport(const string& filename, Environment* en
 
 // ===== 클래스 관련 =====
 
-shared_ptr<Object> Evaluator::instantiateClass(shared_ptr<Object> classDefObj, vector<shared_ptr<Object>> arguments, Environment* environment) {
+shared_ptr<Object> Evaluator::instantiateClass(shared_ptr<Object> classDefObj, vector<shared_ptr<Object>> arguments) {
     auto classDefPtr = dynamic_pointer_cast<ClassDef>(classDefObj);
     auto* classDef = classDefPtr.get();
     auto instance = make_shared<Instance>();
