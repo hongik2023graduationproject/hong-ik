@@ -16,7 +16,7 @@ public:
 
     void Run();
 
-    // strict 모드에서 타입 진단 발생 시 1, 그 외 0 반환.
+    // 끝까지 실행하면 0, 오류로 멈추면 1. strict에서는 타입 진단이 나도 1
     int FileMode(const std::string& filename);
 
 private:

@@ -102,6 +102,7 @@ private:
     void setReturnType(const std::shared_ptr<Token>& type, bool optional);
     void compileFunctionBody(FunctionStatement* stmt);
     void emitFunctionValue(const CompilerState& state);
+    std::shared_ptr<CompiledFunction> compileFieldDefault(const ClassStatement& stmt, size_t index);
     std::shared_ptr<CompiledFunction> compileConstructor(ClassStatement* stmt);
     std::shared_ptr<CompiledFunction> compileMethod(FunctionStatement* stmt, const std::string& className);
 

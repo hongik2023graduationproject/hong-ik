@@ -19,7 +19,12 @@ inline std::string intendedName(const std::string& name, const std::vector<std::
     return korean.empty() ? similar_name::closest(name, candidates) : korean;
 }
 
+inline constexpr const char* kNoParentMessage = "'부모'는 부모 클래스가 있는 클래스 안에서만 쓸 수 있습니다.";
+
 inline std::string unknownNameMessage(const std::string& name, const std::vector<std::string>& candidates) {
+    if (name == "부모") {
+        return kNoParentMessage;
+    }
     const std::string head     = withJosa("'" + name + "'", "을", "를") + " 찾을 수 없습니다. ";
     const std::string intended = intendedName(name, candidates);
     return intended.empty() ? head + "먼저 선언했는지, 이름이 맞는지 확인하세요."
@@ -71,6 +76,12 @@ inline std::string operandTypeMessage(ObjectType left, const std::string& op, Ob
     if (isFunctionType(left) || isFunctionType(right)) {
         return message + kCallHint;
     }
+    const bool repeatsText = op == "*"
+                          && ((left == ObjectType::STRING && right == ObjectType::INTEGER)
+                              || (left == ObjectType::INTEGER && right == ObjectType::STRING));
+    if (repeatsText) {
+        return message + " 글자를 되풀이하려면 되풀이(\"가\", 3)처럼 적으세요.";
+    }
     const bool joinsText = op == "+" && (left == ObjectType::STRING) != (right == ObjectType::STRING);
     return joinsText ? message + " 글자로 이으려면 문자변환(값)이나 \"{값}\"을 쓰세요." : message;
 }
@@ -115,6 +126,12 @@ inline std::string rangePartMessage(RangePart part, ObjectType valueType) {
                               : part == RangePart::End   ? "반복의 끝은"
                                                          : "반복 간격은";
     return subject + " 정수여야 하는데 " + typeToKorean(valueType) + "입니다." + conversionHint("정수", valueType);
+}
+
+// 경우 1~5: 의 시작이나 끝이 숫자가 아닐 때
+inline std::string caseRangeMessage(ObjectType boundType) {
+    return "'경우'의 범위에는 숫자만 쓸 수 있는데 " + typeToKorean(boundType)
+         + " 값이 있습니다. 다른 값은 하나씩 적습니다. (예: 경우 \"a\":)";
 }
 
 inline std::string argumentCountMessage(const std::string& callee, size_t required, size_t accepted, size_t given) {

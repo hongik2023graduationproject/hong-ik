@@ -206,6 +206,9 @@ std::shared_ptr<Type> TypeChecker::inferInfixExpression(InfixExpression& infix) 
         if (intPair) return makePrim(ObjectType::INTEGER);
         if (numPair) return makePrim(ObjectType::FLOAT);
         if (strPair) return makePrim(ObjectType::STRING);
+        if (isPrimKind(*left, ObjectType::ARRAY) && isPrimKind(*right, ObjectType::ARRAY)) {
+            return makePrim(ObjectType::ARRAY);
+        }
         if (bothPrim) warnBinaryIncompatible(opText, *left, *right);
         return makeAny();
     case TokenType::MINUS:
@@ -399,6 +402,35 @@ TypeChecker::TypesByName TypeChecker::narrowingsWhen(const std::shared_ptr<Expre
         return {{ident->name, opt->inner}};
     }
     return {};
+}
+
+TypeChecker::TypesByName TypeChecker::narrowingsInCase(const Expression* subject, const Expression* caseValue) {
+    auto* name = dynamic_cast<const IdentifierExpression*>(subject);
+    auto type  = name ? lookup(name->name) : nullptr;
+    if (!type) {
+        return {};
+    }
+    if (auto* optional = dynamic_cast<OptionalType*>(type.get())) {
+        type = optional->inner;
+    }
+
+    if (auto* pattern = dynamic_cast<const TypePatternExpression*>(caseValue)) {
+        return {{name->name, typeFromToken(pattern->typeToken, false)}};
+    }
+    auto* value = dynamic_cast<const IdentifierExpression*>(caseValue);
+    if (!value) {
+        return {};
+    }
+    auto known = lookup(value->name);
+    if (!known) {
+        return {{name->name, makeAny()}}; // 가져온 클래스일 수 있다.
+    }
+    auto* cls = dynamic_cast<ClassType*>(known.get());
+    if (!cls) {
+        return {};
+    }
+    auto matched = instanceTypeOf(cls->name);
+    return {{name->name, matched->isAssignableFrom(*type) ? type : matched}};
 }
 
 void TypeChecker::warnUnresolvedOptional(const OptionalType& opt) {

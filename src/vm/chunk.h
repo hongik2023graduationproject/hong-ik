@@ -143,6 +143,11 @@ struct Closure : public Object {
 // VM용 클래스 정의 - 컴파일된 생성자/메서드 포함
 struct CompiledClassDef : public ClassDef {
     std::string parentName;
+    struct CompiledFieldDefault {
+        std::string field;
+        std::shared_ptr<CompiledFunction> function; // 기본값을 계산해 필드에 담는다
+    };
+    std::vector<CompiledFieldDefault> compiledFieldDefaults; // 계산할 순서. 물려받은 필드가 앞에 온다
     std::shared_ptr<CompiledFunction> compiledConstructor;
     std::map<std::string, std::shared_ptr<CompiledFunction>> compiledMethods;
 

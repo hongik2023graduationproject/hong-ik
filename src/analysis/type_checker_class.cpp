@@ -67,6 +67,25 @@ void TypeChecker::checkClassBody(ClassStatement& cls) {
     std::shared_ptr<Type> parentType =
         cls.parentName.empty() ? nullptr : instanceTypeOf(cls.parentName);
 
+    pushScope();
+    declare("자기", self);
+    if (parentType) {
+        declare("부모", parentType);
+    }
+    functionDepth_++;
+    for (size_t i = 0; i < cls.fieldNames.size(); i++) {
+        if (!cls.fieldDefaults[i]) {
+            continue;
+        }
+        const auto declared  = typeFromToken(cls.fieldTypes[i], cls.fieldOptionals[i]);
+        const auto valueType = inferExpression(cls.fieldDefaults[i]);
+        if (!declared->isAssignableFrom(*valueType)) {
+            warnWrongInitialValue(*declared, cls.fieldNames[i], *valueType);
+        }
+    }
+    functionDepth_--;
+    popScope();
+
     if (cls.constructorBody) {
         pushScope();
         declare("자기", self);

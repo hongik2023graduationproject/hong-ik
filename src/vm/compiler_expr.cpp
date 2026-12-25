@@ -194,7 +194,7 @@ void Compiler::compileIdentifier(IdentifierExpression* expr) {
 
 
 void Compiler::compileIdentifier(const string& name, long long line) {
-    if (name == "부모" && currentClass) {
+    if (name == "부모" && currentClass && !currentClass->parentName.empty()) {
         // 필드는 부모와 한 몸이라 자기와 같은 인스턴스다. 메서드 호출은 compileMethodCall이 따로 다룬다.
         compileIdentifier("자기", line);
         return;

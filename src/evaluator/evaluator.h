@@ -143,7 +143,7 @@ private:
     std::shared_ptr<Object> evalInterpolatedString(class InterpolatedStringLiteral* node, Environment* environment);
 
     // 클래스 관련
-    std::shared_ptr<Object> instantiateClass(std::shared_ptr<Object> classDefObj, std::vector<std::shared_ptr<Object>> arguments, Environment* environment);
+    std::shared_ptr<Object> instantiateClass(std::shared_ptr<Object> classDefObj, std::vector<std::shared_ptr<Object>> arguments);
 
     std::shared_ptr<Object> evalMemberAccess(std::shared_ptr<Object> obj, const std::string& member);
 
@@ -158,6 +158,7 @@ private:
     static bool isHigherOrderCall(const std::string& name, size_t argumentCount);
     static void bindParent(
         Environment* environment, const std::shared_ptr<Instance>& self, const ClassDef* definingClass);
+    void fillFieldDefaults(const std::shared_ptr<Instance>& instance);
     void runConstructor(const ClassDef& classDef, const std::shared_ptr<Instance>& self,
         std::vector<std::shared_ptr<Object>> arguments);
     static std::vector<std::string> variableNames(const Environment* environment);

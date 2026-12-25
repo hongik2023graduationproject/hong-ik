@@ -43,6 +43,7 @@ ParsedSource parseSource(std::string text, SourceReader readImport) {
 
     Parser parser(std::move(readImport));
     parsed.program     = parser.Parsing(parsed.tokens);
+    parsed.tokens      = parser.getTokens();
     parsed.errors      = parser.getErrors();
     parsed.diagnostics = parser.getDiagnostics();
     return parsed;

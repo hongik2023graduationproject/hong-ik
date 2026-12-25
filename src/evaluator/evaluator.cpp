@@ -141,6 +141,10 @@ shared_ptr<Object> Evaluator::applyFunction(
         return evaluated;
     }
 
+    if (function->type == ObjectType::CLASS_DEF) {
+        return instantiateClass(function, std::move(arguments));
+    }
+
     throw RuntimeException(notCallableMessage(name, function->type), current_line);
 }
 
@@ -274,7 +278,7 @@ shared_ptr<Object> Evaluator::evalImport(const string& filename, Environment* en
         // 정규화된 경로로 중복 체크
         if (canonicalPath != filename && importedFiles.contains(canonicalPath)) return nullptr;
         ifstream file(filename);
-        if (!file.is_open()) {
+        if (!file.is_open() || std::filesystem::is_directory(filename)) {
             throw RuntimeException("파일을 열 수 없습니다: " + filename, current_line);
         }
 
@@ -297,7 +301,7 @@ shared_ptr<Object> Evaluator::evalImport(const string& filename, Environment* en
 
 // ===== 클래스 관련 =====
 
-shared_ptr<Object> Evaluator::instantiateClass(shared_ptr<Object> classDefObj, vector<shared_ptr<Object>> arguments, Environment* environment) {
+shared_ptr<Object> Evaluator::instantiateClass(shared_ptr<Object> classDefObj, vector<shared_ptr<Object>> arguments) {
     auto classDefPtr = dynamic_pointer_cast<ClassDef>(classDefObj);
     auto* classDef = classDefPtr.get();
     auto instance = make_shared<Instance>();
@@ -315,6 +319,7 @@ shared_ptr<Object> Evaluator::instantiateClass(shared_ptr<Object> classDefObj, v
     for (size_t i = 0; i < classDef->fieldNames.size(); i++) {
         instance->fields->Set(classDef->fieldNames[i], make_shared<Null>());
     }
+    fillFieldDefaults(instance);
 
     if (classDef->constructorBody) {
         runConstructor(*classDef, instance, std::move(arguments));
@@ -324,13 +329,27 @@ shared_ptr<Object> Evaluator::instantiateClass(shared_ptr<Object> classDefObj, v
     return instance;
 }
 
+void Evaluator::fillFieldDefaults(const shared_ptr<Instance>& instance) {
+    const long long callLine = current_line;
+    for (const auto& [field, expression, line, source, owner] : instance->classDef->fieldDefaults) {
+        auto scope = make_shared<Environment>(owner->env);
+        scope->Set("자기", instance);
+        bindParent(scope.get(), instance, owner);
+
+        current_line     = line;
+        const auto& type = instance->classDef->declaredFields.at(field);
+        instance->fields->Set(field, runInSource(source, [&] {
+            auto value = eval(expression.get(), scope.get());
+            checkDeclaredType(*value, type.typeName, type.optional, field, valueSourceOf(expression.get()));
+            return value;
+        }));
+    }
+    current_line = callLine;
+}
+
 // 새 인스턴스를 만들 때와 '부모.생성(…)'이 함께 쓴다. classDef는 생성자를 찾을 클래스, self는 채울 객체다.
 void Evaluator::runConstructor(
     const ClassDef& classDef, const shared_ptr<Instance>& self, vector<shared_ptr<Object>> arguments) {
-    checkArguments("생성자", "'" + classDef.name + "' 생성자", classDef.constructorParamTypes,
-        classDef.constructorParams, classDef.constructorParamOptionals, classDef.constructorDefaults,
-        classDef.env.get(), classDef.source, arguments);
-
     auto constructorEnv = make_shared<Environment>(classDef.env);
     constructorEnv->Set("자기", self);
     const ClassDef* definingClass = &classDef;
@@ -338,6 +357,9 @@ void Evaluator::runConstructor(
         definingClass = definingClass->parent.get();
     }
     bindParent(constructorEnv.get(), self, definingClass);
+    checkArguments("생성자", "'" + classDef.name + "' 생성자", classDef.constructorParamTypes,
+        classDef.constructorParams, classDef.constructorParamOptionals, classDef.constructorDefaults,
+        constructorEnv.get(), classDef.source, arguments);
     for (size_t i = 0; i < arguments.size(); i++) {
         constructorEnv->Declare(classDef.constructorParams[i]->name, arguments[i],
             classDef.constructorParamTypes[i]->text, classDef.constructorParamOptionals[i]);

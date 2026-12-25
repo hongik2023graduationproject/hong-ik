@@ -30,6 +30,11 @@ namespace {
         }
         child.fieldNames = std::move(names);
         child.fieldTypes = std::move(types);
+
+        auto defaults = parent.compiledFieldDefaults;
+        std::erase_if(defaults, [&](const auto& inherited) { return child.declaredFields.contains(inherited.field); });
+        defaults.insert(defaults.end(), child.compiledFieldDefaults.begin(), child.compiledFieldDefaults.end());
+        child.compiledFieldDefaults = std::move(defaults);
         child.declaredFields.insert(parent.declaredFields.begin(), parent.declaredFields.end());
     }
 
@@ -63,6 +68,25 @@ void VM::linkParentClass(CompiledClassDef& classDef) {
     inheritMethods(classDef, *parent);
 }
 
+void VM::fillFieldDefaults(const CompiledClassDef& classDef, const std::shared_ptr<Instance>& instance) {
+    if (classDef.compiledFieldDefaults.empty()) {
+        return;
+    }
+    const NestedRun nested(*this);
+    const size_t depth = frames.size();
+    for (const auto& fieldDefault : classDef.compiledFieldDefaults) {
+        push(VMValue::Obj(instance));
+        CallFrame frame;
+        frame.function   = fieldDefault.function.get();
+        frame.ip         = 0;
+        frame.slotOffset = stack.size() - 1;
+        frame.hasCallee  = false;
+        pushFrame(std::move(frame));
+        run(depth);
+        pop();
+    }
+}
+
 void VM::instantiateClass(CompiledClassDef* classDef, const std::shared_ptr<Object>& classObject, uint8_t argCount) {
     auto instance      = make_shared<Instance>();
     instance->classDef = dynamic_pointer_cast<ClassDef>(classObject);
@@ -70,6 +94,7 @@ void VM::instantiateClass(CompiledClassDef* classDef, const std::shared_ptr<Obje
     for (auto& fieldName : classDef->fieldNames) {
         instance->fields->Set(fieldName, make_shared<Null>());
     }
+    fillFieldDefaults(*classDef, instance);
 
     if (classDef->compiledConstructor) {
         auto* ctorFn = classDef->compiledConstructor.get();
@@ -250,7 +275,7 @@ void VM::opInvokeParent() {
     auto owner       = frame.function->ownerClass.lock();
     auto* parent     = owner ? dynamic_cast<CompiledClassDef*>(owner->parent.get()) : nullptr;
     if (!parent) {
-        throw RuntimeException("부모 클래스가 없는 클래스에서는 '부모'를 쓸 수 없습니다.", currentLine());
+        throw RuntimeException(kNoParentMessage, currentLine());
     }
     callMethod(parent, methodName->value, argCount);
 }

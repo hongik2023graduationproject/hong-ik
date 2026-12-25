@@ -70,6 +70,14 @@ inline bool valuesEqual(const Object& a, const Object& b, int depth = 0) {
     }
 }
 
+// 비교문의 '경우'에 맞는지. 클래스를 적으면 그 클래스나 자식의 객체가 맞는다.
+inline bool matchesCase(const Object& subject, const Object& value) {
+    if (subject.type == ObjectType::INSTANCE && value.type == ObjectType::CLASS_DEF) {
+        return static_cast<const Instance&>(subject).isA(static_cast<const ClassDef&>(value).name);
+    }
+    return valuesEqual(subject, value);
+}
+
 // ==와 !=를 쓸 수 있는, 숫자·글자·논리가 아닌 쌍: 같은 종류의 컬렉션이나 인스턴스끼리
 inline bool isComparableByEquality(const Object& a, const Object& b) {
     return a.type == b.type

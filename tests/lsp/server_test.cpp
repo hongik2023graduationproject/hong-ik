@@ -245,3 +245,117 @@ TEST_F(LspServerTest, DocumentSymbolNestedSameNameClassDoesNotContaminate) {
     }
     EXPECT_FALSE(hasZ);
 }
+
+// 조사가 붙은 이름의 호버와 정의 이동
+class LspParticleTest : public LspServerTest {
+protected:
+    void open(const std::string& text) {
+        d.handle(didOpen("file:///p.hik", text), out);
+        const auto msgs = drain(out);
+        ASSERT_TRUE(msgs[0]["params"]["diagnostics"].empty()) << msgs[0].dump();
+    }
+
+    json ask(const std::string& method, int line, int character) {
+        d.handle(json{{"jsonrpc", "2.0"}, {"id", 1}, {"method", "textDocument/" + method},
+                     {"params", {{"textDocument", {{"uri", "file:///p.hik"}}},
+                                    {"position", {{"line", line}, {"character", character}}}}}},
+            out);
+        return drain(out)[0]["result"];
+    }
+
+    std::string hoverText(int line, int character) {
+        const auto result = ask("hover", line, character);
+        return result.is_null() ? "" : result["contents"]["value"].get<std::string>();
+    }
+
+    static json range(int line, int start, int end) {
+        return {{"start", {{"line", line}, {"character", start}}}, {"end", {{"line", line}, {"character", end}}}};
+    }
+};
+
+// 깨지면: 값을 출력 처럼 조사로 쓴 코드에서 타입 표시와 정의 이동이 안 된다.
+TEST_F(LspParticleTest, NameWithParticleHasHoverAndDefinition) {
+    open("정수 값 = 3\n값을 출력\n");
+
+    const auto hover = ask("hover", 1, 0);
+    ASSERT_FALSE(hover.is_null());
+    EXPECT_EQ(hover["contents"]["value"], "```hongik\n정수 값\n```\n변수");
+    EXPECT_EQ(hover["range"], range(1, 0, 1)); // '을'은 이름이 아니다
+    EXPECT_EQ(ask("definition", 1, 0)["range"], range(0, 3, 4));
+
+    EXPECT_TRUE(ask("hover", 1, 1).is_null());
+    EXPECT_TRUE(ask("definition", 1, 1).is_null());
+    EXPECT_NE(hoverText(1, 3).find("내장 함수 `출력`"), std::string::npos);
+}
+
+TEST_F(LspParticleTest, PossessiveReachesOwnerAndField) {
+    open("클래스 회원:\n    정수 잔액 = 5\n회원 철수 = 회원()\n철수의 잔액을 출력\n철수의 잔액 = 7\n");
+
+    for (const int line : {3, 4}) {
+        EXPECT_NE(hoverText(line, 1).find("회원 철수"), std::string::npos) << line;
+        EXPECT_NE(hoverText(line, 5).find("정수 잔액"), std::string::npos) << line;
+        EXPECT_EQ(ask("hover", line, 0)["range"], range(line, 0, 2));
+        EXPECT_EQ(ask("hover", line, 4)["range"], range(line, 4, 6));
+        EXPECT_EQ(ask("definition", line, 0)["range"], range(2, 3, 5));
+        EXPECT_EQ(ask("definition", line, 4)["range"], range(1, 7, 9));
+        EXPECT_TRUE(ask("hover", line, 2).is_null());
+    }
+}
+
+// 깨지면: 철수의 잔액에서 F12를 누르면 필드가 아니라 이름이 같은 생성자 매개변수로 간다.
+TEST_F(LspParticleTest, MemberNameReachesFieldNotSameNamedParameter) {
+    open("클래스 회원:\n    정수 잔액\n    생성(정수 잔액):\n        자기.잔액 = 잔액\n"
+         "회원 철수 = 회원(5)\n철수의 잔액을 출력\n철수.잔액을 출력\n"
+         "함수 두배(정수 수):\n    리턴 수 * 2\n3의 두배를 출력\n");
+
+    const auto field = range(1, 7, 9);
+    EXPECT_EQ(ask("definition", 3, 11)["range"], field);
+    EXPECT_EQ(ask("definition", 3, 16)["range"], range(2, 10, 12));
+    for (const int line : {5, 6}) {
+        const int column = line == 5 ? 4 : 3;
+        EXPECT_EQ(ask("definition", line, column)["range"], field) << line;
+        EXPECT_NE(hoverText(line, column).find("필드 — 회원"), std::string::npos) << hoverText(line, column);
+    }
+    EXPECT_EQ(ask("definition", 9, 3)["range"], range(7, 3, 5));
+}
+
+TEST_F(LspParticleTest, ClauseWordsLeaveTheNameReadable) {
+    open("정수 끝 = 3\n배열 명단 = [1]\n논리 회원 = 참\n"
+         "반복 정수 i = 0 부터 끝까지:\n    출력(i)\n"
+         "각각 정수 k 명단에서:\n    출력(k)\n"
+         "만약 회원이라면:\n    출력(1)\n");
+
+    EXPECT_EQ(ask("hover", 3, 15)["range"], range(3, 15, 16));
+    EXPECT_EQ(ask("definition", 3, 15)["range"], range(0, 3, 4));
+    EXPECT_EQ(ask("definition", 5, 8)["range"], range(1, 3, 5));
+    EXPECT_EQ(ask("definition", 7, 3)["range"], range(2, 3, 5));
+    EXPECT_TRUE(ask("definition", 7, 5).is_null());
+}
+
+// 이모지는 UTF-16에서 두 칸이다.
+TEST_F(LspParticleTest, RangeOfSplitNameCountsUtf16) {
+    open("배열 명단 = []\n출력(\"😀\", 명단의 길이)\n");
+
+    EXPECT_EQ(ask("hover", 1, 9)["range"], range(1, 9, 11));
+    EXPECT_EQ(ask("definition", 1, 9)["range"], range(0, 3, 5));
+    EXPECT_NE(hoverText(1, 13).find("내장 함수 `길이`"), std::string::npos);
+}
+
+TEST_F(LspParticleTest, SignatureShowsParticlesAsWritten) {
+    open(
+        "함수 보내기(문자 내용 을, 문자 사람 에게, 정수 횟수 = 1):\n    내용을 출력\n\"안녕\"을 \"철수\"에게 보내기\n");
+
+    const std::string signature = "함수 보내기(문자 내용 을, 문자 사람 에게, 정수 횟수)";
+    EXPECT_NE(hoverText(2, 13).find(signature), std::string::npos) << hoverText(2, 13);
+    EXPECT_EQ(ask("definition", 2, 13)["range"], range(0, 3, 6));
+    EXPECT_NE(hoverText(1, 4).find("문자 내용"), std::string::npos);
+    EXPECT_EQ(ask("definition", 1, 4)["range"], range(0, 10, 12));
+}
+
+// '회의'와 '높이'는 조사처럼 끝나는 이름이다.
+TEST_F(LspParticleTest, NamesEndingLikeParticlesStayWhole) {
+    open("문자 회의 = \"a\"\n정수 높이 = 3\n회의를 출력\n높이를 출력\n");
+
+    EXPECT_EQ(ask("hover", 2, 1)["range"], range(2, 0, 2));
+    EXPECT_EQ(ask("hover", 3, 1)["range"], range(3, 0, 2));
+}

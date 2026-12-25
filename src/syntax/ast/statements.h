@@ -163,6 +163,7 @@ public:
     std::vector<std::shared_ptr<IdentifierExpression>> parameters;
     std::vector<std::shared_ptr<Expression>> defaultValues;
     std::vector<bool> parameterOptionals;
+    std::vector<std::string> parameterParticles; // 적은 그대로(을, 에게 …). 적지 않은 매개변수는 빈 문자열, 메서드는 빈 목록
     std::string name;
     std::shared_ptr<Token> nameToken;  // 이름 토큰 (LSP 위치용, 없으면 nullptr)
     std::shared_ptr<BlockStatement> body;
@@ -241,6 +242,7 @@ public:
     std::vector<std::string> fieldNames;
     std::vector<bool> fieldOptionals;
     std::vector<std::shared_ptr<Token>> fieldNameTokens;  // fieldNames와 1:1
+    std::vector<std::shared_ptr<Expression>> fieldDefaults; // fieldNames와 1:1, 기본값이 없으면 nullptr
     std::vector<std::shared_ptr<Token>> constructorParamTypes;
     std::vector<std::shared_ptr<IdentifierExpression>> constructorParams;
     std::vector<bool> constructorParamOptionals;
@@ -251,7 +253,8 @@ public:
     std::string String() override {
         std::string s = "클래스 " + name + ":\n";
         for (size_t i = 0; i < fieldTypes.size(); i++) {
-            s += "  " + fieldTypes[i]->text + " " + fieldNames[i] + "\n";
+            s += "  " + fieldTypes[i]->text + " " + fieldNames[i]
+               + (fieldDefaults[i] ? " = " + fieldDefaults[i]->String() : "") + "\n";
         }
         return s;
     }

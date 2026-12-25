@@ -3,6 +3,7 @@
 #include "runtime/builtin_signatures.h"
 #include "lsp/position.h"
 #include "lsp/features/diagnostics.h"
+#include <algorithm>
 #include <climits>
 
 namespace lsp::features {
@@ -16,17 +17,39 @@ namespace lsp::features {
         return nullptr;
     }
 
-    const SymbolInfo* resolveSymbol(const AnalyzedDocument& doc, const std::string& name, long long line1) {
+    namespace {
+
+        bool followsOwner(const AnalyzedDocument& doc, const Token& token) {
+            const auto at = std::ranges::find_if(doc.tokens, [&](const auto& other) { return other.get() == &token; });
+            if (at == doc.tokens.begin() || at == doc.tokens.end()) {
+                return false;
+            }
+            const TokenType previous = (*std::prev(at))->type;
+            return previous == TokenType::DOT || previous == TokenType::의;
+        }
+
+        bool isMember(const SymbolInfo& s) {
+            return s.kind == DocSymbolKind::Field || s.kind == DocSymbolKind::Method;
+        }
+
+    } // namespace
+
+    const SymbolInfo* resolveSymbol(const AnalyzedDocument& doc, const Token& token) {
+        const auto sameName    = [&](const SymbolInfo& s) { return s.name == token.text; };
+        const bool membersOnly = followsOwner(doc, token) && std::ranges::any_of(doc.symbols, [&](const SymbolInfo& s) {
+            return sameName(s) && isMember(s);
+        });
+
         const SymbolInfo* before = nullptr; // line <= 요청 줄 중 가장 늦은 선언
         const SymbolInfo* first  = nullptr; // 전체 중 가장 이른 선언
         for (const auto& s : doc.symbols) {
-            if (s.name != name) {
+            if (!sameName(s) || (membersOnly && !isMember(s))) {
                 continue;
             }
             if (!first || s.line < first->line) {
                 first = &s;
             }
-            if (s.line <= line1 && (!before || s.line > before->line)) {
+            if (s.line <= token.line && (!before || s.line > before->line)) {
                 before = &s;
             }
         }
@@ -98,7 +121,7 @@ namespace lsp::features {
         }
 
         std::string value;
-        if (const auto* sym = resolveSymbol(doc, token->text, lspLine + 1)) {
+        if (const auto* sym = resolveSymbol(doc, *token)) {
             value = symbolMarkdown(*sym);
         } else if (const auto* builtin = findBuiltin(token->text)) {
             value = builtinMarkdown(*builtin);

@@ -44,7 +44,12 @@ ctest --test-dir cmake-build-debug
 
 # Static type checking mode (off|warn|strict, default warn)
 ./cmake-build-debug/HongIk --type-check=strict filename.hik
+
+# Usage and options (in Korean)
+./cmake-build-debug/HongIk --help
 ```
+
+The exit code is 0 when a file runs to the end, and 1 when a runtime or syntax error stops it, the file cannot be opened, more than one file is given, an option is unknown, or `strict` finds a type error. Runtime and syntax error messages go to standard output.
 
 With `--type-check=warn` (the default) type errors found before execution are printed as `type-warning[...]` and the program still runs; `strict` prints them as `type-error[...]` and does not run the program; `off` skips the check.
 
@@ -295,6 +300,18 @@ A parameter that comes before one without a default must always be passed, even 
         출력("F")
 ```
 
+Both ends of a range must be numbers. Anything else, such as `경우 "a"~"c":`, is an error.
+
+A class name in `경우` matches objects of that class and of its child classes.
+
+```
+비교 나비:               // switch (nabi):
+    경우 고양이:          //     case Cat:
+        출력("고양이")
+    경우 동물:            //     case Animal:  (any other animal)
+        출력("다른 동물")
+```
+
 ### Tuples
 
 ```
@@ -328,6 +345,19 @@ a, b = b, a                          // swap
 ```
 
 Classes can be declared only at the top level. Use a bare `리턴` to leave a constructor early; a constructor cannot return a value.
+
+A field can have a default. It is computed for every new object before the constructor runs, parent fields first, in the order written. Read another field with `자기.name`. A field without a default is `없음` until you set it.
+
+```
+클래스 통장:                    // class Account:
+    문자 주인                   //     string owner
+    정수 잔액 = 0               //     int balance = 0
+    배열 기록 = []              //     array history = []  (a new array for each object)
+    생성(문자 주인):
+        자기.주인 = 주인
+```
+
+A child class that declares the same field again replaces the parent's type and default.
 
 ### Inheritance
 
@@ -413,6 +443,16 @@ A comment opened with `/*` must be closed with `*/`.
 목록[-2]    // 20
 ```
 
+### Joining Arrays
+
+```
+배열 앞 = [1, 2]
+배열 전체 = 앞 + [3]    // [1, 2, 3]
+앞                      // [1, 2]
+```
+
+`+` makes a new array and leaves the originals alone. `앞 += [3]` also stores a new array. Use `추가` to add an element to an existing array.
+
 ### Increment/Decrement Operators
 
 ```
@@ -438,7 +478,10 @@ Other integer arithmetic (`+`, `-`, `*`, ...) raises a runtime error ("정수 �
 !참          // 거짓 (false)
 6 & 3            // 2 (bitwise AND)
 6 | 3            // 7 (bitwise OR)
+6 & 3 == 2       // 참 (true): (6 & 3) == 2
 ```
+
+`&` and `|` bind tighter than comparisons and looser than `+` and `-`.
 
 > `~` is not bitwise NOT -- it is only used for range patterns in `비교` (`경우 1~5:`). `...` is recognized by the lexer, but variadic parameters are not implemented yet.
 

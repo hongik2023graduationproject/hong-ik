@@ -110,7 +110,11 @@ TEST(ParseMessageTest, FieldNamesThatCannotBeUsedAreExplained) {
     EXPECT_EQ(firstLine("클래스 점:\n    정수 1등\n"), "[2행] 에러: 이름은 숫자로 시작할 수 없습니다.");
     EXPECT_EQ(firstLine("클래스 점:\n    정수 내 점수\n"), "[2행] 에러: 이름에는 빈칸을 쓸 수 없습니다. (예: 내_점수)");
     EXPECT_EQ(firstLine("클래스 점:\n    문자? e-mail\n"), "[2행] 에러: 이름에는 글자, 숫자, _만 쓸 수 있습니다.");
-    EXPECT_EQ(firstLine("클래스 점:\n    정수 x = 3\n"), "[2행] 에러: 줄 끝이 와야 할 자리에 등호(=)가 있습니다.");
+    EXPECT_EQ(
+        firstLine("클래스 점:\n    정수 내 점수 = 3\n"), "[2행] 에러: 이름에는 빈칸을 쓸 수 없습니다. (예: 내_점수)");
+    EXPECT_EQ(
+        firstLine("클래스 점:\n    문자 e-mail = \"a\"\n"), "[2행] 에러: 이름에는 글자, 숫자, _만 쓸 수 있습니다.");
+    EXPECT_EQ(firstLine("클래스 점:\n    정수 x = 3 4\n"), "[2행] 에러: 줄 끝이 와야 할 자리에 '4'이(가) 있습니다.");
 }
 
 TEST(ParseMessageTest, OtherBrokenDeclarationsPointAtTheWrongToken) {

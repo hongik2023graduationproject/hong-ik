@@ -15,7 +15,7 @@ namespace lsp::features {
         if (!token || token->type != TokenType::IDENTIFIER) {
             return nullptr;
         }
-        const auto* sym = resolveSymbol(doc, token->text, lspLine + 1);
+        const auto* sym = resolveSymbol(doc, *token);
         if (!sym) {
             return nullptr;
         }

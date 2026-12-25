@@ -291,3 +291,38 @@ TEST(BooleanTest, WordsCannotBeNames) {
     EXPECT_EQ(run.output.substr(0, run.output.find('\n')),
         "[1행] 에러: '참'은 문법에 쓰는 낱말이라 이름으로 쓸 수 없습니다. 다른 이름을 쓰세요.");
 }
+
+TEST(OperatorTest, BitOperatorsBindTighterThanComparisonAndLooserThanAddition) {
+    expectSameOutputOnBoth(R"(정수 표시 = 6
+출력(표시 & 3 == 2, 2 == 표시 & 3, 표시 | 1 > 6, 표시 & 4 != 0 && 표시 & 1 == 0)
+출력(표시 & 1 + 1, 1 + 1 | 4, 1 | 2 & 2, 4 | 표시 & 3)
+)",
+        "참 참 참 참\n2 6 3 6\n");
+}
+
+TEST(OperatorTest, AddingArraysMakesANewArray) {
+    expectSameOutputOnBoth(R"(배열 a = [1, 2]
+배열 b = a
+배열 c = a + ["셋", [4]]
+c에 5를 추가
+출력(a, c, a + a, [] + [])
+a += [3]
+출력(a, b)
+배열 겹 = [[1]]
+겹[0] += [2]
+배열 이음 = 겹 + 겹
+이음[0]에 3을 추가
+출력(겹, a[0:1] + a[2:3])
+)",
+        "[1, 2] [1, 2, 셋, [4], 5] [1, 2, 1, 2] []\n[1, 2, 3] [1, 2]\n[[1, 2, 3]] [1, 3]\n");
+}
+
+TEST(OperatorTest, RepeatingTextNamesTheFunctionForIt) {
+    const std::string hint =
+        "좌항과 우항의 타입을 연산할 수 없습니다. 글자를 되풀이하려면 되풀이(\"가\", 3)처럼 적으세요.";
+    expectErrorOnBoth("출력(\"가\" * 3)\n", "[1행] 에러: 문자 * 정수: " + hint);
+    expectErrorOnBoth("출력(3 * \"가\")\n", "[1행] 에러: 정수 * 문자: " + hint);
+    expectErrorOnBoth("문자 줄 = \"-\"\n줄 *= 10\n", "[2행] 에러: 문자 * 정수: " + hint);
+    expectErrorOnBoth("출력([1] * 3)\n", "배열 * 정수: 좌항과 우항의 타입을 연산할 수 없습니다.\n");
+    expectErrorOnBoth("출력([1] - [1])\n", "배열 - 배열: 좌항과 우항의 타입을 연산할 수 없습니다.\n");
+}

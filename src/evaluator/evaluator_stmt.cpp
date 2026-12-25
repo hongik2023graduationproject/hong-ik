@@ -418,6 +418,11 @@ shared_ptr<Object> Evaluator::evalMatchStatement(MatchStatement* match_statement
         if (auto* rangePattern = dynamic_cast<RangePatternExpression*>(caseExpr)) {
             auto startVal = eval(rangePattern->start.get(), environment);
             auto endVal = eval(rangePattern->end.get(), environment);
+            for (const auto& bound : {startVal, endVal}) {
+                if (bound->type != ObjectType::INTEGER && bound->type != ObjectType::FLOAT) {
+                    throw RuntimeException(caseRangeMessage(bound->type), rangePattern->line);
+                }
+            }
             // 정수 범위
             if (subject->type == ObjectType::INTEGER &&
                 startVal->type == ObjectType::INTEGER &&
@@ -428,9 +433,7 @@ shared_ptr<Object> Evaluator::evalMatchStatement(MatchStatement* match_statement
                 matched = (subjectInt >= startInt && subjectInt <= endInt);
             }
             // 실수 범위
-            else if ((subject->type == ObjectType::FLOAT || subject->type == ObjectType::INTEGER) &&
-                     (startVal->type == ObjectType::FLOAT || startVal->type == ObjectType::INTEGER) &&
-                     (endVal->type == ObjectType::FLOAT || endVal->type == ObjectType::INTEGER)) {
+            else if (subject->type == ObjectType::FLOAT || subject->type == ObjectType::INTEGER) {
                 double subjectNum = subject->type == ObjectType::FLOAT
                     ? dynamic_cast<Float*>(subject.get())->value
                     : static_cast<double>(dynamic_cast<Integer*>(subject.get())->value);
@@ -456,7 +459,7 @@ shared_ptr<Object> Evaluator::evalMatchStatement(MatchStatement* match_statement
         // 일반 값 매칭
         else {
             auto caseVal = eval(caseExpr, environment);
-            matched      = valuesEqual(*subject, *caseVal);
+            matched      = matchesCase(*subject, *caseVal);
         }
 
         // 조건 가드 확인
@@ -517,6 +520,7 @@ shared_ptr<Object> Evaluator::evalClassStatement(ClassStatement* class_statement
         classDef->fieldTypes = parentDef->fieldTypes;
         classDef->fieldNames = parentDef->fieldNames;
         classDef->declaredFields = parentDef->declaredFields;
+        classDef->fieldDefaults  = parentDef->fieldDefaults;
         // 부모 메서드 복사
         classDef->methods = parentDef->methods;
         classDef->methodNames = parentDef->methodNames;
@@ -541,6 +545,13 @@ shared_ptr<Object> Evaluator::evalClassStatement(ClassStatement* class_statement
         if (!found) {
             classDef->fieldTypes.push_back(class_statement->fieldTypes[i]);
             classDef->fieldNames.push_back(class_statement->fieldNames[i]);
+        }
+
+        const string& name = class_statement->fieldNames[i];
+        std::erase_if(classDef->fieldDefaults, [&](const auto& inherited) { return inherited.field == name; });
+        if (const auto& value = class_statement->fieldDefaults[i]) {
+            classDef->fieldDefaults.push_back(
+                {name, value, class_statement->fieldTypes[i]->line, current_source, classDef.get()});
         }
     }
 

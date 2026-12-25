@@ -221,9 +221,6 @@ shared_ptr<Object> Evaluator::evalCallExpression(CallExpression* call_expression
         arguments.push_back(eval(argument.get(), environment));
     }
 
-    if (dynamic_cast<ClassDef*>(function.get())) {
-        return instantiateClass(function, arguments, environment);
-    }
     if (call_expression->withParticles) {
         checkParticleCall(*function, *arguments.front(), current_line);
     }
@@ -259,9 +256,6 @@ shared_ptr<Object> Evaluator::evalPossessiveExpression(PossessiveExpression* pos
             dictionaryNameMessage(static_cast<HashMap&>(*owner), name, knownNames(environment)), current_line);
     }
     auto function = eval(possessive->name.get(), environment);
-    if (dynamic_cast<ClassDef*>(function.get())) {
-        return instantiateClass(function, {owner}, environment);
-    }
     return applyFunction(function, {owner}, name);
 }
 
@@ -389,6 +383,9 @@ shared_ptr<Object> Evaluator::evalInfixExpression(Token* token, shared_ptr<Objec
     }
     if (left->type == ObjectType::STRING && right->type == ObjectType::STRING) {
         return evalStringInfixExpression(token, left, right);
+    }
+    if (token->type == TokenType::PLUS && left->type == ObjectType::ARRAY && right->type == ObjectType::ARRAY) {
+        return Array::joined(static_cast<const Array&>(*left), static_cast<const Array&>(*right));
     }
 
     if ((token->type == TokenType::EQUAL || token->type == TokenType::NOT_EQUAL)
@@ -772,9 +769,6 @@ shared_ptr<Object> Evaluator::evalMethodCall(
             if (instance->classDef->methodNames[i] == method) {
                 auto* fn = instance->classDef->methods[i].get();
 
-                checkArguments("메서드 '" + method + "'", "메서드 '" + method + "'", fn->parameterTypes, fn->parameters,
-                    fn->parameterOptionals, fn->defaultValues, fn->env.get(), fn->source, arguments);
-
                 auto methodEnv = make_shared<Environment>(fn->env);
                 methodEnv->Set("자기", self);
                 const ClassDef* definingClass = instance->classDef.get();
@@ -784,6 +778,8 @@ shared_ptr<Object> Evaluator::evalMethodCall(
                     definingClass = definingClass->parent.get();
                 }
                 bindParent(methodEnv.get(), self, definingClass);
+                checkArguments("메서드 '" + method + "'", "메서드 '" + method + "'", fn->parameterTypes, fn->parameters,
+                    fn->parameterOptionals, fn->defaultValues, methodEnv.get(), fn->source, arguments);
 
                 for (size_t j = 0; j < fn->parameters.size(); j++) {
                     methodEnv->Declare(

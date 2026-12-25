@@ -106,6 +106,8 @@ private:
     std::shared_ptr<Type> inferInfixExpression(InfixExpression& infix);
     // 조건이 참(holds) 또는 거짓일 때 '없음'이 아닌 이름과 그 타입
     TypesByName narrowingsWhen(const std::shared_ptr<Expression>& condition, bool holds);
+    // '경우 정수:'나 '경우 고양이:'가 맞았을 때 비교하는 이름의 타입
+    TypesByName narrowingsInCase(const Expression* subject, const Expression* caseValue);
     // 새 스코프에서 본문을 검사하고, 끝까지 남은 좁힘을 돌려준다.
     TypesByName checkBranch(TypesByName narrowed, const std::shared_ptr<BlockStatement>& body);
     // 함수, 반복문, 시도의 본문. 여기서 빠져나가도 바깥 문장은 이어서 실행될 수 있다.
@@ -130,6 +132,7 @@ private:
 
     void error(long long line, const std::string& code, const std::string& msg);
     void warn(long long line, const std::string& code, const std::string& msg);
+    void warnWrongInitialValue(const Type& declared, const std::string& name, const Type& value);
     void warnUnknownName(const std::string& name); // TC006
     void warnUnresolvedOptional(const OptionalType& opt);  // TC501 공통 발화
     void warnBinaryIncompatible(const std::string& opText, const Type& left, const Type& right);  // TC601

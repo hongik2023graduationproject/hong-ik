@@ -439,6 +439,26 @@ TEST(TypeCheckerTest, MethodBodyNowTraversed) {
     EXPECT_EQ(result.diagnostics[0].code, "TC601");
 }
 
+TEST(TypeCheckerTest, AddingArraysGivesAnArray) {
+    TypeChecker tc;
+    EXPECT_TRUE(checkSource(tc, "배열 a = [1] + [2]\na += [3]\n").diagnostics.empty());
+    expectSingleDiagnostic(checkSource(tc, "정수 x = [1] + [2]\n"), "TC001");
+    expectSingleDiagnostic(checkSource(tc, "배열 x = [1] * 2\n"), "TC601");
+}
+
+TEST(TypeCheckerTest, FieldDefaultKeepsTheDeclaredType) {
+    TypeChecker tc;
+    auto wrong = checkSource(tc, "클래스 가:\n    문자 b\n    정수 a = \"1\"\n");
+    expectSingleDiagnostic(wrong, "TC001");
+    EXPECT_EQ(wrong.diagnostics[0].line, 3);
+    EXPECT_EQ(wrong.diagnostics[0].message, "'정수' 타입 변수 'a'에 '문자' 값을 대입할 수 없습니다.");
+    expectSingleDiagnostic(checkSource(tc, "클래스 가:\n    정수 a = 없음\n"), "TC001");
+    expectSingleDiagnostic(checkSource(tc, "클래스 가:\n    정수 a = 1\n    정수 b = a2\n"), "TC006");
+    EXPECT_TRUE(checkSource(tc, "클래스 가:\n    가? 앞 = 없음\n    정수 a = 나중()\n    정수 b = 자기.a + 1\n"
+                                "함수 나중() -> 정수:\n    리턴 1\n")
+                    .diagnostics.empty());
+}
+
 TEST(TypeCheckerTest, TC002_SelfFieldTypeMismatch) {
     TypeChecker tc;
     auto result = checkSource(tc,
@@ -1121,6 +1141,75 @@ TEST(TypeCheckerTest, NarrowingFromACaseGuardAppliesToItsBody) {
                                   "    경우 1 만약 x != 없음:\n"
                                   "        출력(x + 1)\n"
                                   "    경우 2:\n"
+                                  "        출력(x + 2)\n");
+    expectSingleDiagnostic(result, "TC501");
+}
+
+namespace {
+
+    const std::string kAnimals = "클래스 동물:\n"
+                                 "    정수 다리 = 4\n"
+                                 "클래스 고양이 < 동물:\n"
+                                 "    문자 털 = \"검정\"\n";
+}
+
+TEST(TypeCheckerTest, ClassCaseNarrowsTheSubject) {
+    TypeChecker tc;
+    auto result = checkSource(tc, kAnimals + "함수 보기(동물? 대상):\n"
+                                             "    비교 대상:\n"
+                                             "        경우 고양이 만약 대상.털 == \"검정\":\n"
+                                             "            출력(대상.털)\n"
+                                             "        경우 동물:\n"
+                                             "            출력(대상.다리)\n"
+                                             "        기본:\n"
+                                             "            출력(대상.다리)\n");
+    expectSingleDiagnostic(result, "TC501");
+    EXPECT_EQ(result.diagnostics.at(0).line, 12);
+}
+
+TEST(TypeCheckerTest, ClassCaseKeepsAMoreExactType) {
+    TypeChecker tc;
+    auto result = checkSource(tc, kAnimals + "고양이 나비 = 고양이()\n"
+                                             "비교 나비:\n"
+                                             "    경우 동물:\n"
+                                             "        출력(나비.털)\n"
+                                             "        출력(나비.꼬리)\n");
+    expectSingleDiagnostic(result, "TC201");
+}
+
+TEST(TypeCheckerTest, ClassCaseNarrowingEndsWithReassignmentAndBody) {
+    TypeChecker tc;
+    auto result = checkSource(tc, kAnimals + "동물 대상 = 고양이()\n"
+                                             "비교 대상:\n"
+                                             "    경우 고양이:\n"
+                                             "        대상 = 동물()\n"
+                                             "        출력(대상.털)\n");
+    expectSingleDiagnostic(result, "TC201");
+    TypeChecker after;
+    result = checkSource(after, kAnimals + "동물 대상 = 고양이()\n"
+                                           "비교 대상:\n"
+                                           "    경우 고양이:\n"
+                                           "        출력(대상.털)\n"
+                                           "출력(대상.털)\n");
+    expectSingleDiagnostic(result, "TC201");
+}
+
+TEST(TypeCheckerTest, CaseOfAnImportedClassAcceptsItsMembers) {
+    TypeChecker tc;
+    auto result = checkSource(tc, "가져오기 \"개.hik\"\n" + kAnimals + "동물 대상 = 고양이()\n"
+                                                                      "비교 대상:\n"
+                                                                      "    경우 개:\n"
+                                                                      "        출력(대상.꼬리)\n");
+    EXPECT_TRUE(result.diagnostics.empty());
+}
+
+TEST(TypeCheckerTest, TypeCaseNarrowsAnOptionalSubject) {
+    TypeChecker tc;
+    auto result = checkSource(tc, "정수? x = 1\n"
+                                  "비교 x:\n"
+                                  "    경우 정수:\n"
+                                  "        출력(x + 1)\n"
+                                  "    기본:\n"
                                   "        출력(x + 2)\n");
     expectSingleDiagnostic(result, "TC501");
 }

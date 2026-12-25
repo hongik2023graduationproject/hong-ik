@@ -177,7 +177,7 @@ else()
     hongik_apply_sanitizers(HongIkCore)
 
     # ---- apps/cli ----
-    add_library(HongIkCli STATIC apps/cli/repl.cpp)
+    add_library(HongIkCli STATIC apps/cli/command_line.cpp apps/cli/repl.cpp)
     target_include_directories(HongIkCli PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/apps)
     target_link_libraries(HongIkCli PUBLIC HongIkCore)
     hongik_apply_sanitizers(HongIkCli)
@@ -266,6 +266,7 @@ else()
             tests/language/raise_error_test.cpp
             tests/common/josa_test.cpp
             tests/language/string_interpolation_test.cpp
+            tests/cli/command_line_test.cpp
             tests/cli/repl_test.cpp
             tests/lsp/position_test.cpp
             tests/lsp/jsonrpc_test.cpp

@@ -207,6 +207,13 @@ public:
         ReleaseQueue::drain();
     }
 
+    static std::shared_ptr<Array> joined(const Array& left, const Array& right) {
+        auto array      = std::make_shared<Array>();
+        array->elements = left.elements;
+        array->elements.insert(array->elements.end(), right.elements.begin(), right.elements.end());
+        return array;
+    }
+
     std::string ToString() override {
         const PrintScope scope(this);
         if (scope.isRepeated()) {
@@ -354,6 +361,14 @@ public:
         bool optional = false;
     };
     std::map<std::string, FieldType> declaredFields; // 물려받은 필드 포함
+    struct FieldDefault {
+        std::string field;
+        std::shared_ptr<Expression> value;
+        long long line;
+        std::string source; // 필드를 적은 파일
+        const ClassDef* owner; // 필드를 적은 클래스
+    };
+    std::vector<FieldDefault> fieldDefaults; // 평가기가 계산할 순서. 물려받은 필드가 앞에 온다
     std::vector<std::shared_ptr<Function>> methods;
     std::vector<std::string> methodNames;
     std::shared_ptr<Environment> env;

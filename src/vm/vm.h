@@ -107,6 +107,18 @@ private:
     // 실행 제한 검사 (limiter가 null이면 no-op)
     void checkLimits();
 
+    // C++ 스택을 쓰며 다시 들어온 실행이 한도를 넘지 않는지 센다.
+    class NestedRun {
+    public:
+        explicit NestedRun(VM& vm);
+        ~NestedRun();
+        NestedRun(const NestedRun&)            = delete;
+        NestedRun& operator=(const NestedRun&) = delete;
+
+    private:
+        int& count;
+    };
+
     // 스택 연산
     void push(VMValue value);
     VMValue pop();
@@ -181,6 +193,7 @@ private:
 
     // 클래스와 인스턴스 (vm_classes.cpp)
     void linkParentClass(CompiledClassDef& classDef);
+    void fillFieldDefaults(const CompiledClassDef& classDef, const std::shared_ptr<Instance>& instance);
     void instantiateClass(CompiledClassDef* classDef, const std::shared_ptr<Object>& classObject, uint8_t argCount);
     void opGetMember();
     void opSetMember();
