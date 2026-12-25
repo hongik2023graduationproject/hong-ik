@@ -115,7 +115,7 @@ TEST_F(WasmInterfaceBackendTest, ErrorJsonKeepsShapeReadByWeb) {
     WasmInterface w;
     EXPECT_EQ(w.Execute("출력(\"앞\")\n정수 x = 1 / 0\n"), R"({"success":false,"output":"앞\n","error":{"type":"RuntimeError","typeCode":1,"message":"[줄 2] 0으로 나눌 수 없습니다.","location":{"line":0,"column":0,"endLine":0,"endColumn":0}}})");
     EXPECT_EQ(w.Execute("정수 = 5\n"),
-        R"({"success":false,"output":"","error":{"type":"RuntimeError","typeCode":1,"message":"[줄 1] 값이나 식이 와야 할 자리에 '정수'가 있습니다.","location":{"line":0,"column":0,"endLine":0,"endColumn":0}}})");
+        R"({"success":false,"output":"","error":{"type":"RuntimeError","typeCode":1,"message":"[줄 1] 이름이 와야 할 자리에 등호(=)가 있습니다.","location":{"line":0,"column":0,"endLine":0,"endColumn":0}}})");
 }
 
 TEST(WasmInterfaceTest, ReportsTypeWarningsWithTheResult) {

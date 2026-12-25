@@ -651,7 +651,8 @@ shared_ptr<Expression> Parser::parseLambdaExpression() {
             lambda->parameterTypes.push_back(current_token);
             setNextToken();
 
-            checkToken(TokenType::IDENTIFIER);
+            rejectLoneParameter(*lambda->parameterTypes.back());
+            checkDeclaredName();
             auto ident   = make_shared<IdentifierExpression>();
             ident->name  = current_token->text;
             ident->token = current_token;
@@ -664,6 +665,7 @@ shared_ptr<Expression> Parser::parseLambdaExpression() {
     // 리턴 타입 (선택)
     if (current_token != nullptr && current_token->type == TokenType::RIGHT_ARROW) {
         skipToken(TokenType::RIGHT_ARROW);
+        rejectNothingAsReturnType();
         lambda->returnType = current_token;
         setNextToken();
     }

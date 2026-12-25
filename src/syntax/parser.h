@@ -78,6 +78,12 @@ private:
     std::shared_ptr<Statement> parseInitializationStatement();
     std::shared_ptr<InitializationStatement> parseDeclaredName();
     bool startsDeclaration() const;
+    void checkDeclaredName();
+    void rejectBrokenDeclaration(const InitializationStatement& declaration) const;
+    void rejectUntypedRange() const;
+    void rejectUntypedElement(const Token& type) const;
+    void rejectLoneParameter(const Token& word) const;
+    void rejectNothingAsReturnType() const;
     std::shared_ptr<UnpackStatement> parseUnpackedDeclarations(std::shared_ptr<InitializationStatement> first);
     std::shared_ptr<UnpackStatement> parseUnpackedAssignments(std::shared_ptr<Expression> first, long long line);
     std::shared_ptr<Expression> parseUnpackedValue();
