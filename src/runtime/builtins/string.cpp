@@ -149,35 +149,49 @@ std::shared_ptr<Object> Repeat::function(const std::vector<std::shared_ptr<Objec
     return make_shared<String>(result);
 }
 
-std::shared_ptr<Object> Pad::function(const std::vector<std::shared_ptr<Object>>& parameters) {
-    if (parameters.size() != 3) {
-        throw runtime_error("채우기 함수는 인자를 3개 받습니다 (문자열, 길이, 채울문자).");
-    }
-    auto* str = dynamic_cast<String*>(parameters[0].get());
-    auto* length = dynamic_cast<Integer*>(parameters[1].get());
-    auto* padChar = dynamic_cast<String*>(parameters[2].get());
-    if (!str) {
-        throw runtime_error("채우기 함수의 첫 번째 인자는 문자열이어야 합니다.");
-    }
-    if (!length) {
-        throw runtime_error("채우기 함수의 두 번째 인자는 정수이어야 합니다.");
-    }
-    if (!padChar) {
-        throw runtime_error("채우기 함수의 세 번째 인자는 문자열이어야 합니다.");
-    }
-    if (utf8::codePointCount(padChar->value) != 1) {
-        throw runtime_error("채우기 함수의 세 번째 인자는 한 글자여야 합니다.");
-    }
+namespace {
+    // 모자란 길이를 채울 글과 원래 글
+    struct Padding {
+        string text;
+        string filler;
+    };
 
-    size_t currentLen = utf8::codePointCount(str->value);
-    if (static_cast<long long>(currentLen) >= length->value) {
-        return make_shared<String>(str->value);
+    Padding readPadding(const string& name, const vector<shared_ptr<Object>>& parameters) {
+        if (parameters.size() != 3) {
+            throw runtime_error(name + " 함수는 인자를 3개 받습니다 (문자열, 길이, 채울문자).");
+        }
+        auto* str     = dynamic_cast<String*>(parameters[0].get());
+        auto* length  = dynamic_cast<Integer*>(parameters[1].get());
+        auto* padChar = dynamic_cast<String*>(parameters[2].get());
+        if (!str) {
+            throw runtime_error(name + " 함수의 첫 번째 인자는 문자열이어야 합니다.");
+        }
+        if (!length) {
+            throw runtime_error(name + " 함수의 두 번째 인자는 정수이어야 합니다.");
+        }
+        if (!padChar) {
+            throw runtime_error(name + " 함수의 세 번째 인자는 문자열이어야 합니다.");
+        }
+        if (utf8::codePointCount(padChar->value) != 1) {
+            throw runtime_error(name + " 함수의 세 번째 인자는 한 글자여야 합니다.");
+        }
+
+        Padding padding{str->value, ""};
+        for (auto i = static_cast<long long>(utf8::codePointCount(str->value)); i < length->value; i++) {
+            padding.filler += padChar->value;
+        }
+        return padding;
     }
-    string result = str->value;
-    for (long long i = currentLen; i < length->value; i++) {
-        result += padChar->value;
-    }
-    return make_shared<String>(result);
+} // namespace
+
+std::shared_ptr<Object> Pad::function(const std::vector<std::shared_ptr<Object>>& parameters) {
+    const auto [text, filler] = readPadding("채우기", parameters);
+    return make_shared<String>(text + filler);
+}
+
+std::shared_ptr<Object> PadStart::function(const std::vector<std::shared_ptr<Object>>& parameters) {
+    const auto [text, filler] = readPadding("앞채우기", parameters);
+    return make_shared<String>(filler + text);
 }
 
 std::shared_ptr<Object> Substring::function(const std::vector<std::shared_ptr<Object>>& parameters) {

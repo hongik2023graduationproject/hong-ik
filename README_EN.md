@@ -485,9 +485,9 @@ Other integer arithmetic (`+`, `-`, `*`, ...) raises a runtime error ("정수 �
 
 > `~` is not bitwise NOT -- it is only used for range patterns in `비교` (`경우 1~5:`). `...` is recognized by the lexer, but variadic parameters are not implemented yet.
 
-## Built-in Functions (53 + 3 higher-order)
+## Built-in Functions (54 + 3 higher-order)
 
-There are 53 regular built-ins (registered in `src/runtime/builtin_registry.cpp`) plus 3 higher-order functions (`매핑`, `걸러내기`, `줄이기`) executed directly by each backend.
+There are 54 regular built-ins (registered in `src/runtime/builtin_registry.cpp`) plus 3 higher-order functions (`매핑`, `걸러내기`, `줄이기`) executed directly by each backend.
 
 ### I/O (4)
 
@@ -552,7 +552,8 @@ There are 53 regular built-ins (registered in `src/runtime/builtin_registry.cpp`
 | `자르기(string)` | Trim whitespace | `자르기("  hi  ")` -> `"hi"` |
 | `시작확인(string, prefix)` | Starts with | `시작확인("hello", "he")` -> `참` |
 | `끝확인(string, suffix)` | Ends with | `끝확인("hello", "lo")` -> `참` |
-| `채우기(string, length, char)` | Pad string (right) | `채우기("hi", 5, " ")` -> `"hi   "` |
+| `채우기(string, length, char)` | Pad on the right; text that is already long enough is unchanged | `채우기("hi", 5, ".")` -> `"hi..."` |
+| `앞채우기(string, length, char)` | Pad on the left; text that is already long enough is unchanged | `앞채우기("7", 3, "0")` -> `"007"` |
 | `부분문자(string, start, end)` | Substring | `부분문자("hello", 1, 3)` -> `"el"` (end exclusive) |
 
 ### Math (16)

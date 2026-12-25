@@ -72,6 +72,7 @@ inline constexpr BuiltinSignature kBuiltinSignatures[] = {
     {"끝확인", 2, 2, true, ObjectType::BOOLEAN, false, BuiltinUse::Computes}, // string.cpp:111
     {"되풀이", 2, 2, true, ObjectType::STRING, false, BuiltinUse::Transforms},
     {"채우기", 3, 3, true, ObjectType::STRING, false, BuiltinUse::Transforms}, // string.cpp:148
+    {"앞채우기", 3, 3, true, ObjectType::STRING, false, BuiltinUse::Transforms},
     {"부분문자", 3, 3, true, ObjectType::STRING, false, BuiltinUse::Transforms}, // string.cpp:179
 
     // 배열 (array.cpp)
@@ -108,7 +109,7 @@ inline constexpr BuiltinSignature kBuiltinSignatures[] = {
 inline constexpr std::size_t kBuiltinSignatureCount =
     sizeof(kBuiltinSignatures) / sizeof(kBuiltinSignatures[0]);
 
-static_assert(kBuiltinSignatureCount == 53, "빌트인 시그니처는 레지스트리와 같은 53개");
+static_assert(kBuiltinSignatureCount == 54, "빌트인 시그니처는 레지스트리와 같은 54개");
 
 constexpr const BuiltinSignature* findBuiltinSignature(std::string_view name) {
     for (const auto& signature : kBuiltinSignatures) {

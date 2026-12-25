@@ -195,6 +195,10 @@ class Pad : public Builtin {
     std::shared_ptr<Object> function(const std::vector<std::shared_ptr<Object>>& parameters) override;
 };
 
+class PadStart : public Builtin {
+    std::shared_ptr<Object> function(const std::vector<std::shared_ptr<Object>>& parameters) override;
+};
+
 class Substring : public Builtin {
     std::shared_ptr<Object> function(const std::vector<std::shared_ptr<Object>>& parameters) override;
 };
