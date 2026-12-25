@@ -386,6 +386,16 @@ TEST(InterpolationRunTest, SignsInQuotesOverSeveralLinesAreArguments) {
     expectSameOutputOnBoth("출력(\"{(\n \"+82\" + 되풀이(\"0\",\n 2))}\")\n", "+8200\n");
 }
 
+// 깨지면: 조사로 부른 문장의 구분자를 이어 붙인 글로 보고 중괄호를 말없이 그대로 찍는다.
+TEST(InterpolationRunTest, SeparatorWithAParticleOverSeveralLinesIsAnArgument) {
+    const std::string head = "배열 글들 = [\"1\", \"2\"]\n";
+    for (const std::string separator : {", ", ",", " + "}) {
+        expectSameOutputOnBoth(head + "출력(\"{\n    (글들을 \"" + separator + "\"로 합치기)\n}\")\n", "1" + separator + "2\n");
+    }
+    expectSameOutputOnBoth(head + "출력(\"{(\", \"로\n    글들을 합치기)}\")\n", "1, 2\n");
+    expectSameOutputOnBoth("출력(\"{(\n\" + \"가\" + \"\n)}\")\n", "{(\n가\n)}\n");
+}
+
 namespace {
     const std::string kQuoteAdvice =
         "보간 안에서 따옴표를 쓰려면 식을 괄호로 묶습니다. (예: \"{(명단에 \"영희\"가 포함)}\")";

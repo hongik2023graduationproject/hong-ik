@@ -36,6 +36,7 @@ private:
     bool endsTextAcrossLines(long long begin, long long end) const;
     std::pair<long long, long long> trimSpaces(long long begin, long long end) const;
     bool textFollows(long long closing) const;
+    bool particleFollows(long long closing) const;
 
     long long current_read_position = 0;
     long long next_read_position    = 0;

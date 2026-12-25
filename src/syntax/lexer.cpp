@@ -2,6 +2,7 @@
 
 #include "syntax/keywords.h"
 #include "syntax/parse_error.h"
+#include "syntax/particles.h"
 #include <algorithm>
 #include <stdexcept>
 #include <unordered_map>
@@ -405,7 +406,20 @@ bool Lexer::endsTextAcrossLines(long long begin, long long end) const {
     if (first >= last || string("+,").find(characters[first]) == string::npos) {
         return false;
     }
-    return last - first >= 2 ? string("+,([").find(characters[last - 1]) != string::npos : textFollows(end);
+    return last - first >= 2 ? string("+,([").find(characters[last - 1]) != string::npos
+                             : textFollows(end) && !particleFollows(end);
+}
+
+// 닫는 따옴표에 조사 하나만 붙었는지: (글들을 ", "로 합치기)
+bool Lexer::particleFollows(long long closing) const {
+    string word;
+    for (long long i = closing + 1; i < static_cast<long long>(characters.size()); i++) {
+        if (characters[i] == " " || characters[i] == "\n") {
+            return !particles::canonical(word).empty();
+        }
+        word += characters[i];
+    }
+    return false;
 }
 
 std::pair<long long, long long> Lexer::trimSpaces(long long begin, long long end) const {
