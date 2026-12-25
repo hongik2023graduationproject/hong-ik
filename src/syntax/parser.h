@@ -48,6 +48,8 @@ private:
 
     SourceReader readImport_;
 
+    bool readsCondition_ = false; // 만약과 반복 … 동안의 조건
+
     // 지금 읽는 문장이 놓인 자리
     int blockDepth_     = 0;
     int loopDepth_      = 0; // 지금 읽는 함수 본문 안에서만 센다
@@ -250,6 +252,9 @@ private:
     void rejectParticleAfterJoinedSentence() const;
     std::shared_ptr<Expression> callWithParticles(
         const std::shared_ptr<IdentifierExpression>& function, const std::vector<ParticleArgument>& arguments) const;
+    bool comparesInWords(const std::vector<ParticleArgument>& arguments, const Token& afterParticle) const;
+    std::string methodAdvice(const std::string& name, const std::vector<ParticleArgument>& arguments) const;
+    std::shared_ptr<Expression> parseCondition();
     std::shared_ptr<Expression> parsePossessive(std::shared_ptr<Expression> owner);
 
     std::shared_ptr<Expression> parseInfixExpression(std::shared_ptr<Expression> left);

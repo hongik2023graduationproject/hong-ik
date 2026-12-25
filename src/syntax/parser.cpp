@@ -67,6 +67,7 @@ void Parser::initialization() {
     lostPlace_             = false;
     readsStatement_        = false;
     joinsSentence_         = false;
+    readsCondition_        = false;
     setToken();
 }
 

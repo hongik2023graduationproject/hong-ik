@@ -274,6 +274,66 @@ TEST(ParticleCallTest, ErrorsExplainTheFix) {
         "메서드");
 }
 
+namespace {
+    const std::string kPiggyBank =
+        "클래스 통장:\n    정수 잔액 = 7\n    통장? 짝\n    함수 비우기():\n        자기.잔액 = 0\n"
+        "    함수 입금(정수 금액, 문자 메모 = \"\"):\n        자기.잔액 += 금액\n"
+        "통장 철수 = 통장()\n철수.짝 = 통장()\n정수 월급 = 5\n정수 수 = 3\n";
+}
+
+TEST(ParticleMethodTest, ErrorsShowTheMethodCall) {
+    const auto advice = [](const std::string& name, const std::string& example) {
+        return "'" + name + "'" + (name == "비우기" ? "는" : "은") + " 메서드라서 점과 괄호로 부릅니다. (예: " + example
+             + ")";
+    };
+    expectError(kPiggyBank + "철수를 비우기\n", "[12행] 에러: " + advice("비우기", "철수.비우기()"));
+    expectError(kPiggyBank + "철수.짝을 비우기\n", advice("비우기", "철수.짝.비우기()"));
+    expectError(
+        kPiggyBank + "함수 f():\n    통장 것 = 통장()\n    것을 비우기\nf()\n", advice("비우기", "것.비우기()"));
+    expectError(kPiggyBank + "철수를 입금\n", advice("입금", "철수.입금(…)"));
+    expectError(kPiggyBank + "철수에 500을 입금\n", "[12행] 에러: " + advice("입금", "철수.입금(500)"));
+    expectError(kPiggyBank + "월급을 철수에게 입금\n", advice("입금", "철수.입금(월급)"));
+    expectError(kPiggyBank + "철수에 (1 + 2)를 \"용돈\"으로 입금\n", advice("입금", "철수.입금(…, \"용돈\")"));
+}
+
+TEST(ParticleMethodTest, SentencesThatCannotBeCallsAlsoShowTheMethodCall) {
+    expectError(kPiggyBank + "철수에게 비우기\n", "(예: 철수.비우기())");
+    expectError(kPiggyBank + "만약 철수가 비우기 라면:\n    출력(1)\n", "(예: 철수.비우기())");
+    expectError(kPiggyBank + "3에 500을 입금\n", "(예: 객체.입금(3, 500))");
+}
+
+// 깨지면: 객체가 아닌 값이나 다시 선언한 함수에도 메서드로 부르라고 알린다.
+TEST(ParticleMethodTest, FunctionsAndOtherValuesAreLeftAlone) {
+    expectError(kPiggyBank + "수를 비우기\n", "'비우기'를 찾을 수 없습니다");
+    expectError(kPiggyBank + "함수 입금(정수 가, 정수 나):\n    출력(가)\n1에 2를 입금\n", "조사를 정하지 않은 함수");
+    expectSameOutputOnBoth(kPiggyBank
+                               + "함수 비우기(통장 것):\n    출력(\"함수\")\n철수를 비우기\n"
+                                 "함수 g(함수 입금):\n    철수를 입금\ng(함수(통장 것) 출력(것.잔액))\n",
+        "함수\n7\n");
+}
+
+TEST(ParticleConditionTest, ComparingInWordsShowsTheOperators) {
+    const std::string head    = "정수 나이 = 17\n정수 기준 = 18\n배열 명단 = [1]\n";
+    const std::string compare = "[4행] 에러: 값을 견줄 때는 ==, >=, < 같은 기호를 씁니다. (예: 만약 나이 >= 18 라면:)";
+    for (const std::string condition :
+        {"나이가 18보다 크다", "나이가 18이상이", "나이가 17이", "나이가 기준보다 크다", "나이가 기준이",
+            "나이가 17이 그리고 기준이 18이", "나이가 17 그리고 기준이 18이", "참 그리고 나이가 17이"}) {
+        expectError(head + "만약 " + condition + "라면:\n    출력(1)\n", compare);
+        expectError(head + "만약 거짓 라면:\n    출력(1)\n아니면 만약 " + condition + "라면:\n    출력(1)\n",
+            "[6행] 에러: 값을 견줄 때는");
+    }
+    expectError(head + "반복 나이가 18보다 작다 동안:\n    출력(1)\n", compare);
+}
+
+TEST(ParticleConditionTest, OtherMistakesKeepTheirMessages) {
+    const std::string head = "정수 점수 = 3\n배열 명단 = [1]\n";
+    expectError(head + "만약 점수를 반올림 + 1 라면:\n    출력(1)\n", "문장은 함수 이름으로 끝납니다");
+    expectError(head + "만약 명단에 3이 포험 라면:\n    출력(1)\n", "조사를 정하지 않은 함수");
+    expectError(head + "만약 점수가 길이라면:\n    출력(1)\n", "받는 조사");
+    expectError(head + "점수가 3보다 크다\n", "문장은 함수 이름으로 끝납니다");
+    expectError(head + "만약 참 라면:\n    점수가 3보다 크다\n", "문장은 함수 이름으로 끝납니다");
+}
+
 TEST(ParticleCallTest, UndefinedNameIsReportedWithoutItsParticle) {
     expectError("없는이름을 출력\n", "'없는이름'을 찾을 수 없습니다");
 }

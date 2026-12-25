@@ -1427,6 +1427,14 @@ namespace {
 
 } // namespace
 
+TEST(ParticleMethodCheckTest, UnknownFunctionThatIsAMethodShowsTheCall) {
+    const std::string piggyBank = "클래스 통장:\n    정수 잔액 = 7\n    함수 비우기():\n        자기.잔액 = 0\n통장 철수 = 통장()\n"
+                                  "정수 수 = 3\n";
+    expectMessage(piggyBank + "철수를 비우기\n", "TC006", "'비우기'는 메서드라서 점과 괄호로 부릅니다. (예: 철수.비우기())");
+    expectMessage(piggyBank + "수를 비우기\n", "TC006", "'비우기'를 찾을 수 없습니다.");
+    expectNoWarning(piggyBank + "함수 비우기(통장 것):\n    출력(것.잔액)\n철수를 비우기\n");
+}
+
 TEST(DiscardedResultTest, ShowsHowToKeepTheNewValue) {
     const std::string scores = "배열 점수 = [3, 1, 2]\n";
     expectMessage(scores + "점수를 정렬\n", "TC701",

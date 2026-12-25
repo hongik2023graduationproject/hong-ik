@@ -214,6 +214,9 @@ shared_ptr<Object> Evaluator::evalCallExpression(CallExpression* call_expression
         }
     }
 
+    if (!call_expression->methodAdvice.empty()) {
+        adviseMethod(*call_expression, environment);
+    }
     auto function = eval(call_expression->function.get(), environment);
 
     vector<shared_ptr<Object>> arguments;
@@ -228,6 +231,23 @@ shared_ptr<Object> Evaluator::evalCallExpression(CallExpression* call_expression
     static const string kUnnamed;
     auto* named = dynamic_cast<IdentifierExpression*>(call_expression->function.get());
     return applyFunction(function, arguments, named ? named->name : kUnnamed);
+}
+
+// 통장을 비우기: 부를 함수는 없고 앞말이 그 메서드를 가진 객체면, 이름을 찾지 못했다는 오류보다 먼저 알린다.
+void Evaluator::adviseMethod(const CallExpression& call, Environment* environment) {
+    const string& name = dynamic_cast<IdentifierExpression&>(*call.function).name;
+    if (environment->Get(name) != nullptr) {
+        return;
+    }
+    const auto owner = eval(call.arguments.front().get(), environment);
+    auto* instance   = dynamic_cast<Instance*>(owner.get());
+    if (!instance) {
+        return;
+    }
+    const auto& methods = instance->classDef->methodNames;
+    if (ranges::find(methods, name) != methods.end()) {
+        throw RuntimeException(call.methodAdvice, current_line);
+    }
 }
 
 shared_ptr<Object> Evaluator::evalMemberAccessExpression(

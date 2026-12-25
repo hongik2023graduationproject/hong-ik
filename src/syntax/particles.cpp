@@ -449,6 +449,9 @@ void KnownNames::collectDeclared(const TokenList& tokens) {
         if (typed && !isMethod) {
             logicalSentences.erase(name);
         }
+        if (isMethod) {
+            methods[name] = at(i + 2) != TokenType::RPAREN;
+        }
         if (previous != TokenType::함수 || next != TokenType::LPAREN || isMethod) {
             continue;
         }

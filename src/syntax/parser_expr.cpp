@@ -180,22 +180,38 @@ namespace {
     }
 } // namespace
 
+// 만약 나이가 18보다 크다면, 만약 x가 7이라면: 조건을 한국어 문장으로 적었다. 이/가 뒤에는 함수 이름만 올 수 있다.
+bool Parser::comparesInWords(const vector<ParticleArgument>& arguments, const Token& afterParticle) const {
+    const bool isFunction = names_->functions.contains(afterParticle.text)
+                         || names_->methods.contains(afterParticle.text)
+                         || particles::exampleCalls().contains(afterParticle.text);
+    return readsCondition_ && arguments.size() == 1 && !isFunction
+        && particles::canonical(arguments[0].particle->text) == "이";
+}
+
 // 값과 조사를 늘어놓고 함수 이름으로 끝내는 호출: 명단에 "영희"를 추가. next_token은 첫 조사
 shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
     vector<ParticleArgument> arguments;
-    auto value = std::move(first);
+    auto value          = std::move(first);
+    auto afterParticle  = current_token;
+    const auto advisory = [&](const Token& at, const string& message) {
+        return particleError(at, comparesInWords(arguments, *afterParticle)
+                                     ? "값을 견줄 때는 ==, >=, < 같은 기호를 씁니다. (예: 만약 나이 >= 18 라면:)"
+                                     : message);
+    };
     while (next_token != nullptr && next_token->type == TokenType::조사) {
         const auto particle = particles::canonical(next_token->text);
         for (const auto& argument : arguments) {
             if (particles::canonical(argument.particle->text) == particle) {
-                throw particleError(*next_token, "조사 '" + particles::describe(particle)
-                                                     + "'이 두 번 나왔습니다. 안쪽 문장은 괄호로 묶습니다. "
-                                                       "(예: (명단을 정렬)을 출력)");
+                throw advisory(*next_token, "조사 '" + particles::describe(particle)
+                                                + "'이 두 번 나왔습니다. 안쪽 문장은 괄호로 묶습니다. "
+                                                  "(예: (명단을 정렬)을 출력)");
             }
         }
         setNextToken();
         arguments.push_back({current_token, std::move(value)});
         setNextToken();
+        afterParticle       = current_token;
         const bool endsHere = endsLogicalSentence(static_cast<size_t>(current_read_position));
         value               = endsHere ? parseIdentifierExpression() : parseSentenceValue();
     }
@@ -205,14 +221,72 @@ shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
     }
     auto function = dynamic_pointer_cast<IdentifierExpression>(value);
     if (!function) {
-        throw particleError(*current_token,
+        throw advisory(*current_token,
             "조사로 부르는 문장은 함수 이름으로 끝납니다. 결과로 계산하려면 문장을 괄호로 묶습니다. "
             "(예: (점수를 반올림) + 1)");
+    }
+    if (comparesInWords(arguments, *afterParticle)) {
+        throw advisory(*current_token, "");
     }
     if (++nestedExpressionDepth_ > kMaxExpressionDepth) {
         throw ExpressionTooDeepException(*current_token, kMaxExpressionDepth);
     }
     return callWithParticles(function, arguments);
+}
+
+namespace {
+    // 오류 문장의 예에 그대로 보일 만큼 짧은 식. 아니면 빈 문자열
+    string shortText(const Expression& expression) {
+        if (auto* name = dynamic_cast<const IdentifierExpression*>(&expression)) {
+            return name->name;
+        }
+        if (auto* member = dynamic_cast<const MemberAccessExpression*>(&expression)) {
+            const string object = shortText(*member->object);
+            return object.empty() ? "" : object + "." + member->member;
+        }
+        if (auto* number = dynamic_cast<const IntegerLiteral*>(&expression)) {
+            return number->token->text;
+        }
+        if (auto* number = dynamic_cast<const FloatLiteral*>(&expression)) {
+            return number->token->text;
+        }
+        if (auto* text = dynamic_cast<const StringLiteral*>(&expression)) {
+            return text->value.find_first_of("\"\\\n") == string::npos ? "\"" + text->value + "\"" : "";
+        }
+        return "";
+    }
+
+    bool namesValue(const Expression& expression) {
+        return !shortText(expression).empty()
+            && (dynamic_cast<const IdentifierExpression*>(&expression)
+                || dynamic_cast<const MemberAccessExpression*>(&expression));
+    }
+} // namespace
+
+// 메서드를 조사로 부른 문장에 보여 줄 말: 통장에 500을 입금 → 통장.입금(500)
+string Parser::methodAdvice(const string& name, const vector<ParticleArgument>& arguments) const {
+    const auto owner = [&] {
+        for (const char* particle : {"에", "에게", "에서", "이", "을", "와", "로"}) {
+            for (const auto& argument : arguments) {
+                if (particles::canonical(argument.particle->text) == particle && namesValue(*argument.value)) {
+                    return argument.value;
+                }
+            }
+        }
+        return shared_ptr<Expression>{};
+    }();
+    string passed;
+    for (const auto& argument : arguments) {
+        if (argument.value != owner) {
+            const string text = shortText(*argument.value);
+            passed += (passed.empty() ? "" : ", ") + (text.empty() ? "…" : text);
+        }
+    }
+    if (passed.empty() && names_->methods.at(name)) {
+        passed = "…";
+    }
+    return withJosa("'" + name + "'", "은", "는") + " 메서드라서 점과 괄호로 부릅니다. (예: "
+         + (owner ? shortText(*owner) : "객체") + "." + name + "(" + passed + "))";
 }
 
 // 조사를 보고 인자를 매개변수 순서로 놓는다
@@ -230,6 +304,17 @@ shared_ptr<Expression> Parser::callWithParticles(
         return particleError(particle, withJosa("'" + name + "'", "은", "는") + " '" + particle.text
                                            + "'를 받지 않습니다. 받는 조사: " + accepted);
     };
+    const bool namesMethod =
+        found == names_->functions.end() && names_->methods.contains(name) && !particles::exampleCalls().contains(name);
+    if (namesMethod) {
+        const bool mayBeFunction = arguments.size() == 1 && particles::canonical(arguments[0].particle->text) == "을";
+        if (!mayBeFunction) {
+            throw particleError(*function->token, methodAdvice(name, arguments));
+        }
+        if (namesValue(*arguments[0].value)) {
+            call->methodAdvice = methodAdvice(name, arguments);
+        }
+    }
     if (ranges::all_of(taken, &string::empty)) {
         if (arguments.size() != 1) {
             const bool declared = found != names_->functions.end();

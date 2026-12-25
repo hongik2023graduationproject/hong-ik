@@ -556,6 +556,13 @@ void Compiler::compilePrefix(PrefixExpression* expr) {
 
 
 void Compiler::compileCall(CallExpression* expr) {
+    auto* function = dynamic_cast<IdentifierExpression*>(expr->function.get());
+    if (!expr->methodAdvice.empty() && resolveLocal(current, function->name) == -1
+        && resolveUpvalue(current, function->name) == -1) {
+        compileExpression(expr->arguments.front().get());
+        chunk().emitOpAndUint16(OpCode::OP_ADVISE_METHOD, identifierConstant(function->name), 0);
+        chunk().emitUint16(identifierConstant(expr->methodAdvice), 0);
+    }
     compileExpression(expr->function.get());
     for (auto& arg : expr->arguments) {
         compileExpression(arg.get());
@@ -563,7 +570,6 @@ void Compiler::compileCall(CallExpression* expr) {
     if (expr->arguments.size() > 255) {
         throw RuntimeException("함수 호출의 인자 개수가 255개를 초과했습니다.", 0);
     }
-    auto* function = dynamic_cast<IdentifierExpression*>(expr->function.get());
     emitCall(expr->withParticles ? OpCode::OP_CALL_WITH_PARTICLES : OpCode::OP_CALL,
         static_cast<uint8_t>(expr->arguments.size()), function ? function->name : "", 0);
 }

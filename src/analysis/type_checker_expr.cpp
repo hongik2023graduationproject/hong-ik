@@ -306,6 +306,14 @@ std::shared_ptr<Type> TypeChecker::inferCallExpression(CallExpression& call) {
     if (auto* ident = dynamic_cast<IdentifierExpression*>(call.function.get())) {
         calleeName = ident->name;
     }
+    if (!call.methodAdvice.empty() && !lookup(calleeName) && !hasImports_ && !isDeclaredLater(calleeName)) {
+        auto ownerType = inferExpression(call.arguments.front());
+        auto* owner    = dynamic_cast<InstanceType*>(ownerType.get());
+        if (owner && lookupMethod(owner->className, calleeName)) {
+            warn(currentLine_, "TC006", call.methodAdvice);
+            return makeNever();
+        }
+    }
     auto calleeType = inferExpression(call.function);
 
     std::vector<std::shared_ptr<Type>> argTypes;

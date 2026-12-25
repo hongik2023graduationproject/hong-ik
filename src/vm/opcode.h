@@ -53,6 +53,7 @@ enum class OpCode : uint8_t {
 
     // 함수 및 호출
     OP_CALL, // [uint8 argCount] [uint16 nameIdx] 부른 이름은 오류 문장에 쓴다. 이름 없이 불렀으면 빈 문자열
+    OP_ADVISE_METHOD, // [uint16 nameIdx] [uint16 adviceIdx] pop 객체. 그 메서드만 있고 부를 함수가 없으면 안내를 낸다
     OP_CALL_WITH_PARTICLES, // [uint8 argCount] [uint16 nameIdx] 조사로 불러도 되는지 확인하고 OP_CALL처럼 부른다
     OP_RETURN,
     OP_CLOSURE, // [uint16 constIdx] [upvalue count * (uint8 isLocal, uint16 index)]

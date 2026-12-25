@@ -20,6 +20,9 @@ struct KnownNames {
     std::unordered_set<std::string> declared;
     // 함수 이름 → 매개변수마다 받는 조사("을", "에게" …). 조사를 정하지 않은 매개변수는 빈 문자열이다.
     std::unordered_map<std::string, std::vector<std::string>> functions;
+    // 클래스의 메서드 → 인자를 받는지. 메서드를 조사로 부른 문장에 바른 꼴을 알려 줄 때 쓴다.
+    std::unordered_map<std::string, bool> methods;
+
     // 논리를 돌려주는 내장 함수. 이 이름으로 끝난 문장은 '그리고'와 '또는'으로 잇는다. 다시 선언한 이름은 뺀다.
     std::unordered_set<std::string> logicalSentences;
 
