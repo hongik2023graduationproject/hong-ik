@@ -358,6 +358,7 @@ Inside a method, `부모` (parent/super) calls the parent class's method.
 ```
 가져오기 "파일명.hik"    // import "filename.hik"
 ```
+`가져오기` is allowed only at the top level. Inside a function or a block such as `시도`, it is an error.
 
 ### Indentation and Comments
 Blocks are indented in steps of 4 spaces, and a tab counts as 4. A line whose indentation is not a multiple of 4 is an error. Blank lines, comment-only lines, and lines inside brackets are not checked.

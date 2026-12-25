@@ -47,6 +47,14 @@ TEST(ParseMessageTest, ClassIsDeclaredOnlyAtTheTop) {
     EXPECT_EQ(firstLine("클래스 A:\n    클래스 B:\n        정수 x\n"), onlyAtTheTop);
 }
 
+TEST(ParseMessageTest, ImportIsAllowedOnlyAtTheTop) {
+    const std::string onlyAtTheTop = "[2행] 에러: 가져오기는 맨 바깥에서만 쓸 수 있습니다.";
+    EXPECT_EQ(firstLine("함수 f():\n    가져오기 \"수.hik\"\n"), onlyAtTheTop);
+    EXPECT_EQ(firstLine("만약 참 라면:\n    가져오기 \"수.hik\"\n"), onlyAtTheTop);
+    EXPECT_EQ(firstLine("시도:\n    가져오기 \"수.hik\"\n실패 오류:\n    출력(오류)\n"), onlyAtTheTop);
+    EXPECT_EQ(firstLine("함수 f():\n    가져오기 3\n"), "[2행] 에러: 문자열이 와야 할 자리에 '3'이(가) 있습니다.");
+}
+
 TEST(ParseMessageTest, ConstructorDoesNotReturnAValue) {
     const std::string noValue = "에러: 생성자는 값을 돌려줄 수 없습니다. '리턴'만 씁니다.";
     EXPECT_EQ(firstLine("클래스 A:\n    생성():\n        리턴 1\n"), "[3행] " + noValue);

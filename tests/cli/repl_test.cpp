@@ -463,6 +463,17 @@ TEST_F(ReplTest, importTest) {
 }
 
 
+TEST_F(ReplTest, MissingImportFailsEveryTime) {
+    const string attempt = "가져오기 \"없는파일.hik\"\n";
+    const string failure = "Error: [줄 1] 파일을 열 수 없습니다: 없는파일.hik\n";
+    for (const bool useVM : {true, false}) {
+        const string output = runRepl(attempt + attempt + "종료하기\n", useVM);
+        const auto first    = output.find(failure);
+        ASSERT_NE(first, string::npos) << output;
+        EXPECT_NE(output.find(failure, first + failure.size()), string::npos) << output;
+    }
+}
+
 // ===== Stage 1 Tests =====
 
 TEST_F(ReplTest, bitwiseAndTest) {

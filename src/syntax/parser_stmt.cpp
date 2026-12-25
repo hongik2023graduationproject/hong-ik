@@ -829,13 +829,17 @@ shared_ptr<ForRangeStatement> Parser::parseForRangeStatement() {
 
 // 가져오기 "파일명.hik"
 shared_ptr<ImportStatement> Parser::parseImportStatement() {
-    auto statement  = make_shared<ImportStatement>();
-    statement->line = current_token ? current_token->line : 0;
+    const auto keyword = current_token;
+    auto statement     = make_shared<ImportStatement>();
+    statement->line    = keyword->line;
     skipToken(TokenType::가져오기);
     checkToken(TokenType::STRING);
     statement->filename = current_token->text;
     skipToken(TokenType::STRING);
     skipToken(TokenType::NEW_LINE);
+    if (blockDepth_ > 0) {
+        rejectPlacement(*keyword, "가져오기는 맨 바깥에서만 쓸 수 있습니다.");
+    }
     return statement;
 }
 
