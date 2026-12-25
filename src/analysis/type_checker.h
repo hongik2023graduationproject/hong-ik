@@ -74,6 +74,7 @@ private:
     size_t flowDepth_ = 0; // 지금 검사 중인 함수, 반복문, 시도 본문의 스코프 깊이. 맨 바깥은 0
     TypesByName globalTypes_;                                        // 누적 보존
     Narrowings globalNarrowed_;                                      // check마다 비운다
+    size_t repeatDepth_ = 0; // 지금 검사 중인 반복문이 겹친 수
     size_t functionScope_ = 0; // 지금 검사 중인 함수가 시작한 스코프 깊이. 함수 밖이면 0
     std::set<std::string> emptiedInFunctions_; // 지금까지 본 함수가 '없음'일 수 있는 값을 담은 바깥 변수
     // 앞선 검사에서 찾은 것까지. 함수 본문은 아래에 선언한 함수도 부를 수 있다.

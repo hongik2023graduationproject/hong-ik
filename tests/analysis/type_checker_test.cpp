@@ -1585,3 +1585,21 @@ TEST(SelfAssignmentTest, LeavesOtherAssignmentsAlone) {
                     "        이름 = 별명\n"
                     "        별명 = 별명\n");
 }
+
+// 깨지면: 반복문을 겹칠 때마다 검사 시간이 두 배로 늘어 실행이 시작되지 않는다.
+TEST(NarrowingTest, DeeplyNestedLoopsAreCheckedQuickly) {
+    constexpr int kDepth = 30;
+    std::string source   = "클래스 칸:\n    정수 값 = 1\n";
+    std::string emptying;
+    std::string indent;
+    for (int i = 0; i < kDepth; i++) {
+        const auto number = std::to_string(i);
+        source += indent + "칸? q" + number + " = 칸()\n";
+        source += indent + "반복 정수 i" + number + " = 0 부터 1 까지:\n";
+        indent += "    ";
+        emptying.insert(0, indent + "q" + number + " = 없음\n");
+    }
+    source += indent + "출력(q0.값)\n" + emptying;
+    TypeChecker tc;
+    expectSingleDiagnostic(checkSource(tc, source), "TC501");
+}

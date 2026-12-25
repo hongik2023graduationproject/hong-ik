@@ -124,6 +124,14 @@ void TypeChecker::checkFlowBody(const std::shared_ptr<BlockStatement>& body) {
 }
 
 void TypeChecker::checkRepeated(const std::function<void()>& checkBody) {
+    // 다시 검사하는 횟수는 겹칠 때마다 곱해진다. 더 깊은 본문은 밖에서 담은 값을 모르는 것으로 보고 한 번만 검사한다.
+    constexpr size_t kMaxRecheckedDepth = 4;
+    if (repeatDepth_ >= kMaxRecheckedDepth) {
+        for (size_t depth = 0; depth <= scopes_.size(); depth++) {
+            std::erase_if(narrowingsAt(depth), [](const auto& entry) { return entry.second.byValue; });
+        }
+    }
+    repeatDepth_++;
     const auto known = diagnostics_.size();
     // 본문이 '자기.필드'에 처음 담으면 그 필드를 클래스에 적는다. 다시 검사할 때는 적기 전으로 되돌린다.
     const auto ownClass = classInfos_.find(currentClassName_);
@@ -145,6 +153,7 @@ void TypeChecker::checkRepeated(const std::function<void()>& checkBody) {
             restoreFlow(before);
         }
     }
+    repeatDepth_--;
 }
 
 void TypeChecker::checkFunctionScope(const std::function<void()>& checkBody) {
