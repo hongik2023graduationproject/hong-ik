@@ -63,7 +63,7 @@ Korean type keywords: `정수` (integer), `실수` (float), `문자` (string), `
 사전 정보 = {"이름": "홍길동", "나이": "25"}  // dict info = {...}
 ```
 
-The value must match the declared type -- there is no implicit promotion (`실수 r = 1` is an error; write `실수 r = 1.0`).
+A variable is declared together with its first value. The value must match the declared type -- there is no implicit promotion (`실수 r = 1` is an error; write `실수 r = 1.0`). Dividing two integers gives an integer, so to store the result in a `실수`, divide by a float: `합 / 2.0` or `합 / 실수변환(개수)`.
 
 ### Null Type and Optionals
 
@@ -167,6 +167,8 @@ Add `포함` (including) to run through the end value.
 더하기(3, 7)    // 10
 ```
 
+Every parameter needs a type and a name. A function that returns nothing has no `->`.
+
 ### Calling Functions with Particles
 
 Korean marks the role of each word with a particle (조사) attached to its end: `을/를` marks the object, `에` means "to", `에서` "from", `로/으로` "with" or "into", and `의` is the possessive "'s". hong-ik can call functions the same way. Attach a particle to each value and end the sentence with the function name. The particle decides which parameter a value goes to, so the order is free.
@@ -210,6 +212,8 @@ Any one-parameter function takes `을/를` and `의`. With more parameters, writ
 인사("홍길동")        // "홍길동님"
 인사("홍길동", "씨")  // "홍길동씨"
 ```
+
+A parameter that comes before one without a default must always be passed, even if it has a default.
 
 ### Generators
 
