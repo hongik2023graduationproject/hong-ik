@@ -100,6 +100,13 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
     }
 
     if (auto* assign = dynamic_cast<AssignmentStatement*>(stmt.get())) {
+        if (assignsFieldNameToItself(*assign)) {
+            const std::string written = assign->name + " = " + assign->name;
+            warn(currentLine_, "TC703",
+                withJosa("'" + written + "'", "은", "는") + " 아무 일도 하지 않습니다. 필드에 담으려면 '자기." + written
+                    + "'처럼 적으세요.");
+            return;
+        }
         // TC002: 기존 타입 vs 새 값 타입.
         // 재대입은 좁힘을 해제하고 원(선언) 타입 기준으로 검사 (spec D3)
         auto valueType = inferExpression(assign->value);

@@ -1165,13 +1165,13 @@ TEST(DiscardedResultTest, LeavesReplInputAlone) {
 
 TEST(BareFunctionNameTest, ShowsHowToCallIt) {
     expectMessage("함수 인사():\n    출력(1)\n인사\n", "TC702",
-        "함수 이름만 적으면 아무 일도 하지 않습니다. 부르려면 '인사()'로 적으세요.");
+        "함수 이름만 적으면 아무 일도 하지 않습니다. 부르려면 '인사()'처럼 적으세요.");
     expectMessage("함수 인사(문자 누구 = \"나\"):\n    출력(누구)\n인사\n", "TC702",
-        "함수 이름만 적으면 아무 일도 하지 않습니다. 부르려면 '인사()'로 적으세요.");
+        "함수 이름만 적으면 아무 일도 하지 않습니다. 부르려면 '인사()'처럼 적으세요.");
     expectMessage("함수 인사(문자 누구):\n    출력(누구)\n인사\n", "TC702",
-        "함수 이름만 적으면 아무 일도 하지 않습니다. 부르려면 '인사(…)'로 적으세요.");
+        "함수 이름만 적으면 아무 일도 하지 않습니다. 부르려면 '인사(…)'처럼 적으세요.");
     expectMessage("출력\n", "TC702",
-        "함수 이름만 적으면 아무 일도 하지 않습니다. 부르려면 '출력()'로 적으세요.");
+        "함수 이름만 적으면 아무 일도 하지 않습니다. 부르려면 '출력()'처럼 적으세요.");
 }
 
 TEST(BareFunctionNameTest, LeavesOtherNamesAlone) {
@@ -1188,4 +1188,48 @@ TEST(BuiltinSignaturesTest, FunctionsThatChangeThingsAreNotMarkedPure) {
         EXPECT_EQ(signature->use, BuiltinUse::Acts) << name;
     }
     EXPECT_EQ(findBuiltinSignature("없는이름"), nullptr);
+}
+
+// 필드에 담으려다 매개변수에 다시 담는 실수
+TEST(SelfAssignmentTest, PointsToTheField) {
+    const std::string message =
+        "'이름 = 이름'은 아무 일도 하지 않습니다. 필드에 담으려면 '자기.이름 = 이름'처럼 적으세요.";
+    expectMessage("클래스 사람:\n    문자 이름\n    생성(문자 이름):\n        이름 = 이름\n", "TC703", message);
+    expectMessage("클래스 사람:\n    문자 이름\n    함수 바꾸기(문자 이름):\n        이름 = 이름\n", "TC703", message);
+    expectMessage("클래스 사람:\n    문자 이름\n    함수 바꾸기():\n        이름 = 이름\n", "TC703", message);
+    expectMessage("클래스 사람:\n"
+                  "    문자 이름\n"
+                  "클래스 학생 < 사람:\n"
+                  "    생성(문자 이름):\n"
+                  "        이름 = 이름\n",
+        "TC703", message);
+}
+
+TEST(SelfAssignmentTest, IsFoundInUnpacking) {
+    TypeChecker tc;
+    auto result = checkSource(tc, "클래스 사람:\n"
+                                  "    문자 이름\n"
+                                  "    정수 나이\n"
+                                  "    생성(문자 이름, 정수 나이):\n"
+                                  "        이름, 나이 = 이름, 나이\n");
+    ASSERT_EQ(result.diagnostics.size(), 2u);
+    EXPECT_EQ(result.diagnostics[0].code, "TC703");
+    EXPECT_EQ(result.diagnostics[1].message,
+        "'나이 = 나이'는 아무 일도 하지 않습니다. 필드에 담으려면 '자기.나이 = 나이'처럼 적으세요.");
+}
+
+TEST(SelfAssignmentTest, IsReportedInTheReplToo) {
+    TypeChecker tc(TypeChecker::Input::Repl);
+    expectSingleDiagnostic(
+        checkSource(tc, "클래스 사람:\n    문자 이름\n    생성(문자 이름):\n        이름 = 이름\n"), "TC703");
+}
+
+TEST(SelfAssignmentTest, LeavesOtherAssignmentsAlone) {
+    expectNoWarning("정수 x = 1\nx = x\n");
+    expectNoWarning("클래스 사람:\n"
+                    "    문자 이름\n"
+                    "    생성(문자 이름, 문자 별명):\n"
+                    "        자기.이름 = 이름\n"
+                    "        이름 = 별명\n"
+                    "        별명 = 별명\n");
 }

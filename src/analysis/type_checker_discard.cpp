@@ -1,4 +1,4 @@
-// TypeChecker — 결과를 버려 아무 일도 하지 않는 문장을 찾는다.
+// TypeChecker — 아무 일도 하지 않는 문장을 찾는다: 버린 결과, 이름만 적은 함수, 자신에게 다시 담기.
 #include "analysis/type_checker.h"
 #include "analysis/type_checker_util.h"
 #include "common/josa.h"
@@ -84,7 +84,7 @@ void TypeChecker::checkDiscardedValue(const std::shared_ptr<Expression>& express
                                              : static_cast<BuiltinFunctionType&>(*type).minArity > 0;
         warn(line, "TC702",
             "함수 이름만 적으면 아무 일도 하지 않습니다. 부르려면 '" + name + (needsArguments ? "(…)" : "()")
-                + "'로 적으세요.");
+                + "'처럼 적으세요.");
         return;
     }
 
@@ -113,4 +113,13 @@ void TypeChecker::checkDiscardedValue(const std::shared_ptr<Expression>& express
     }
     const std::string place = call.subject->String();
     warn(line, "TC701", returned + place + " = " + call.prefix + place + call.suffix + " 처럼 담으세요.");
+}
+
+bool TypeChecker::assignsFieldNameToItself(const AssignmentStatement& assign) const {
+    const Expression* value = assign.value.get();
+    if (auto* unpacked = dynamic_cast<const UnpackedElement*>(value)) {
+        value = unpacked->written.get();
+    }
+    auto* identifier = dynamic_cast<const IdentifierExpression*>(value);
+    return identifier && identifier->name == assign.name && lookupField(currentClassName_, assign.name);
 }
