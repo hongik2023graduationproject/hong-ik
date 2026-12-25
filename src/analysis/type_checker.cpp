@@ -23,6 +23,7 @@ TypeChecker::TypeChecker() {
 
 TypeChecker::Result TypeChecker::check(const std::shared_ptr<Program>& program) {
     diagnostics_.clear();
+    globalNarrowed_.clear(); // 앞 입력이 리턴이나 오류로 끝났어도 REPL은 다음 입력을 돌린다.
     if (program) {
         checkStatements(program->statements);
     }
@@ -100,9 +101,7 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
         // TC002: 기존 타입 vs 새 값 타입.
         // 재대입은 좁힘을 해제하고 원(선언) 타입 기준으로 검사 (spec D3)
         auto valueType = inferExpression(assign->value);
-        for (auto& overlay : narrowOverlays_) {
-            overlay.erase(assign->name);
-        }
+        forgetNarrowing(assign->name);
         auto existing = lookup(assign->name);
         if (!existing) {
             warnUnknownName(assign->name);
@@ -137,32 +136,24 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
     if (auto* ifStmt = dynamic_cast<IfStatement*>(stmt.get())) {
         // 블록 스코프 (런타임 일관성 D2 통일 이후 — 분기 내 선언은 밖에서 안 보임)
         inferExpression(ifStmt->condition);
-        std::map<std::string, std::shared_ptr<Type>> thenNarrow;
-        std::map<std::string, std::shared_ptr<Type>> elseNarrow;
-        collectNarrowings(ifStmt->condition, true, thenNarrow);
-        collectNarrowings(ifStmt->condition, false, elseNarrow);
-        narrowOverlays_.push_back(std::move(thenNarrow));
-        pushScope();
-        checkStatement(ifStmt->consequence);
-        popScope();
-        narrowOverlays_.pop_back();
-        narrowOverlays_.push_back(std::move(elseNarrow));
-        pushScope();
-        checkStatement(ifStmt->then);
-        popScope();
-        narrowOverlays_.pop_back();
+        auto whenTrue  = narrowingsWhen(ifStmt->condition, true);
+        auto whenFalse = narrowingsWhen(ifStmt->condition, false);
+        auto afterThen = checkBranch(std::move(whenTrue), ifStmt->consequence);
+        auto afterElse = checkBranch(std::move(whenFalse), ifStmt->then);
+        // 한쪽이 늘 빠져나가면 아래 문장에는 다른 쪽을 지나서만 온다.
+        if (alwaysLeaves(ifStmt->consequence.get())) {
+            currentNarrowings().merge(afterElse);
+        }
+        if (alwaysLeaves(ifStmt->then.get())) {
+            currentNarrowings().merge(afterThen);
+        }
         return;
     }
 
     if (auto* whileStmt = dynamic_cast<WhileStatement*>(stmt.get())) {
         inferExpression(whileStmt->condition);
-        std::map<std::string, std::shared_ptr<Type>> bodyNarrow;
-        collectNarrowings(whileStmt->condition, true, bodyNarrow);
-        narrowOverlays_.push_back(std::move(bodyNarrow));
-        pushScope();  // 런타임은 반복마다 새 env — 체커는 단일 블록 스코프로 근사
-        checkStatement(whileStmt->body);
-        popScope();
-        narrowOverlays_.pop_back();
+        // 런타임은 반복마다 새 env — 체커는 단일 블록 스코프로 근사
+        checkBranch(narrowingsWhen(whileStmt->condition, true), whileStmt->body);
         return;
     }
 
@@ -222,14 +213,10 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
         inferExpression(match->subject);
         for (size_t i = 0; i < match->caseValues.size(); i++) {
             inferExpression(match->caseValues[i]);
-            if (i < match->caseGuards.size() && match->caseGuards[i]) {
-                inferExpression(match->caseGuards[i]);
-            }
-            if (i < match->caseBodies.size()) {
-                checkStatement(match->caseBodies[i]);
-            }
+            inferExpression(match->caseGuards[i]);
+            checkBranch(narrowingsWhen(match->caseGuards[i], true), match->caseBodies[i]);
         }
-        checkStatement(match->defaultBody);
+        checkBranch({}, match->defaultBody);
         return;
     }
 
@@ -361,9 +348,7 @@ void TypeChecker::popScope() {
 
 void TypeChecker::declare(const std::string& name, std::shared_ptr<Type> type) {
     // 같은 이름의 재선언은 좁힘 무효화 (spec D3)
-    for (auto& overlay : narrowOverlays_) {
-        overlay.erase(name);
-    }
+    currentNarrowings().erase(name);
     if (scopes_.empty()) {
         globalTypes_[name] = std::move(type);  // REPL 재선언은 덮어쓰기 허용 (spec Z13)
     } else {
@@ -372,24 +357,77 @@ void TypeChecker::declare(const std::string& name, std::shared_ptr<Type> type) {
 }
 
 std::shared_ptr<Type> TypeChecker::lookup(const std::string& name) {
-    // 분기 좁힘 오버레이 우선 (spec D3)
-    for (auto it = narrowOverlays_.rbegin(); it != narrowOverlays_.rend(); ++it) {
-        auto found = it->find(name);
-        if (found != it->end()) {
+    const auto findIn = [&](const TypesByName& narrowed, const TypesByName& vars) -> std::shared_ptr<Type> {
+        if (auto found = narrowed.find(name); found != narrowed.end()) {
             return found->second;
         }
-    }
+        auto found = vars.find(name);
+        return found == vars.end() ? nullptr : found->second;
+    };
     for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
-        auto found = it->vars.find(name);
-        if (found != it->vars.end()) {
-            return found->second;
+        if (auto type = findIn(it->narrowed, it->vars)) {
+            return type;
         }
     }
-    auto global = globalTypes_.find(name);
-    if (global != globalTypes_.end()) {
-        return global->second;
+    return findIn(globalNarrowed_, globalTypes_);
+}
+
+TypeChecker::TypesByName& TypeChecker::currentNarrowings() {
+    return scopes_.empty() ? globalNarrowed_ : scopes_.back().narrowed;
+}
+
+// 안쪽 스코프부터 그 이름을 선언한 스코프까지 푼다. 더 바깥의 같은 이름은 다른 변수다.
+void TypeChecker::forgetNarrowing(const std::string& name) {
+    for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
+        it->narrowed.erase(name);
+        if (it->vars.contains(name)) {
+            return;
+        }
     }
-    return nullptr;
+    globalNarrowed_.erase(name);
+}
+
+TypeChecker::TypesByName TypeChecker::checkBranch(TypesByName narrowed, const std::shared_ptr<BlockStatement>& body) {
+    pushScope();
+    scopes_.back().narrowed = std::move(narrowed);
+    checkStatement(body);
+    auto scope = std::move(scopes_.back());
+    popScope();
+    for (const auto& [name, type] : scope.vars) {
+        scope.narrowed.erase(name);
+    }
+    return scope.narrowed;
+}
+
+// 실행이 이 문장 다음으로 넘어가지 않는가? 리턴·계속·중단·오류내기로 늘 끝나는 본문을 찾는다.
+bool TypeChecker::alwaysLeaves(const Statement* statement) {
+    if (dynamic_cast<const ReturnStatement*>(statement) || dynamic_cast<const BreakStatement*>(statement)
+        || dynamic_cast<const ContinueStatement*>(statement)) {
+        return true;
+    }
+    if (auto* expression = dynamic_cast<const ExpressionStatement*>(statement)) {
+        auto* call   = dynamic_cast<const CallExpression*>(expression->expression.get());
+        auto* callee = call ? dynamic_cast<const IdentifierExpression*>(call->function.get()) : nullptr;
+        auto type    = callee ? lookup(callee->name) : nullptr;
+        auto* raises = dynamic_cast<const BuiltinFunctionType*>(type.get());
+        return raises && dynamic_cast<const NeverType*>(raises->ret.get());
+    }
+    if (auto* block = dynamic_cast<const BlockStatement*>(statement)) {
+        return std::any_of(block->statements.begin(), block->statements.end(),
+            [this](const auto& inner) { return alwaysLeaves(inner.get()); });
+    }
+    if (auto* branch = dynamic_cast<const IfStatement*>(statement)) {
+        return alwaysLeaves(branch->consequence.get()) && alwaysLeaves(branch->then.get());
+    }
+    if (auto* attempt = dynamic_cast<const TryCatchStatement*>(statement)) {
+        return alwaysLeaves(attempt->tryBody.get()) && alwaysLeaves(attempt->catchBody.get());
+    }
+    if (auto* match = dynamic_cast<const MatchStatement*>(statement)) {
+        return alwaysLeaves(match->defaultBody.get())
+            && std::all_of(match->caseBodies.begin(), match->caseBodies.end(),
+                [this](const auto& body) { return alwaysLeaves(body.get()); });
+    }
+    return false;
 }
 
 void TypeChecker::warnUnknownName(const std::string& name) {

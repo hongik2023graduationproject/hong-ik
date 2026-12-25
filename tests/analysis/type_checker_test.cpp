@@ -892,3 +892,168 @@ TEST(TypeCheckerTest, RaisingGivesNoValueToCheck) {
     auto result = checkSource(tc, "함수 f() -> 정수:\n    리턴 오류내기(\"가\")\n정수 x = 오류내기(\"나\")\n");
     EXPECT_TRUE(result.diagnostics.empty());
 }
+
+// 거짓 경고를 막는 좁히기: 여기까지 왔다면 '없음'이 아닌 자리에서는 경고하지 않는다.
+TEST(TypeCheckerTest, NarrowingLastsAfterABranchThatLeaves) {
+    const std::string leavers[] = {
+        "        리턴 0\n",
+        "        오류내기(\"없다\")\n",
+        "        출력(\"없다\")\n        \"없다\"를 오류내기\n",
+        "        만약 참 라면:\n            리턴 0\n        아니면:\n            리턴 1\n",
+        "        비교 1:\n            경우 1:\n                리턴 0\n            기본:\n                리턴 1\n",
+        "        시도:\n            리턴 0\n        실패 오류:\n            리턴 1\n",
+    };
+    for (const auto& leaver : leavers) {
+        TypeChecker tc;
+        auto result = checkSource(tc, "함수 f(정수? x) -> 정수:\n"
+                                      "    만약 x == 없음 라면:\n"
+                + leaver + "    정수 y = x + 1\n    리턴 x\n");
+        EXPECT_TRUE(result.diagnostics.empty()) << leaver;
+    }
+}
+
+TEST(TypeCheckerTest, NarrowingLastsAfterContinueAndBreak) {
+    for (const std::string leaver : {"계속", "중단"}) {
+        TypeChecker tc;
+        auto result = checkSource(tc, "각각 정수? 점수 [90, 없음] 에서:\n"
+                                      "    만약 점수 == 없음 라면:\n"
+                                      "        " + leaver + "\n"
+                                      "    출력(점수 + 1)\n");
+        EXPECT_TRUE(result.diagnostics.empty()) << leaver;
+    }
+}
+
+TEST(TypeCheckerTest, NarrowingLastsWhenOnlyTheOtherBranchFallsThrough) {
+    TypeChecker tc;
+    auto result = checkSource(tc, "함수 f(정수? a, 정수? b) -> 정수:\n"
+                                  "    만약 a != 없음 라면:\n"
+                                  "        출력(a)\n"
+                                  "    아니면:\n"
+                                  "        리턴 0\n"
+                                  "    만약 a > 100 라면:\n"
+                                  "        리턴 1\n"
+                                  "    아니면 만약 b == 없음 라면:\n"
+                                  "        리턴 2\n"
+                                  "    리턴 a + b\n");
+    EXPECT_TRUE(result.diagnostics.empty());
+}
+
+TEST(TypeCheckerTest, NarrowingAppliesToTheRightOfAndAndOr) {
+    TypeChecker tc;
+    auto result = checkSource(tc, "함수 f(정수? a, 정수? b) -> 정수:\n"
+                                  "    만약 a != 없음 && a > 3 라면:\n"
+                                  "        출력(a + 1)\n"
+                                  "    만약 a == 없음 || a > 3 || b == 없음 라면:\n"
+                                  "        리턴 0\n"
+                                  "    만약 !(b == 없음) && b > 3 라면:\n"
+                                  "        리턴 1\n"
+                                  "    리턴 a + b\n");
+    EXPECT_TRUE(result.diagnostics.empty());
+}
+
+TEST(TypeCheckerTest, NarrowingOnTheRightUsesTheMatchingSide) {
+    TypeChecker tc;
+    expectSingleDiagnostic(checkSource(tc, "정수? a = 1\n출력(a == 없음 && a > 3)\n"), "TC501");
+    TypeChecker tc2;
+    expectSingleDiagnostic(checkSource(tc2, "정수? a = 1\n출력(a != 없음 || a > 3)\n"), "TC501");
+    TypeChecker tc3;
+    expectSingleDiagnostic(checkSource(tc3, "정수? a = 1\n출력(a != 없음 && a > 3)\n출력(a + 1)\n"), "TC501");
+}
+
+TEST(TypeCheckerTest, NarrowingAfterABranchIsCanceledByReassign) {
+    const std::string changes[] = {
+        "    x = 없음\n",
+        "    만약 참 라면:\n        x = 없음\n",
+        "    정수 y = 0\n    x, y = 없음, 1\n",
+    };
+    for (const auto& change : changes) {
+        TypeChecker tc;
+        auto result = checkSource(tc, "함수 f(정수? x) -> 정수:\n"
+                                      "    만약 x == 없음 라면:\n"
+                                      "        리턴 0\n"
+                + change + "    리턴 x\n");
+        SCOPED_TRACE(change);
+        expectSingleDiagnostic(result, "TC103");
+    }
+}
+
+TEST(TypeCheckerTest, NarrowingIsNotKeptWhenTheNameChangedInTheBranchThatFallsThrough) {
+    TypeChecker tc;
+    auto result = checkSource(tc, "함수 f(정수? x) -> 정수:\n"
+                                  "    만약 x != 없음 라면:\n"
+                                  "        x = 없음\n"
+                                  "    아니면:\n"
+                                  "        리턴 0\n"
+                                  "    리턴 x\n");
+    expectSingleDiagnostic(result, "TC103");
+}
+
+TEST(TypeCheckerTest, NarrowingIsNotKeptWhenTheBranchMayFallThrough) {
+    const std::string bodies[] = {
+        "        만약 참 라면:\n            리턴 0\n",
+        "        반복 참 동안:\n            중단\n",
+        "        시도:\n            리턴 0\n        실패 오류:\n            출력(오류)\n",
+        "        비교 1:\n            경우 1:\n                리턴 0\n",
+    };
+    for (const auto& body : bodies) {
+        TypeChecker tc;
+        auto result = checkSource(tc, "함수 f(정수? x) -> 정수:\n"
+                                      "    만약 x == 없음 라면:\n"
+                + body + "    리턴 x\n");
+        SCOPED_TRACE(body);
+        expectSingleDiagnostic(result, "TC103");
+    }
+}
+
+TEST(TypeCheckerTest, NarrowingEndsWithTheBlockItWasFoundIn) {
+    const std::string blocks[] = {
+        "    반복 참 동안:\n        만약 x == 없음 라면:\n            중단\n        출력(x + 1)\n",
+        "    비교 1:\n        경우 1:\n            만약 x == 없음 라면:\n                리턴 0\n            출력(x + 1)\n",
+        "    시도:\n        만약 x == 없음 라면:\n            오류내기(\"없다\")\n        출력(x + 1)\n"
+        "    실패 오류:\n        출력(오류)\n",
+    };
+    for (const auto& block : blocks) {
+        TypeChecker tc;
+        auto result = checkSource(tc, "함수 f(정수? x) -> 정수:\n" + block + "    리턴 x\n");
+        SCOPED_TRACE(block);
+        expectSingleDiagnostic(result, "TC103");
+    }
+}
+
+TEST(TypeCheckerTest, NarrowingIsNotLostToAnotherVariableOfTheSameName) {
+    TypeChecker tc;
+    auto result = checkSource(tc, "정수? x = 1\n"
+                                  "만약 x == 없음 라면:\n"
+                                  "    오류내기(\"없다\")\n"
+                                  "함수 f(문자 x) -> 문자:\n"
+                                  "    x = \"가\"\n"
+                                  "    리턴 x\n"
+                                  "출력(x + 1)\n");
+    EXPECT_TRUE(result.diagnostics.empty());
+}
+
+TEST(TypeCheckerTest, NarrowingDoesNotLastIntoTheNextReplInput) {
+    TypeChecker tc;
+    EXPECT_TRUE(checkSource(tc, "정수? x = 1\n만약 x == 없음 라면:\n    리턴\n").diagnostics.empty());
+    expectSingleDiagnostic(checkSource(tc, "x + 1\n"), "TC501");
+}
+
+TEST(TypeCheckerTest, CaseBodiesHaveTheirOwnScope) {
+    TypeChecker tc;
+    auto result = checkSource(tc, "비교 1:\n"
+                                  "    경우 1:\n"
+                                  "        정수 안쪽 = 1\n"
+                                  "출력(안쪽)\n");
+    expectSingleDiagnostic(result, "TC006");
+}
+
+TEST(TypeCheckerTest, NarrowingFromACaseGuardAppliesToItsBody) {
+    TypeChecker tc;
+    auto result = checkSource(tc, "정수? x = 1\n"
+                                  "비교 1:\n"
+                                  "    경우 1 만약 x != 없음:\n"
+                                  "        출력(x + 1)\n"
+                                  "    경우 2:\n"
+                                  "        출력(x + 2)\n");
+    expectSingleDiagnostic(result, "TC501");
+}
