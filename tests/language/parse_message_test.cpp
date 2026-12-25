@@ -129,6 +129,7 @@ TEST(ParseMessageTest, EachVariableNeedsAType) {
     EXPECT_EQ(firstLine(fruits + "각각 과일 과일들 에서:\n    출력(과일)\n"), needsType);
     EXPECT_EQ(firstLine(fruits + "각각 과일 과일들에서:\n    출력(과일)\n"), needsType);
     EXPECT_EQ(firstLine(fruits + "각각 과일 뒤집기(과일들) 에서:\n    출력(과일)\n"), needsType);
+    EXPECT_EQ(firstLine("클래스 점:\n    정수 x\n각각 점 p[점()] 에서:\n    출력(p.x)\n"), "없음");
 }
 
 TEST(ParseMessageTest, ParameterNeedsATypeAndAName) {

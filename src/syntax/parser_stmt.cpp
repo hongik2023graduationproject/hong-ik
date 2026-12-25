@@ -577,9 +577,12 @@ void Parser::rejectUntypedElement(const Token& type) const {
     if (type.type != TokenType::IDENTIFIER || current_token == nullptr) {
         return;
     }
-    const bool named      = current_token->type == TokenType::IDENTIFIER && next_token != nullptr;
-    const bool continues  = named && next_token->column == current_token->endColumn;
-    const bool hasElement = named && !continues && prefixParseFunctions.contains(next_token->type);
+    const string& word    = current_token->text;
+    const bool isFunction = names_->functions.contains(word) || particles::exampleCalls().contains(word);
+    const bool isCall     = isFunction && next_token != nullptr && next_token->type == TokenType::LPAREN
+                         && next_token->column == current_token->endColumn;
+    const bool hasElement = current_token->type == TokenType::IDENTIFIER && next_token != nullptr && !isCall
+                         && prefixParseFunctions.contains(next_token->type);
     if (!hasElement) {
         throw errorAt(type, "변수 앞에 타입을 적습니다. (예: 각각 문자 " + type.text + " …)");
     }
