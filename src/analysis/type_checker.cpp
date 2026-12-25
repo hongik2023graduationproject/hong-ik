@@ -24,6 +24,7 @@ TypeChecker::TypeChecker(Input input) : input_(input) {
 
 TypeChecker::Result TypeChecker::check(const std::shared_ptr<Program>& program) {
     diagnostics_.clear();
+    callsOnRight_.clear();
     globalNarrowed_.clear(); // 앞 입력이 리턴이나 오류로 끝났어도 REPL은 다음 입력을 돌린다.
     shownStatement_ = nullptr;
     if (program && !program->statements.empty()) {
@@ -322,7 +323,10 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
 void TypeChecker::checkMemberAssignment(MemberAssignmentStatement& assign) {
     auto objectType = inferExpression(assign.object);
     auto valueType  = inferExpression(assign.value);
-    auto* instance  = dynamic_cast<InstanceType*>(objectType.get());
+    if (!assign.op) {
+        forgetFieldsNamed(assign.member);
+    }
+    auto* instance = dynamic_cast<InstanceType*>(objectType.get());
     if (!instance || !findClassInfo(instance->className)) {
         return;
     }

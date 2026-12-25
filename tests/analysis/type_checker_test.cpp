@@ -1621,3 +1621,165 @@ TEST(NarrowingTest, DeeplyNestedLoopsAreCheckedQuickly) {
     TypeChecker tc;
     expectSingleDiagnostic(checkSource(tc, source), "TC501");
 }
+
+namespace {
+
+    const std::string kNode = "클래스 노드:\n"
+                              "    정수 값\n"
+                              "    노드? 다음\n"
+                              "    생성(정수 값):\n"
+                              "        자기.값 = 값\n";
+
+    const std::string kList = R"(클래스 목록:
+    노드? 처음
+    정수 수 = 0
+    함수 뒤에넣기(정수 값):
+        자기.수 += 1
+        만약 자기.처음 == 없음 라면:
+            자기.처음 = 노드(값)
+            리턴
+        노드? 지금 = 자기.처음
+        반복 지금.다음 != 없음 동안:
+            지금 = 지금.다음
+        지금.다음 = 노드(값)
+    함수 찾기(정수 값) -> 정수:
+        노드? 지금 = 자기.처음
+        정수 자리 = 0
+        반복 지금 != 없음 동안:
+            만약 지금.값 == 값 라면:
+                리턴 자리
+            지금 = 지금.다음
+            자리 += 1
+        리턴 -1
+    함수 지우기(정수 값) -> 논리:
+        만약 자기.처음 == 없음 라면:
+            리턴 거짓
+        노드? 지금 = 자기.처음
+        만약 지금.값 == 값 라면:
+            자기.처음 = 지금.다음
+            리턴 참
+        반복 지금.다음 != 없음 동안:
+            노드? 뒤 = 지금.다음
+            만약 뒤.값 == 값 라면:
+                지금.다음 = 뒤.다음
+                리턴 참
+            지금 = 지금.다음
+        리턴 거짓
+    함수 뒤집기():
+        노드? 이전 = 없음
+        노드? 지금 = 자기.처음
+        반복 지금 != 없음 동안:
+            노드? 뒤 = 지금.다음
+            지금.다음 = 이전
+            이전 = 지금
+            지금 = 뒤
+        자기.처음 = 이전
+    함수 마지막() -> 정수:
+        만약 자기.처음 == 없음 라면:
+            리턴 0
+        노드? 지금 = 자기.처음
+        반복 지금.다음 != 없음 동안:
+            지금 = 지금.다음
+        리턴 지금.값
+)";
+
+    std::vector<std::string> codesOf(const std::string& source) {
+        TypeChecker tc;
+        std::vector<std::string> codes;
+        for (const auto& diagnostic : checkSource(tc, source).diagnostics) {
+            codes.push_back(diagnostic.code);
+        }
+        return codes;
+    }
+
+    using Codes = std::vector<std::string>;
+
+} // namespace
+
+TEST(FieldNarrowingTest, LinkedListHasNoWarnings) {
+    EXPECT_EQ(codesOf(kNode + kList), Codes{});
+    EXPECT_EQ(codesOf(kList + kNode), Codes{});
+}
+
+TEST(FieldNarrowingTest, ACheckedFieldFillsAVariable) {
+    const std::string bodies[] = {
+        "    만약 a.다음 == 없음 라면:\n        리턴\n    노드? q = a.다음\n    출력(q.값)\n",
+        "    만약 a.다음 != 없음 라면:\n        노드? q = a.다음\n        출력(q.값)\n",
+        "    만약 a의 다음 != 없음 라면:\n        노드? q = a.다음\n        출력(q.값)\n        q = a의 다음\n"
+        "        출력(q.값)\n",
+        "    만약 없음 != a.다음 && a.값 > 0 라면:\n        노드? q = a.다음\n        출력(q.값)\n",
+        "    만약 a.다음 == 없음 || a.값 > 0 라면:\n        리턴\n    노드? q, 정수 n = a.다음, 1\n    출력(q.값, n)\n",
+        "    만약 a.다음 != 없음 라면:\n        출력(a.다음.값)\n        배열 b = [1]\n        b.추가(2)\n"
+        "        a.값 = 3\n        a.값 += 3\n        노드? q = a.다음\n        출력(q.값)\n",
+        "    만약 a.다음 == 없음 라면:\n        리턴\n    만약 a.값 > 3 라면:\n        a.다음 = 없음\n        리턴\n"
+        "    노드? q = a.다음\n    출력(q.값)\n",
+    };
+    for (const auto& body : bodies) {
+        EXPECT_EQ(codesOf(kNode + "함수 f(노드 a):\n" + body), Codes{}) << body;
+    }
+}
+
+TEST(FieldNarrowingTest, AFieldThatMayHaveChangedKeepsTheWarning) {
+    const std::string use       = "q = a.다음\n    출력(q.값)\n";
+    const std::string changes[] = {
+        "a.다음 = 없음",
+        "b.다음 = 없음",
+        "a = b",
+        "a, b = b, a",
+        "a.다음, a.값 = 없음, 1",
+        "비우기(a)",
+        "a.비우기()",
+        "a의 비우기",
+        "정수 n = 비우기(a)",
+        "배열 c = [a].매핑(비우기)",
+        "배열 c = 매핑([a], 비우기)",
+        "노드 c = 노드(1)",
+        "만약 b.값 == 1 라면:\n        a.다음 = 없음",
+        "각각 정수 i [1, 2] 에서:\n        a.다음 = 없음",
+        "시도:\n        a.다음 = 없음\n    실패 오류:\n        출력(오류)",
+    };
+    const std::string classes = kNode + "    함수 비우기() -> 정수:\n        자기.다음 = 없음\n        리턴 1\n"
+                              + "함수 비우기(노드 a) -> 정수:\n    a.다음 = 없음\n    리턴 1\n";
+    const std::string checked =
+        "함수 f(노드 a, 노드 b):\n    노드? q = 없음\n    만약 a.다음 == 없음 라면:\n        리턴\n";
+    EXPECT_EQ(codesOf(classes + checked + "    " + use), Codes{});
+    for (const auto& change : changes) {
+        EXPECT_EQ(codesOf(classes + checked + "    " + change + "\n    " + use), Codes{"TC501"}) << change;
+    }
+}
+
+TEST(FieldNarrowingTest, OnlyTheCheckedPathIsNarrowed) {
+    const std::string bodies[] = {
+        "    만약 a.다음 != 없음 라면:\n        출력(1)\n    노드? q = a.다음\n    출력(q.값)\n",
+        "    만약 a.다음 == 없음 라면:\n        노드? q = a.다음\n        출력(q.값)\n",
+        "    만약 b.다음 != 없음 라면:\n        노드? q = a.다음\n        출력(q.값)\n",
+        "    만약 a.다음.다음 != 없음 라면:\n        노드? q = a.다음\n        출력(q.값)\n",
+        "    만약 a.다음 != 없음 && 비우기(a) == 1 라면:\n        노드? q = a.다음\n        출력(q.값)\n",
+        "    만약 a.다음 == 없음 라면:\n        리턴\n    각각 정수 i [1, 2] 에서:\n        노드? q = a.다음\n"
+        "        출력(q.값)\n        a.다음 = 없음\n",
+        "    만약 a.다음 == 없음 라면:\n        리턴\n    함수 나중():\n        노드? q = a.다음\n        출력(q.값)\n"
+        "    나중()\n",
+    };
+    const std::string emptying = "함수 비우기(노드 a) -> 정수:\n    a.다음 = 없음\n    리턴 1\n";
+    for (const auto& body : bodies) {
+        EXPECT_EQ(codesOf(kNode + emptying + "함수 f(노드 a, 노드 b):\n" + body), Codes{"TC501"}) << body;
+    }
+}
+
+// 깨지면: 필드를 확인하는 반복문을 겹칠 때마다 검사 시간이 몇 배로 늘어 실행이 시작되지 않는다.
+TEST(FieldNarrowingTest, DeeplyNestedChecksAreFast) {
+    constexpr int kDepth = 30;
+    std::string source   = kNode + "함수 f(노드 a):\n";
+    std::string emptying;
+    std::string indent = "    ";
+    for (int i = 0; i < kDepth; i++) {
+        const auto name = "q" + std::to_string(i);
+        source += indent + "만약 a.다음 == 없음 라면:\n" + indent + "    리턴\n";
+        source += indent + "노드? " + name + " = a.다음\n";
+        source += indent + "출력(" + name + ".값)\n";
+        source += indent + "반복 a.값 > " + std::to_string(i) + " 동안:\n";
+        indent += "    ";
+        emptying.insert(0, indent + name + ".다음 = 없음\n");
+    }
+    EXPECT_EQ(codesOf(source + indent + "출력(a.값)\n" + emptying), Codes{});
+}

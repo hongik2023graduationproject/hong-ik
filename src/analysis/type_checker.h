@@ -58,6 +58,7 @@ private:
         std::shared_ptr<Type> type;
         bool byValue = false; // 확인한 것이 아니라 담은 값으로 안다. 나중에 실행되는 코드에서는 믿지 않는다.
     };
+    // 변수 이름이나 필드 자리(fieldPlace)로 찾는다.
     using Narrowings = std::map<std::string, Narrowed>;
     using Flow       = std::vector<Narrowings>; // 맨 바깥부터 지금 스코프까지의 좁힘
 
@@ -74,6 +75,8 @@ private:
     size_t flowDepth_ = 0; // 지금 검사 중인 함수, 반복문, 시도 본문의 스코프 깊이. 맨 바깥은 0
     TypesByName globalTypes_;                                        // 누적 보존
     Narrowings globalNarrowed_;                                      // check마다 비운다
+    long long callsSeen_ = 0; // 사용자 코드를 돌릴 수 있는 호출을 본 횟수
+    std::set<const InfixExpression*> callsOnRight_; // 오른쪽에서 그런 호출을 하는 식. 왼쪽에서 확인한 필드를 믿지 않는다.
     size_t repeatDepth_ = 0; // 지금 검사 중인 반복문이 겹친 수
     size_t functionScope_ = 0; // 지금 검사 중인 함수가 시작한 스코프 깊이. 함수 밖이면 0
     std::set<std::string> emptiedInFunctions_; // 지금까지 본 함수가 '없음'일 수 있는 값을 담은 바깥 변수
@@ -173,7 +176,10 @@ private:
     bool memberMayBeNothing(const std::string& className, const std::string& member) const;
     // 변수에 담은 값에 맞춰 좁힘을 고친다.
     void narrowByValue(const std::string& name, const Expression& value, const Type& type);
-    // 부른 함수가 비울 수 있는 변수는 담은 값을 더 믿지 않는다.
+    // '지금.다음', '지금의 다음'처럼 이름에 붙은 필드의 자리. 다른 식이면 빈 문자열
+    std::string fieldPlace(const Expression* expression);
+    void forgetFieldsNamed(const std::string& field);
+    // 부른 함수가 비울 수 있는 변수와 필드는 더 믿지 않는다.
     void forgetValuesAfterCall();
 
     void error(long long line, const std::string& code, const std::string& msg);
