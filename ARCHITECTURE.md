@@ -28,7 +28,7 @@ VM은 소스코드를 바이트코드로 컴파일한 뒤 스택 기반 가상 �
 | `src/runtime/` | 런타임 객체, 내장 함수(`builtins/`), 환경, I/O 콜백(`IOContext`), 실행 제한(`ExecutionLimiter`), 런타임 예외, 넘침 검사 정수 연산, 슬라이스 경계, 사용자 파일 경로 검사 |
 | `src/vm/` | 바이트코드 컴파일러, 피홀 최적화, 가상 머신(기본 백엔드) |
 | `src/evaluator/` | AST 순회 실행(`--eval`) |
-| `apps/cli/` | 실행 파일 `HongIk`: 명령행, REPL, 파일 실행 |
+| `apps/cli/` | 실행 파일 `HongIk`: 명령행, REPL, 파일 실행, 종료 코드 |
 | `apps/lsp/` | Language Server(`hongik-lsp`)와 심볼 수집 |
 | `apps/wasm/` | WASM(Emscripten) 바인딩, 인메모리 파일시스템, 신택스 하이라이트 토큰(`hongik-wasm`) |
 | `editors/vscode/` | VSCode 확장(문법 하이라이팅, 스니펫, LSP 클라이언트) |

@@ -31,7 +31,10 @@ cmake --build build
 ./build/HongIk                                   # REPL
 ./build/HongIk --eval filename.hik               # 트리워킹 인터프리터로 실행
 ./build/HongIk --type-check=strict filename.hik  # 정적 타입 검사 모드(off|warn|strict, 기본 warn)
+./build/HongIk --help                            # 사용법과 옵션
 ```
+
+파일을 끝까지 실행하면 종료 코드가 0입니다. 실행 오류나 문법 오류로 멈추거나, 파일을 열 수 없거나, 모르는 옵션을 쓰면 1입니다. `strict`에서 타입 오류를 찾았을 때도 1입니다. 실행·문법 오류의 문장은 표준 출력에 나옵니다.
 
 `--type-check=warn`(기본)은 실행 전에 찾은 타입 오류를 `type-warning[...]`으로 출력하고 그대로 실행합니다. `strict`는 `type-error[...]`로 출력하고 실행하지 않으며, `off`는 검사를 건너뜁니다. `--vm` 플래그는 호환성을 위해 남아 있고 효과는 없습니다.
 

@@ -6,6 +6,7 @@
 #include "runtime/import_reader.h"
 #include "runtime/runtime_exception.h"
 #include "syntax/source.h"
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <regex>
@@ -142,9 +143,9 @@ static string withSourceLine(const string& message, long long line, const string
 
 int Repl::FileMode(const string& filename) {
     std::ifstream file(filename);
-    if (!file.is_open()) {
+    if (!file.is_open() || std::filesystem::is_directory(filename)) {
         std::cout << "Error: cannot open file: " << filename << std::endl;
-        return 0;
+        return 1;
     }
 
     // 파일 전체를 한 번에 토크나이즈/파싱한다.
@@ -207,8 +208,10 @@ int Repl::FileMode(const string& filename) {
         } else {
             cout << "Error: " << msg << endl;
         }
+        return 1;
     } catch (const exception& e) {
         cout << "Error: " << e.what() << endl;
+        return 1;
     }
     return 0;
 }
