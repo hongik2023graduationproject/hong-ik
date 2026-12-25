@@ -71,6 +71,12 @@ inline std::string operandTypeMessage(ObjectType left, const std::string& op, Ob
     if (isFunctionType(left) || isFunctionType(right)) {
         return message + kCallHint;
     }
+    const bool repeatsText = op == "*"
+                          && ((left == ObjectType::STRING && right == ObjectType::INTEGER)
+                              || (left == ObjectType::INTEGER && right == ObjectType::STRING));
+    if (repeatsText) {
+        return message + " 글자를 되풀이하려면 되풀이(\"가\", 3)처럼 적으세요.";
+    }
     const bool joinsText = op == "+" && (left == ObjectType::STRING) != (right == ObjectType::STRING);
     return joinsText ? message + " 글자로 이으려면 문자변환(값)이나 \"{값}\"을 쓰세요." : message;
 }
@@ -115,6 +121,12 @@ inline std::string rangePartMessage(RangePart part, ObjectType valueType) {
                               : part == RangePart::End   ? "반복의 끝은"
                                                          : "반복 간격은";
     return subject + " 정수여야 하는데 " + typeToKorean(valueType) + "입니다." + conversionHint("정수", valueType);
+}
+
+// 경우 1~5: 의 시작이나 끝이 숫자가 아닐 때
+inline std::string caseRangeMessage(ObjectType boundType) {
+    return "'경우'의 범위에는 숫자만 쓸 수 있는데 " + typeToKorean(boundType)
+         + " 값이 있습니다. 다른 값은 하나씩 적습니다. (예: 경우 \"a\":)";
 }
 
 inline std::string argumentCountMessage(const std::string& callee, size_t required, size_t accepted, size_t given) {

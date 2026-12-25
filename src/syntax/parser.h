@@ -187,10 +187,10 @@ private:
         LOWEST,
         LOGICAL_OR, // ||
         LOGICAL_AND, // &&
-        BITWISE_OR_P, // |
-        BITWISE_AND_P, // &
         EQUALS, // ==
         LESS_GREATER, // <, >
+        BITWISE_OR_P, // |
+        BITWISE_AND_P, // &
         SUM, // +, -
         PRODUCT, // *, /, %
         POWER_P, // **

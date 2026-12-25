@@ -1,4 +1,6 @@
 #include "run_source_helper.h"
+#include <cstdio>
+#include <fstream>
 
 using test_helper::expectSameOutputOnBoth;
 using test_helper::runSourceFile;
@@ -169,4 +171,70 @@ TEST(ControlFlowTest, LeavingEarlyOnNothing) {
         출력(점수 + 1)
 )",
         "4 0 0\n91\n");
+}
+
+TEST(ControlFlowTest, MatchCaseTakesObjectsOfAClass) {
+    expectSameOutputOnBoth(R"(클래스 동물:
+    정수 다리 = 4
+클래스 고양이 < 동물:
+    문자 털 = "검정"
+클래스 돌:
+    정수 무게 = 1
+함수 종류(고양이? 대상, 튜플 밖) -> 문자:
+    비교 대상:
+        경우 돌:
+            리턴 "돌"
+        경우 고양이 만약 밖[0]:
+            리턴 "밖에 있는 고양이"
+        경우 동물:
+            리턴 "동물"
+        기본:
+            리턴 "모름"
+출력(종류(고양이(), (참, 1)))
+출력(종류(고양이(), (거짓, 1)))
+출력(종류(없음, (참, 1)))
+비교 동물():
+    경우 고양이:
+        출력("고양이")
+    경우 3:
+        출력(3)
+    기본:
+        출력("다른 동물")
+비교 고양이:
+    경우 동물:
+        출력("동물")
+    경우 고양이:
+        출력("고양이 클래스")
+고양이 나비 = 고양이()
+비교 나비:
+    경우 고양이():
+        출력("다른 객체")
+    경우 나비:
+        출력("같은 객체")
+)",
+        "밖에 있는 고양이\n동물\n모름\n다른 동물\n고양이 클래스\n같은 객체\n");
+}
+
+TEST(ControlFlowTest, ImportedClassWorksAsAMatchCase) {
+    const std::string file = "match_class.hik";
+    std::ofstream(file) << "클래스 점:\n    정수 x = 1\n";
+    expectSameOutputOnBoth("가져오기 \"" + file + "\"\n비교 점():\n    경우 점:\n        출력(\"점\")\n", "점\n");
+    std::remove(file.c_str());
+}
+
+TEST(ControlFlowTest, MatchRangeTakesOnlyNumbers) {
+    const std::string message = "'경우'의 범위에는 숫자만 쓸 수 있는데 ";
+    const std::string hint    = " 값이 있습니다. 다른 값은 하나씩 적습니다. (예: 경우 \"a\":)";
+    for (bool useVM : {true, false}) {
+        EXPECT_EQ(
+            runSourceFile("비교 \"b\":\n    경우 \"b2\":\n        출력(1)\n    경우 \"a\"~\"c\":\n        출력(2)\n",
+                useVM, TypeCheckMode::Off)
+                .output,
+            "[4행] 에러: " + message + "문자" + hint + "\n      경우 \"a\"~\"c\":\n");
+        EXPECT_EQ(runSourceFile("비교 1:\n    경우 1~없음:\n        출력(1)\n", useVM, TypeCheckMode::Off).output,
+            "[2행] 에러: " + message + "없음" + hint + "\n      경우 1~없음:\n");
+    }
+    expectSameOutputOnBoth("비교 \"b\":\n    경우 1~3:\n        출력(1)\n    기본:\n        출력(2)\n"
+                           "비교 2:\n    경우 1.5~3:\n        출력(3)\n",
+        "2\n3\n");
 }

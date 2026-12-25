@@ -777,7 +777,7 @@ void Compiler::compileMatch(MatchStatement* stmt) {
             chunk().emitOp(OpCode::OP_DUP, 0); // subject 복사
             compileExpression(rangePattern->start.get());
             compileExpression(rangePattern->end.get());
-            chunk().emitOp(OpCode::OP_RANGE_CHECK, 0);
+            chunk().emitOp(OpCode::OP_RANGE_CHECK, rangePattern->line);
         }
         // 타입 패턴: 경우 정수:
         else if (auto* typePattern = dynamic_cast<TypePatternExpression*>(caseExpr)) {

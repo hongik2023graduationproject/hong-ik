@@ -65,6 +65,11 @@ void VM::opRangeCheck() {
     auto startVal = pop();
     auto subject  = pop();
     bool result   = false;
+    for (const auto* bound : {&startVal, &endVal}) {
+        if (!bound->isInt() && !bound->isFloat()) {
+            throw RuntimeException(caseRangeMessage(vmValueToObjectType(*bound)), currentLine());
+        }
+    }
     if (subject.isInt() && startVal.isInt() && endVal.isInt()) {
         auto sv       = subject.asInt();
         auto sv_start = startVal.asInt();
@@ -81,8 +86,7 @@ void VM::opRangeCheck() {
             }
             return 0.0;
         };
-        if ((subject.isInt() || subject.isFloat()) && (startVal.isInt() || startVal.isFloat())
-            && (endVal.isInt() || endVal.isFloat())) {
+        if (subject.isInt() || subject.isFloat()) {
             double sv       = toDouble(subject);
             double sv_start = toDouble(startVal);
             double sv_end   = toDouble(endVal);

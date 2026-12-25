@@ -207,6 +207,13 @@ public:
         ReleaseQueue::drain();
     }
 
+    static std::shared_ptr<Array> joined(const Array& left, const Array& right) {
+        auto array      = std::make_shared<Array>();
+        array->elements = left.elements;
+        array->elements.insert(array->elements.end(), right.elements.begin(), right.elements.end());
+        return array;
+    }
+
     std::string ToString() override {
         const PrintScope scope(this);
         if (scope.isRepeated()) {

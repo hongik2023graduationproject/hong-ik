@@ -390,6 +390,9 @@ shared_ptr<Object> Evaluator::evalInfixExpression(Token* token, shared_ptr<Objec
     if (left->type == ObjectType::STRING && right->type == ObjectType::STRING) {
         return evalStringInfixExpression(token, left, right);
     }
+    if (token->type == TokenType::PLUS && left->type == ObjectType::ARRAY && right->type == ObjectType::ARRAY) {
+        return Array::joined(static_cast<const Array&>(*left), static_cast<const Array&>(*right));
+    }
 
     if ((token->type == TokenType::EQUAL || token->type == TokenType::NOT_EQUAL)
         && isComparableByEquality(*left, *right)) {

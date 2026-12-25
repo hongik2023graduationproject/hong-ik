@@ -357,6 +357,11 @@ VMValue VM::binaryOp(OpCode op, const VMValue& left, const VMValue& right, long 
             && isComparableByEquality(*left.asObject(), *right.asObject())) {
             return VMValue::Bool(valuesEqual(*left.asObject(), *right.asObject()) == (op == OpCode::OP_EQUAL));
         }
+        if (op == OpCode::OP_ADD && left.asObject()->type == ObjectType::ARRAY
+            && right.asObject()->type == ObjectType::ARRAY) {
+            return VMValue::Obj(Array::joined(
+                static_cast<const Array&>(*left.asObject()), static_cast<const Array&>(*right.asObject())));
+        }
         auto* ls = dynamic_cast<String*>(left.asObject().get());
         auto* rs = dynamic_cast<String*>(right.asObject().get());
         if (ls && rs) {
@@ -617,7 +622,7 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
                 {
                     const auto value   = pop();
                     const auto subject = pop();
-                    push(VMValue::Bool(valuesEqual(*subject.toObject(), *value.toObject())));
+                    push(VMValue::Bool(matchesCase(*subject.toObject(), *value.toObject())));
                     break;
                 }
             case OpCode::OP_RANGE_CHECK:

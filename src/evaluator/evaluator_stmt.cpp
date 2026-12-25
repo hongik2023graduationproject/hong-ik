@@ -418,6 +418,11 @@ shared_ptr<Object> Evaluator::evalMatchStatement(MatchStatement* match_statement
         if (auto* rangePattern = dynamic_cast<RangePatternExpression*>(caseExpr)) {
             auto startVal = eval(rangePattern->start.get(), environment);
             auto endVal = eval(rangePattern->end.get(), environment);
+            for (const auto& bound : {startVal, endVal}) {
+                if (bound->type != ObjectType::INTEGER && bound->type != ObjectType::FLOAT) {
+                    throw RuntimeException(caseRangeMessage(bound->type), rangePattern->line);
+                }
+            }
             // 정수 범위
             if (subject->type == ObjectType::INTEGER &&
                 startVal->type == ObjectType::INTEGER &&
@@ -428,9 +433,7 @@ shared_ptr<Object> Evaluator::evalMatchStatement(MatchStatement* match_statement
                 matched = (subjectInt >= startInt && subjectInt <= endInt);
             }
             // 실수 범위
-            else if ((subject->type == ObjectType::FLOAT || subject->type == ObjectType::INTEGER) &&
-                     (startVal->type == ObjectType::FLOAT || startVal->type == ObjectType::INTEGER) &&
-                     (endVal->type == ObjectType::FLOAT || endVal->type == ObjectType::INTEGER)) {
+            else if (subject->type == ObjectType::FLOAT || subject->type == ObjectType::INTEGER) {
                 double subjectNum = subject->type == ObjectType::FLOAT
                     ? dynamic_cast<Float*>(subject.get())->value
                     : static_cast<double>(dynamic_cast<Integer*>(subject.get())->value);
@@ -456,7 +459,7 @@ shared_ptr<Object> Evaluator::evalMatchStatement(MatchStatement* match_statement
         // 일반 값 매칭
         else {
             auto caseVal = eval(caseExpr, environment);
-            matched      = valuesEqual(*subject, *caseVal);
+            matched      = matchesCase(*subject, *caseVal);
         }
 
         // 조건 가드 확인

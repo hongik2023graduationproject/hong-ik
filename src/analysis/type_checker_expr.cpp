@@ -206,6 +206,9 @@ std::shared_ptr<Type> TypeChecker::inferInfixExpression(InfixExpression& infix) 
         if (intPair) return makePrim(ObjectType::INTEGER);
         if (numPair) return makePrim(ObjectType::FLOAT);
         if (strPair) return makePrim(ObjectType::STRING);
+        if (isPrimKind(*left, ObjectType::ARRAY) && isPrimKind(*right, ObjectType::ARRAY)) {
+            return makePrim(ObjectType::ARRAY);
+        }
         if (bothPrim) warnBinaryIncompatible(opText, *left, *right);
         return makeAny();
     case TokenType::MINUS:

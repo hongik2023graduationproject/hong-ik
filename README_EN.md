@@ -295,6 +295,18 @@ A parameter that comes before one without a default must always be passed, even 
         출력("F")
 ```
 
+Both ends of a range must be numbers. Anything else, such as `경우 "a"~"c":`, is an error.
+
+A class name in `경우` matches objects of that class and of its child classes.
+
+```
+비교 나비:               // switch (nabi):
+    경우 고양이:          //     case Cat:
+        출력("고양이")
+    경우 동물:            //     case Animal:  (any other animal)
+        출력("다른 동물")
+```
+
 ### Tuples
 
 ```
@@ -426,6 +438,16 @@ A comment opened with `/*` must be closed with `*/`.
 목록[-2]    // 20
 ```
 
+### Joining Arrays
+
+```
+배열 앞 = [1, 2]
+배열 전체 = 앞 + [3]    // [1, 2, 3]
+앞                      // [1, 2]
+```
+
+`+` makes a new array and leaves the originals alone. `앞 += [3]` also stores a new array. Use `추가` to add an element to an existing array.
+
 ### Increment/Decrement Operators
 
 ```
@@ -451,7 +473,10 @@ Other integer arithmetic (`+`, `-`, `*`, ...) raises a runtime error ("정수 �
 !참          // 거짓 (false)
 6 & 3            // 2 (bitwise AND)
 6 | 3            // 7 (bitwise OR)
+6 & 3 == 2       // 참 (true): (6 & 3) == 2
 ```
+
+`&` and `|` bind tighter than comparisons and looser than `+` and `-`.
 
 > `~` is not bitwise NOT -- it is only used for range patterns in `비교` (`경우 1~5:`). `...` is recognized by the lexer, but variadic parameters are not implemented yet.
 

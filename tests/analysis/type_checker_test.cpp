@@ -439,6 +439,13 @@ TEST(TypeCheckerTest, MethodBodyNowTraversed) {
     EXPECT_EQ(result.diagnostics[0].code, "TC601");
 }
 
+TEST(TypeCheckerTest, AddingArraysGivesAnArray) {
+    TypeChecker tc;
+    EXPECT_TRUE(checkSource(tc, "배열 a = [1] + [2]\na += [3]\n").diagnostics.empty());
+    expectSingleDiagnostic(checkSource(tc, "정수 x = [1] + [2]\n"), "TC001");
+    expectSingleDiagnostic(checkSource(tc, "배열 x = [1] * 2\n"), "TC601");
+}
+
 TEST(TypeCheckerTest, FieldDefaultKeepsTheDeclaredType) {
     TypeChecker tc;
     auto wrong = checkSource(tc, "클래스 가:\n    문자 b\n    정수 a = \"1\"\n");
