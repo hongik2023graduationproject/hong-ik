@@ -1796,6 +1796,21 @@ TEST(TypeCheckerCallTest, AFunctionBelowReplacesTheBuiltinOfTheSameName) {
     EXPECT_EQ(codesOf("함수 f(배열 칸):\n    정수 길이 = 길이(칸, 1)\n    출력(길이)\n"), Codes{"TC101"});
 }
 
+TEST(NarrowingTest, ACaseGuardMayChangeTheNextCases) {
+    const std::string classes = kNode + "함수 비우기(노드 a) -> 정수:\n    a.다음 = 없음\n    리턴 1\n";
+    const std::string checked = "함수 f(노드 a):\n    만약 a.다음 == 없음 라면:\n        리턴\n"
+                                "    비교 a.값:\n        경우 1 만약 비우기(a) == 2:\n            출력(1)\n";
+    const std::string use = "            노드? q = a.다음\n            출력(q.값)\n";
+    EXPECT_EQ(codesOf(classes + checked + "        경우 1:\n" + use), Codes{"TC501"});
+    EXPECT_EQ(codesOf(classes + checked + "        기본:\n" + use), Codes{"TC501"});
+
+    TypeChecker tc;
+    expectSingleDiagnostic(checkSource(tc,
+                               "정수? 값 = 1\n함수 비우기() -> 정수:\n    값 = 없음\n    리턴 1\n값 = 2\n"
+                               "비교 1:\n    경우 1 만약 비우기() == 2:\n        출력(1)\n    기본:\n        출력(값 + 1)\n"),
+        "TC501");
+}
+
 // 깨지면: 필드를 확인하는 반복문을 겹칠 때마다 검사 시간이 몇 배로 늘어 실행이 시작되지 않는다.
 TEST(FieldNarrowingTest, DeeplyNestedChecksAreFast) {
     constexpr int kDepth = 30;

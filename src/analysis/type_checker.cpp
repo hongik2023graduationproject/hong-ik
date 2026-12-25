@@ -290,18 +290,22 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
     if (auto* match = dynamic_cast<MatchStatement*>(stmt.get())) {
         inferExpression(match->subject);
         std::vector<Branch> branches;
+        Flow afterGuard; // 조건이 거짓이어도 조건에서 부른 함수가 바꾼 것은 다음 경우에 남는다.
         for (size_t i = 0; i < match->caseValues.size(); i++) {
             inferExpression(match->caseValues[i]);
             branches.push_back(checkBranch(
                 narrowingsInCase(match->subject.get(), match->caseValues[i].get()),
                 [&] {
                     inferExpression(match->caseGuards[i]);
+                    afterGuard = currentFlow();
+                    afterGuard.pop_back();
                     for (auto& [name, narrowed] : narrowingsWhen(match->caseGuards[i], true)) {
                         currentNarrowings().insert_or_assign(name, narrowed);
                     }
                     checkStatement(match->caseBodies[i]);
                 },
                 match->caseBodies[i].get()));
+            restoreFlow(std::move(afterGuard));
         }
         branches.push_back(checkBranch({}, match->defaultBody));
         continueAfter(branches);
