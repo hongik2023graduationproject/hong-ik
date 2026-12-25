@@ -768,6 +768,11 @@ shared_ptr<ClassStatement> Parser::parseClassStatement() {
             continue;
         }
 
+        if (current_token->type == TokenType::가져오기) {
+            parseImportStatement();
+            continue;
+        }
+
         break;
     }
 
