@@ -399,6 +399,15 @@ TEST(ParticleLogicTest, LogicalOperatorsJoinSentencesInLambdasAndBesideMethodsNa
         "[2]\n참\n");
 }
 
+// 깨지면: 오류 문장이 알려 준 대로 괄호로 묶어도 같은 오류가 다시 난다.
+TEST(ParticleLogicTest, JoinedSentencesInParenthesesTakeParticles) {
+    expectSameOutputOnBoth(
+        kTwoLists
+            + "(a에 1이 포함 그리고 a에 2가 포함)을 출력\n(a에 9가 포함 또는 b 또는 c에 3이 포함)을 출력\n"
+              "출력((논리들에 (a에 1이 포함 그리고 a에 9가 포함)이 포함))\n",
+        "참\n참\n참\n");
+}
+
 TEST(ParticleLogicTest, SentenceAfterJoinedSentencesNeedsParentheses) {
     expectError(kTwoLists + "a에 1이 포함 그리고 y를 출력\n", "안쪽 문장은 괄호로 묶습니다");
 }

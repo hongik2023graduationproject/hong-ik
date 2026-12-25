@@ -55,7 +55,9 @@ shared_ptr<Expression> Parser::parseExpression(Precedence precedence) {
     if (next_token == nullptr || next_token->type != TokenType::조사) {
         return expression;
     }
-    expression = parseFollowingOperators(parseSentence(std::move(expression)), precedence);
+    const bool outerJoins = joinsSentence_;
+    expression            = parseFollowingOperators(parseSentence(std::move(expression)), precedence);
+    joinsSentence_        = outerJoins;
     rejectParticleAfterJoinedSentence();
     return expression;
 }
