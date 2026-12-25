@@ -329,6 +329,19 @@ a, b = b, a                          // swap
 
 Classes can be declared only at the top level. Use a bare `리턴` to leave a constructor early; a constructor cannot return a value.
 
+A field can have a default. It is computed for every new object before the constructor runs, parent fields first, in the order written. Read another field with `자기.name`. A field without a default is `없음` until you set it.
+
+```
+클래스 통장:                    // class Account:
+    문자 주인                   //     string owner
+    정수 잔액 = 0               //     int balance = 0
+    배열 기록 = []              //     array history = []  (a new array for each object)
+    생성(문자 주인):
+        자기.주인 = 주인
+```
+
+A child class that declares the same field again replaces the parent's type and default.
+
 ### Inheritance
 
 Continuing from the `동물` class above:

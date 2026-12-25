@@ -439,6 +439,19 @@ TEST(TypeCheckerTest, MethodBodyNowTraversed) {
     EXPECT_EQ(result.diagnostics[0].code, "TC601");
 }
 
+TEST(TypeCheckerTest, FieldDefaultKeepsTheDeclaredType) {
+    TypeChecker tc;
+    auto wrong = checkSource(tc, "클래스 가:\n    문자 b\n    정수 a = \"1\"\n");
+    expectSingleDiagnostic(wrong, "TC001");
+    EXPECT_EQ(wrong.diagnostics[0].line, 3);
+    EXPECT_EQ(wrong.diagnostics[0].message, "'정수' 타입 변수 'a'에 '문자' 값을 대입할 수 없습니다.");
+    expectSingleDiagnostic(checkSource(tc, "클래스 가:\n    정수 a = 없음\n"), "TC001");
+    expectSingleDiagnostic(checkSource(tc, "클래스 가:\n    정수 a = 1\n    정수 b = a2\n"), "TC006");
+    EXPECT_TRUE(checkSource(tc, "클래스 가:\n    가? 앞 = 없음\n    정수 a = 나중()\n    정수 b = 자기.a + 1\n"
+                                "함수 나중() -> 정수:\n    리턴 1\n")
+                    .diagnostics.empty());
+}
+
 TEST(TypeCheckerTest, TC002_SelfFieldTypeMismatch) {
     TypeChecker tc;
     auto result = checkSource(tc,

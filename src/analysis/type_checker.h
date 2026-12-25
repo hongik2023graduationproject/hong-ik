@@ -130,6 +130,7 @@ private:
 
     void error(long long line, const std::string& code, const std::string& msg);
     void warn(long long line, const std::string& code, const std::string& msg);
+    void warnWrongInitialValue(const Type& declared, const std::string& name, const Type& value);
     void warnUnknownName(const std::string& name); // TC006
     void warnUnresolvedOptional(const OptionalType& opt);  // TC501 공통 발화
     void warnBinaryIncompatible(const std::string& opText, const Type& left, const Type& right);  // TC601

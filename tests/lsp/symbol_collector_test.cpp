@@ -116,6 +116,19 @@ TEST(SymbolCollectorTest, SetsOwnerClassIndexForDirectMembersOnly) {
     EXPECT_EQ(method->ownerClassIndex, classIdx);
 }
 
+TEST(SymbolCollectorTest, CollectsFieldsWithDefaults) {
+    auto symbols = collectFrom("클래스 통장:\n"
+                               "    정수 잔액 = 10\n"
+                               "    문자 주인\n"
+                               "\n");
+    auto* balance = find(symbols, "잔액");
+    ASSERT_NE(balance, nullptr);
+    EXPECT_EQ(balance->kind, DocSymbolKind::Field);
+    EXPECT_EQ(balance->typeText, "정수");
+    EXPECT_EQ(balance->line, 2);
+    EXPECT_NE(find(symbols, "주인"), nullptr);
+}
+
 TEST(SymbolCollectorTest, SurvivesPartialAst) {
     auto symbols = collectFrom("정수 x = ;\n정수 y = 2\n");
     EXPECT_NE(find(symbols, "y"), nullptr); // 1행이 깨져도 2행 심볼은 수집

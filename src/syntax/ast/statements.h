@@ -241,6 +241,7 @@ public:
     std::vector<std::string> fieldNames;
     std::vector<bool> fieldOptionals;
     std::vector<std::shared_ptr<Token>> fieldNameTokens;  // fieldNames와 1:1
+    std::vector<std::shared_ptr<Expression>> fieldDefaults; // fieldNames와 1:1, 기본값이 없으면 nullptr
     std::vector<std::shared_ptr<Token>> constructorParamTypes;
     std::vector<std::shared_ptr<IdentifierExpression>> constructorParams;
     std::vector<bool> constructorParamOptionals;
@@ -251,7 +252,8 @@ public:
     std::string String() override {
         std::string s = "클래스 " + name + ":\n";
         for (size_t i = 0; i < fieldTypes.size(); i++) {
-            s += "  " + fieldTypes[i]->text + " " + fieldNames[i] + "\n";
+            s += "  " + fieldTypes[i]->text + " " + fieldNames[i]
+               + (fieldDefaults[i] ? " = " + fieldDefaults[i]->String() : "") + "\n";
         }
         return s;
     }

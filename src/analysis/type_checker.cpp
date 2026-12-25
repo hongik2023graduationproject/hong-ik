@@ -73,9 +73,7 @@ void TypeChecker::checkStatement(const std::shared_ptr<Statement>& stmt) {
         auto declared = typeFromToken(init->type, init->isOptional);
         auto valueType = inferExpression(init->value);
         if (!declared->isAssignableFrom(*valueType)) {
-            warn(currentLine_, "TC001",
-                 "'" + declared->toKorean() + "' 타입 변수 '" + init->name + "'에 '"
-                     + valueType->toKorean() + "' 값을 대입할 수 없습니다.");
+            warnWrongInitialValue(*declared, init->name, *valueType);
         }
         // 검사 통과/실패 무관하게 표기 타입으로 등록 (spec 2.1)
         declare(init->name, declared);
@@ -468,6 +466,11 @@ bool TypeChecker::alwaysLeaves(const Statement* statement) {
                 [this](const auto& body) { return alwaysLeaves(body.get()); });
     }
     return false;
+}
+
+void TypeChecker::warnWrongInitialValue(const Type& declared, const std::string& name, const Type& value) {
+    warn(currentLine_, "TC001",
+        "'" + declared.toKorean() + "' 타입 변수 '" + name + "'에 '" + value.toKorean() + "' 값을 대입할 수 없습니다.");
 }
 
 void TypeChecker::warnUnknownName(const std::string& name) {

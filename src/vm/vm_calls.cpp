@@ -135,18 +135,20 @@ shared_ptr<Object> VM::runHigherOrder(HigherOrderBuiltin::Kind kind, vector<shar
     return kind == Kind::SortBy ? sortedByKeys(elements, result->elements) : result;
 }
 
+VM::NestedRun::NestedRun(VM& vm) : count(vm.nestedRuns_) {
+    if (count >= NESTED_RUNS_MAX) {
+        throw RuntimeException(kTooManyCallsMessage, vm.currentLine());
+    }
+    count++;
+}
+
+VM::NestedRun::~NestedRun() {
+    count--;
+}
+
 VMValue VM::callValue(const shared_ptr<Object>& callee, const vector<shared_ptr<Object>>& args) {
     checkLimits();
-    if (nestedRuns_ >= NESTED_RUNS_MAX) {
-        throw RuntimeException(kTooManyCallsMessage, currentLine());
-    }
-    struct NestedRunGuard {
-        int& count;
-        explicit NestedRunGuard(int& count) : count(++count) {}
-        ~NestedRunGuard() {
-            count--;
-        }
-    } guard(nestedRuns_);
+    const NestedRun nested(*this);
 
     const size_t depth = frames.size();
     push(VMValue::fromObject(callee));

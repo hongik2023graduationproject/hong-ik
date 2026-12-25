@@ -517,6 +517,7 @@ shared_ptr<Object> Evaluator::evalClassStatement(ClassStatement* class_statement
         classDef->fieldTypes = parentDef->fieldTypes;
         classDef->fieldNames = parentDef->fieldNames;
         classDef->declaredFields = parentDef->declaredFields;
+        classDef->fieldDefaults  = parentDef->fieldDefaults;
         // 부모 메서드 복사
         classDef->methods = parentDef->methods;
         classDef->methodNames = parentDef->methodNames;
@@ -541,6 +542,13 @@ shared_ptr<Object> Evaluator::evalClassStatement(ClassStatement* class_statement
         if (!found) {
             classDef->fieldTypes.push_back(class_statement->fieldTypes[i]);
             classDef->fieldNames.push_back(class_statement->fieldNames[i]);
+        }
+
+        const string& name = class_statement->fieldNames[i];
+        std::erase_if(classDef->fieldDefaults, [&](const auto& inherited) { return inherited.field == name; });
+        if (const auto& value = class_statement->fieldDefaults[i]) {
+            classDef->fieldDefaults.push_back(
+                {name, value, class_statement->fieldTypes[i]->line, current_source, classDef.get()});
         }
     }
 

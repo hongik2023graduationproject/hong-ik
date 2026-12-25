@@ -683,6 +683,26 @@ void Compiler::compileFunction(FunctionStatement* stmt) {
 }
 
 
+shared_ptr<CompiledFunction> Compiler::compileFieldDefault(const ClassStatement& stmt, size_t index) {
+    CompilerState* enclosing = current;
+    const string& field      = stmt.fieldNames[index];
+    auto* value              = stmt.fieldDefaults[index].get();
+    CompilerState state      = beginFunction(stmt.name + "." + field, nullptr);
+
+    current             = &state;
+    chunk().currentLine = stmt.fieldTypes[index]->line;
+    declareLocal("자기");
+    compileIdentifier("자기", 0);
+    compileExpression(value);
+    chunk().emitOpAndUint16(OpCode::OP_SET_MEMBER, identifierConstant(field), 0);
+    chunk().emitByte(static_cast<uint8_t>(valueSourceOf(value)), 0);
+    chunk().emitOp(OpCode::OP_RETURN, 0);
+    chunk().localCount = static_cast<int>(current->locals.size());
+    current            = enclosing;
+    return state.function;
+}
+
+
 shared_ptr<CompiledFunction> Compiler::compileConstructor(ClassStatement* stmt) {
     CompilerState* enclosing = current;
     CompilerState state      = beginFunction(stmt->name + ".생성", nullptr);
@@ -724,6 +744,13 @@ void Compiler::compileClass(ClassStatement* stmt) {
 
     auto enclosingClass = currentClass;
     currentClass        = classDef;
+    for (size_t i = 0; i < stmt->fieldNames.size(); i++) {
+        const string& name = stmt->fieldNames[i];
+        std::erase_if(classDef->compiledFieldDefaults, [&](const auto& earlier) { return earlier.field == name; });
+        if (stmt->fieldDefaults[i]) {
+            classDef->compiledFieldDefaults.push_back({name, compileFieldDefault(*stmt, i)});
+        }
+    }
     if (stmt->constructorBody) {
         classDef->compiledConstructor = compileConstructor(stmt);
     }

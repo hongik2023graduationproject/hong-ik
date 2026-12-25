@@ -830,6 +830,7 @@ shared_ptr<MatchStatement> Parser::parseMatchStatement() {
 
 // 클래스 이름:
 //     타입 필드명
+//     타입 필드명 = 기본값
 //     생성(타입 파라미터):
 //         자기.필드 = 값
 //     함수 메서드(타입 파라미터) -> 리턴타입:
@@ -868,7 +869,7 @@ shared_ptr<ClassStatement> Parser::parseClassStatement() {
             continue;
         }
 
-        // 필드 선언: 타입 필드명, 타입? 필드명
+        // 필드 선언: 타입 필드명, 타입? 필드명, 타입 필드명 = 기본값
         if (isTypeKeyword(current_token->type) || current_token->type == TokenType::IDENTIFIER) {
             if (current_token->type != TokenType::함수 || next_next_token == nullptr
                 || next_next_token->type != TokenType::LPAREN) {
@@ -879,7 +880,15 @@ shared_ptr<ClassStatement> Parser::parseClassStatement() {
                 statement->fieldNames.push_back(current_token->text);
                 statement->fieldNameTokens.push_back(current_token);
                 skipToken(TokenType::IDENTIFIER);
-                rejectBrokenName(*statement->fieldNameTokens.back(), TokenType::NEW_LINE);
+                statement->fieldDefaults.push_back(nullptr);
+                if (current_token != nullptr && current_token->type == TokenType::ASSIGN) {
+                    skipToken(TokenType::ASSIGN);
+                    statement->fieldDefaults.back() = parseExpression(Precedence::LOWEST);
+                    setNextToken();
+                } else {
+                    rejectBrokenName(*statement->fieldNameTokens.back(), TokenType::NEW_LINE);
+                    rejectBrokenName(*statement->fieldNameTokens.back(), TokenType::ASSIGN);
+                }
                 skipToken(TokenType::NEW_LINE);
                 continue;
             }

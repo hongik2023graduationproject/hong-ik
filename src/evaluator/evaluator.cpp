@@ -315,6 +315,7 @@ shared_ptr<Object> Evaluator::instantiateClass(shared_ptr<Object> classDefObj, v
     for (size_t i = 0; i < classDef->fieldNames.size(); i++) {
         instance->fields->Set(classDef->fieldNames[i], make_shared<Null>());
     }
+    fillFieldDefaults(instance);
 
     if (classDef->constructorBody) {
         runConstructor(*classDef, instance, std::move(arguments));
@@ -322,6 +323,24 @@ shared_ptr<Object> Evaluator::instantiateClass(shared_ptr<Object> classDefObj, v
         throw RuntimeException(kNoConstructorMessage, current_line);
     }
     return instance;
+}
+
+void Evaluator::fillFieldDefaults(const shared_ptr<Instance>& instance) {
+    const long long callLine = current_line;
+    for (const auto& [field, expression, line, source, owner] : instance->classDef->fieldDefaults) {
+        auto scope = make_shared<Environment>(owner->env);
+        scope->Set("자기", instance);
+        bindParent(scope.get(), instance, owner);
+
+        current_line     = line;
+        const auto& type = instance->classDef->declaredFields.at(field);
+        instance->fields->Set(field, runInSource(source, [&] {
+            auto value = eval(expression.get(), scope.get());
+            checkDeclaredType(*value, type.typeName, type.optional, field, valueSourceOf(expression.get()));
+            return value;
+        }));
+    }
+    current_line = callLine;
 }
 
 // 새 인스턴스를 만들 때와 '부모.생성(…)'이 함께 쓴다. classDef는 생성자를 찾을 클래스, self는 채울 객체다.

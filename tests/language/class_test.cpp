@@ -1,4 +1,6 @@
 #include "run_source_helper.h"
+#include <cstdio>
+#include <fstream>
 
 using test_helper::expectSameOutputOnBoth;
 using test_helper::runSourceFile;
@@ -198,4 +200,130 @@ TEST(ClassTest, ParentConstructorCallGivesTheObject) {
 적금 다 = 적금(3)
 )",
         "참 0\n참 3\n");
+}
+
+TEST(FieldDefaultTest, FieldsStartWithTheirDefaults) {
+    expectSameOutputOnBoth(R"(정수 시작 = 10
+클래스 통장:
+    문자 주인
+    정수 잔액 = 시작 * 2
+    배열 기록 = []
+    통장? 다음 = 없음
+    함수 계산 = 함수(정수 x) x + 자기.잔액
+    생성(문자 주인, 정수 더 = 20):
+        자기.주인 = 주인
+        자기.잔액 += 더
+클래스 묶음:
+    통장 첫째 = 통장("영희", 1)
+    정수 합 = 자기.첫째의 잔액 + 1
+통장 철수 = 통장("철수")
+출력(철수.주인, 철수.잔액, 철수.기록, 철수.다음, 철수.계산(2))
+묶음 모음 = 묶음()
+출력(모음.첫째.주인, 모음.합)
+)",
+        "철수 40 [] 없음 42\n영희 22\n");
+}
+
+TEST(FieldDefaultTest, EveryObjectGetsItsOwnValue) {
+    expectSameOutputOnBoth(R"(클래스 가방:
+    배열 물건 = []
+가방 a = 가방()
+가방 b = 가방()
+a.물건에 "책"을 추가
+출력(a.물건, b.물건)
+)",
+        "[책] []\n");
+}
+
+TEST(FieldDefaultTest, ParentFieldsComeFirstAndTheConstructorLast) {
+    const std::string classes = R"(함수 값(정수 x) -> 정수:
+    출력(x)
+    리턴 x
+클래스 가:
+    정수 a = 값(1)
+    정수 b = 값(자기.a + 1)
+    생성(정수 z = 값(4)):
+        출력("생성", z)
+    함수 둘째() -> 정수:
+        리턴 자기.b
+클래스 나 < 가:
+    정수 c = 값(부모.둘째() + 1)
+클래스 다 < 나:
+    정수 d = 값(100)
+    생성():
+        부모.생성(5)
+        출력(자기.a, 자기.d)
+)";
+    expectSameOutputOnBoth(classes + "나 x = 나()\n출력(x.c)\n", "1\n2\n3\n4\n생성 4\n3\n");
+    expectSameOutputOnBoth(classes + "다 x = 다()\n출력(x.c)\n", "1\n2\n3\n100\n생성 5\n1 100\n3\n");
+}
+
+TEST(FieldDefaultTest, RedeclaredFieldReplacesTheParentDefault) {
+    expectSameOutputOnBoth(R"(클래스 가:
+    정수 a = 1
+    정수 b = 2
+클래스 나 < 가:
+    문자 a = "글"
+    정수? b
+나 x = 나()
+출력(x.a, x.b)
+)",
+        "글 없음\n");
+}
+
+TEST(FieldDefaultTest, FieldWrittenTwiceKeepsTheLastDeclaration) {
+    expectSameOutputOnBoth(
+        "클래스 가:\n    정수 a = \"글\"의 길이\n    정수 a\n    정수 b = 1\n    정수 b = 2\n출력(가().a, 가().b)\n",
+        "없음 2\n");
+}
+
+TEST(FieldDefaultTest, DefaultKeepsTheDeclaredType) {
+    const auto expectError = [](const std::string& source, const std::string& expected) {
+        for (bool useVM : {true, false}) {
+            EXPECT_EQ(runSourceFile(source, useVM, TypeCheckMode::Off).output, expected) << (useVM ? "VM" : "트리워킹");
+        }
+    };
+    expectError("클래스 가:\n    문자 b\n    정수 나이 = \"1\"\n출력(2)\n가()\n",
+        "2\n[3행] 에러: '나이'는 정수인데 문자 값을 넣었습니다. 정수변환(값)으로 바꾸세요.\n      정수 나이 = \"1\"\n");
+    expectError("클래스 가:\n    정수 a = 없음\n가()\n",
+        "[2행] 에러: 선택적 타입이 아닌 변수에 '없음'을 대입할 수 없습니다.\n      정수 a = 없음\n");
+    expectError("클래스 가:\n    실수 평균 = 5 / 2\n가()\n",
+        "[2행] 에러: '평균'은 실수인데 정수 값을 넣었습니다. 정수끼리 나누면 소수점 아래를 버립니다. / 2.0이나 / "
+        "실수변환(값)처럼 실수로 나누세요.\n      실수 평균 = 5 / 2\n");
+}
+
+TEST(FieldDefaultTest, FailingDefaultCanBeCaught) {
+    expectSameOutputOnBoth(R"(클래스 가:
+    정수 a = 1 / 0
+    생성(정수 x):
+        출력("생성")
+시도:
+    가(3)
+실패 오류:
+    출력(오류)
+출력([1, 2].매핑(함수(정수 x) x + 1))
+)",
+        "[줄 2] 0으로 나눌 수 없습니다.\n[2, 3]\n");
+}
+
+TEST(FieldDefaultTest, EndlessDefaultStopsWithAnError) {
+    for (bool useVM : {true, false}) {
+        auto run = runSourceFile("클래스 가:\n    가 다음 = 가()\n가()\n", useVM);
+        EXPECT_NE(run.output.find("[2행] 에러: 함수 호출이 너무 많이 겹쳤습니다."), std::string::npos) << run.output;
+    }
+}
+
+TEST(FieldDefaultTest, ImportedDefaultNamesItsFile) {
+    const std::string file = "field_default.hik";
+    std::ofstream(file) << "정수 시작 = 3\n클래스 가:\n    정수 a = 시작\n    정수 b = 1 / (시작 - 3)\n"
+                           "클래스 나:\n    정수 a = 시작\n    생성():\n        자기.a += 1\n";
+    const std::string import = "가져오기 \"" + file + "\"\n";
+    expectSameOutputOnBoth(import + "클래스 다 < 나:\n    정수 c = 자기.a * 2\n다 x = 다()\n출력(x.a, x.c)\n", "4 6\n");
+    for (bool useVM : {true, false}) {
+        EXPECT_EQ(
+            runSourceFile(import + "가()\n", useVM).output, "Error: [" + file + " 줄 4] 0으로 나눌 수 없습니다.\n");
+        EXPECT_EQ(runSourceFile(import + "클래스 다 < 나:\n    정수 c = 1 / 0\n다()\n", useVM).output,
+            "[3행] 에러: 0으로 나눌 수 없습니다.\n      정수 c = 1 / 0\n");
+    }
+    std::remove(file.c_str());
 }
