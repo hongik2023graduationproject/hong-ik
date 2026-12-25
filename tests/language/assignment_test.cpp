@@ -1,4 +1,6 @@
 #include "run_source_helper.h"
+#include <cstdio>
+#include <fstream>
 
 using test_helper::expectSameOutputOnBoth;
 using test_helper::runSourceFile;
@@ -10,6 +12,13 @@ namespace {
             EXPECT_NE(run.output.find(message), std::string::npos)
                 << (useVM ? "VM" : "트리워킹") << ": " << run.output << "\n"
                 << source;
+        }
+    }
+
+    void expectSameErrorOnBoth(const std::string& source, const std::string& expected) {
+        for (bool useVM : {true, false}) {
+            auto run = runSourceFile(source, useVM, TypeCheckMode::Off);
+            EXPECT_EQ(run.output, expected) << (useVM ? "VM" : "트리워킹") << "\n" << source;
         }
     }
 } // namespace
@@ -57,4 +66,24 @@ x = 2
 출력(x)
 )",
         "안쪽\n2\n");
+}
+
+TEST(AssignmentTest, NamesFromAnImportedFileCannotBeDeclaredAgain) {
+    const std::string file = "imported_names.hik";
+    std::ofstream(file) << "정수 셈 = 1\n함수 더(정수 a) -> 정수:\n    리턴 a + 셈\n";
+    const std::string import   = "가져오기 \"" + file + "\"\n";
+    const std::string declared = "이미 선언된 변수명입니다: 셈";
+    expectSameErrorOnBoth(import + "출력(1)\n정수 셈 = 3\n", "1\n[3행] 에러: " + declared + "\n  정수 셈 = 3\n");
+    expectSameErrorOnBoth(import + "문자 셈 = 없는함수()\n", "[2행] 에러: " + declared + "\n  문자 셈 = 없는함수()\n");
+    expectSameErrorOnBoth("정수 셈 = 3\n" + import, "Error: [" + file + " 줄 1] " + declared + "\n");
+    expectSameErrorOnBoth(import + "정수 더 = 3\n", "[2행] 에러: 이미 선언된 변수명입니다: 더\n  정수 더 = 3\n");
+    expectSameOutputOnBoth(import + "셈 = 5\n함수 더(정수 a) -> 정수:\n    리턴 a - 셈\n출력(더(1))\n", "-4\n");
+    std::remove(file.c_str());
+}
+
+TEST(AssignmentTest, RedeclaringAGlobalStopsAtThatLine) {
+    expectSameErrorOnBoth(
+        "정수 x = 1\n출력(x)\n정수 x = 2\n", "1\n[3행] 에러: 이미 선언된 변수명입니다: x\n  정수 x = 2\n");
+    expectSameErrorOnBoth(
+        "함수 x():\n    출력(1)\n정수 x = 2\n", "[3행] 에러: 이미 선언된 변수명입니다: x\n  정수 x = 2\n");
 }

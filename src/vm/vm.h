@@ -15,6 +15,7 @@
 #include <set>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 // VM 호출 프레임
@@ -78,6 +79,8 @@ private:
     std::vector<VMValue> stack;
     std::vector<CallFrame> frames;
     std::unordered_map<std::string, VMValue> globals;
+    std::unordered_set<std::string>
+        declaredGlobals_; // 이번 Execute에서 선언한 이름. REPL은 입력마다 다시 선언할 수 있다
     std::unordered_map<std::string, std::shared_ptr<Builtin>> builtins;
     // 빌트인 경계 최적화 (spec D2·D3)
     std::shared_ptr<Builtin> sortBuiltin_; // 기준 함수를 받은 '정렬'은 고차 함수로 실행한다
@@ -169,6 +172,7 @@ private:
     std::vector<std::string> knownNames();
     bool isDeclaredFunction(const std::string& name) const;
     void opSetGlobal();
+    void opDeclareGlobal();
     void opDefineGlobal();
     void opClosure();
     std::shared_ptr<Upvalue> captureUpvalue(size_t stackIndex);

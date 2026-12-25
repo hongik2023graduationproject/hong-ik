@@ -68,6 +68,13 @@ void VM::opSetGlobal() {
     it->second = peek(0);
 }
 
+void VM::opDeclareGlobal() {
+    const string& name = nameAt(readUint16());
+    if (declaredGlobals_.contains(name)) {
+        throw RuntimeException(assignment_error::kRedeclared + name, currentLine());
+    }
+}
+
 void VM::opDefineGlobal() {
     auto& frame      = currentFrame();
     uint16_t nameIdx = readUint16();
@@ -79,6 +86,7 @@ void VM::opDefineGlobal() {
         }
     }
     globals[name->value] = val;
+    declaredGlobals_.insert(name->value);
 }
 
 void VM::opClosure() {

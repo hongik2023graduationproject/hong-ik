@@ -13,6 +13,7 @@ namespace {
         case OpCode::OP_SET_LOCAL:
         case OpCode::OP_GET_GLOBAL:
         case OpCode::OP_SET_GLOBAL:
+        case OpCode::OP_DECLARE_GLOBAL:
         case OpCode::OP_DEFINE_GLOBAL:
         case OpCode::OP_JUMP:
         case OpCode::OP_JUMP_IF_FALSE:

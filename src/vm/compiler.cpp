@@ -120,8 +120,7 @@ shared_ptr<CompiledFunction> Compiler::Compile(shared_ptr<Program> program) {
     state.function       = make_shared<CompiledFunction>();
     state.function->name = "";
     state.function->source = source;
-    // REPL은 컴파일러 하나로 입력마다 컴파일한다. 변수의 타입은 이어 가고, 다시 선언하는 것은 허용한다.
-    declaredGlobals.clear();
+    // REPL은 컴파일러 하나로 입력마다 컴파일한다. 변수의 타입은 이어 간다.
     currentClass         = nullptr;
     current              = &state;
 

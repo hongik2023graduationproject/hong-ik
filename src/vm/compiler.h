@@ -11,7 +11,6 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 struct Local {
@@ -64,7 +63,6 @@ private:
     std::shared_ptr<CompiledClassDef> currentClass;
     std::unordered_map<std::string, std::string>
         globalTypes; // 최상위 변수의 선언 타입 (함수가 먼저 컴파일돼도 알 수 있게 미리 모은다)
-    std::unordered_set<std::string> declaredGlobals;
 
     void compileStatement(Statement* stmt);
     void compileStatements(const std::vector<std::shared_ptr<Statement>>& statements);
@@ -125,7 +123,6 @@ private:
     void emitRangePartCheck(RangePart part, long long line);
     static std::string declaredTypeName(const std::shared_ptr<Token>& type, bool optional);
     std::string declaredTypeOf(CompilerState* state, const std::string& name);
-    void rejectRedeclaration(const std::string& name, long long line);
 
     // Scope
     void beginScope();

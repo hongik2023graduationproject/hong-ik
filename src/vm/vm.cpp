@@ -158,6 +158,7 @@ shared_ptr<Object> VM::Execute(shared_ptr<CompiledFunction> topLevel) {
     stack.clear();
     frames.clear();
     exceptionHandlers.clear();
+    declaredGlobals_.clear();
     importedModules.push_back(topLevel); // 앞 입력에서 만든 함수의 코드가 살아 있게 한다
     topLevelFn = topLevel;
     CallFrame frame;
@@ -472,6 +473,9 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
                 break;
             case OpCode::OP_SET_GLOBAL:
                 opSetGlobal();
+                break;
+            case OpCode::OP_DECLARE_GLOBAL:
+                opDeclareGlobal();
                 break;
             case OpCode::OP_DEFINE_GLOBAL:
                 opDefineGlobal();
