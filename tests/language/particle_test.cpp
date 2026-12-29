@@ -575,3 +575,43 @@ TEST(SentenceGrammarTest, RejectsWrongAttachedParticles) {
     expectError("정수 이름 = 1\n이름를 출력\n", "받침에 맞지 않습니다");
     expectError("정수 나이 = 20\n나이이 19 이상이라면:\n    출력(1)\n", "받침에 맞지 않습니다");
 }
+
+TEST(VerbChainTest, OrderAndCopy) {
+    expectSameOutputOnBoth("배열 명단 = [3, 1]\n명단에 2를 추가하고\n// 이어서\n\n"
+                           "명단을 정렬한 결과를 출력한 뒤\n명단을 출력한다\n", "[1, 2, 3]\n[3, 1, 2]\n");
+}
+
+TEST(VerbChainTest, UserVerbAndResultOnce) {
+    expectSameOutputOnBoth("함수 (정수 첫째)와 (정수 둘째)를 더하다 -> 정수:\n"
+                           "    출력(99)\n    리턴 첫째 + 둘째\n"
+                           "정수 결과 = 3과 5를 더한 결과\n결과를 출력한다\n", "99\n8\n");
+}
+
+TEST(VerbChainTest, DanglingAndCrossBlock) {
+    expectError("1을 출력하고\n", "같은 블록");
+    expectError("1을 출력한 뒤\n정수 값 = 2\n", "같은 블록");
+    expectError("만약 참 라면:\n    1을 출력하고\n2를 출력한다\n", "같은 블록");
+}
+
+TEST(VerbChainTest, ExceptionStopsChain) {
+    expectSameOutputOnBoth("함수 실패하다(문자 내용):\n    오류내기(내용)\n시도:\n"
+                           "    \"중단됨\"을 실패하고\n    2를 출력한다\n실패 오류:\n    출력(오류)\n", "중단됨\n");
+}
+
+TEST(VerbChainTest, ExactNameWins) {
+    expectSameOutputOnBoth("함수 출력하고(정수 값):\n    출력(값 + 1)\n1을 출력하고\n", "2\n");
+}
+
+TEST(VerbChainTest, LoopAndUserLinks) {
+    expectSameOutputOnBoth("함수 인사하다(문자 이름 에게):\n    출력(이름)\n"
+                           "반복 정수 i = 0부터 2까지:\n    \"가\"에게 인사하고\n"
+                           "    \"나\"에게 인사한 뒤\n    i를 출력한다\n", "가\n나\n0\n가\n나\n1\n");
+}
+
+TEST(VerbChainTest, GroupingAndArithmetic) {
+    expectSameOutputOnBoth("함수 더하다(정수 x 와, 정수 y 를) -> 정수:\n    리턴 x + y\n"
+                           "함수 곱하다(정수 x 에, 정수 y 를) -> 정수:\n    리턴 x * y\n"
+                           "출력(3과 (5에 2를 곱한 결과)를 더한 결과)\n"
+                           "출력((3과 5를 더한 결과)에 2를 곱한 결과)\n"
+                           "출력(3과 5를 더한 결과 * 2)\n", "13\n16\n16\n");
+}

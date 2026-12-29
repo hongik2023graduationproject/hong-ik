@@ -153,8 +153,8 @@ TEST(TopicAssignmentTest, ParenthesesMakeCompositionExplicit) {
                            "출력(((3과 5를 더하다)에 2를 곱하다))\n", "13\n16\n");
 }
 
-TEST(TopicAssignmentTest, NestedResultNeedsAnExplicitBoundary) {
-    expectErrorOnBoth("배열 명단 = [2, 1]\n명단을 정렬한 결과를 출력한다\n", "안쪽 문장은 괄호로");
+TEST(TopicAssignmentTest, ResultAndParenthesesAreEquivalent) {
+    expectSameOutputOnBoth("배열 명단 = [2, 1]\n명단을 정렬한 결과를 출력한다\n", "[1, 2]\n");
     expectSameOutputOnBoth("배열 명단 = [2, 1]\n(명단을 정렬)을 출력한다\n", "[1, 2]\n");
 }
 

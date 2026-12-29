@@ -2,6 +2,7 @@
 #include "syntax/keywords.h"
 #include "syntax/parse_error.h"
 #include "syntax/parser.h"
+#include "syntax/verb_chain.h"
 #include <algorithm>
 #include <stdexcept>
 #include <utility>
@@ -459,6 +460,7 @@ shared_ptr<BlockStatement> Parser::parseBlockStatement() {
         }
     }
     blockDepth_--;
+    validateVerbChain(statement->statements);
     skipToken(TokenType::END_BLOCK);
 
     return statement;
