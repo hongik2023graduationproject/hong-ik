@@ -39,6 +39,18 @@ TEST(ConditionTest, LoopsReadTheSameWords) {
                                    "회원인 동안:\n    회원 = 거짓\n출력(회원)\n", "8\n5\n거짓\n");
 }
 
+TEST(ConditionTest, LoopsReadEqualityAndNegation) {
+    expectSameOutputOnBoth(kHead + "체력이 10인 동안:\n    체력 -= 1\n출력(체력)\n"
+                                   "체력이 5가 아닌 동안:\n    체력 -= 1\n출력(체력)\n"
+                                   "체력이 5보다 크지 않은 동안:\n    체력 += 1\n출력(체력)\n"
+                                   "이름이 \"영희\"인 동안:\n    이름 = \"철수\"\n출력(이름)\n", "9\n5\n6\n철수\n");
+}
+
+TEST(ConditionTest, CommentsAndBracketsAroundConditions) {
+    expectConditions({{"체력이 (힘 +\n  8)이라면", true}, {"만약 (체력이 5 이상이고 회원) 라면", true}});
+    expectSameOutputOnBoth(kHead + "체력이 10이라면: // 5 이상이라면:\n    출력(1)\n", "1\n");
+}
+
 TEST(ConditionTest, NamesAndFunctionsWin) {
     expectSameOutputOnBoth("정수 이상 = 3\n정수 높이 = 3\n논리 깊이 = 참\n"
                            "만약 높이 >= 이상이라면:\n    출력(1)\n높이가 9 이상이라면:\n    출력(2)\n"

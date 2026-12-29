@@ -254,10 +254,13 @@ namespace {
             return false;
         }
 
-        // 이상인 동안, 회원인 동안
+        // 이상인 동안, 회원인 동안, 10인 동안
         bool readAdnominal(size_t i) {
             const string ending = "인";
             const Token& word   = *words[i];
+            if (word.text == ending && textAt(i + 1) == "동안" && !result.empty() && endsValue(result.back()->type)) {
+                return true;
+            }
             if (textAt(i + 1) != "동안" || !word.text.ends_with(ending) || !isStem(word.text, ending)) {
                 return false;
             }

@@ -193,7 +193,8 @@ shared_ptr<Expression> Parser::finishComparison(
     const bool notEqual = next_token->type == TokenType::조사 && particles::canonical(next_token->text) == "이"
                        && next_next_token != nullptr && next_next_token->text == "아니라면";
     const bool endsHere =
-        next_token->type == TokenType::라면 || next_token->type == TokenType::RPAREN || isLogical(next_token->type);
+        next_token->type == TokenType::라면 || next_token->type == TokenType::동안
+        || next_token->type == TokenType::RPAREN || isLogical(next_token->type);
     if ((!notEqual && !endsHere) || (name && isCallable(name->name))) {
         return nullptr;
     }
