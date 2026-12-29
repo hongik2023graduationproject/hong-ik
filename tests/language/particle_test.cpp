@@ -764,3 +764,31 @@ TEST(PredicateTest, NegativeNumbers) {
 TEST(PredicateTest, MinusNeedsANumber) {
     expectError("온도는 -3이다\n온도가 - 이상이라면:\n    출력(1)\n", "[2행] 에러");
 }
+
+const std::string kBuiltinVerbs = "배열 점수 = [3, -2, 1]\n문자 글 = \"a,b\"\n사전 표 = {\"가\": 1}\n"
+                                  "함수 양수(정수 값) -> 논리:\n    리턴 값 > 0\n"
+                                  "함수 두배(정수 값) -> 정수:\n    리턴 값 * 2\n";
+
+TEST(BuiltinVerbTest, ResultsAreReadAsVerbs) {
+    const std::vector<std::pair<std::string, std::string>> cases = {
+        {"점수를 양수로 걸러낸", "[3, 1]"}, {"점수를 두배로 매핑한", "[6, -4, 2]"}, {"점수를 뒤집은", "[1, -2, 3]"},
+        {"글을 \",\"로 분리한", "[a, b]"}, {"[\"a\", \"b\"]를 \"-\"로 합친", "a-b"},
+        {"글에서 \"a\"를 \"c\"로 치환한", "c,b"}, {"점수에서 1을 찾은", "2"}, {"\" 가 \"를 자른", "가"},
+        {"3.6을 반올림한", "4"}, {"\"3\"을 정수변환한", "3"}, {"3을 문자변환한", "3"}};
+    for (const auto& [sentence, output] : cases) {
+        expectSameOutputOnBoth(kBuiltinVerbs + sentence + " 결과를 출력한다\n", output + "\n");
+    }
+}
+
+TEST(BuiltinVerbTest, StatementsAreFinishedAndLinked) {
+    expectSameOutputOnBoth(kBuiltinVerbs + "표에 \"나\"를 2로 설정하고\n표에서 \"가\"를 삭제한 뒤\n표를 출력한다\n"
+                                           "표에서 \"나\"를 삭제한다\n표를 출력한다\n",
+        "{\"나\": 2}\n{}\n");
+}
+
+TEST(BuiltinVerbTest, DeclaredVerbsWin) {
+    expectSameOutputOnBoth("함수 삭제하다(정수 값):\n    출력(\"내 삭제\")\n1을 삭제한다\n", "내 삭제\n");
+    expectSameOutputOnBoth("함수 찾다(정수 값) -> 정수 활용:\n    리턴 값 + 1\n1을 찾은 결과를 출력한다\n", "2\n");
+    expectSameOutputOnBoth("함수 분리한다(정수 값):\n    출력(\"내 분리\")\n1을 분리한다\n", "내 분리\n");
+    expectError("함수 찾다(정수 값) -> 정수:\n    리턴 값\n1을 찾은 결과를 출력한다\n", "[3행] 에러");
+}

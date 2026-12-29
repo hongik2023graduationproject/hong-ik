@@ -826,6 +826,15 @@ KnownNames::KnownNames()
       },
       logicalSentences{"포함", "시작확인", "끝확인"} {}
 
+namespace {
+    // 동사로 활용하는 내장 함수의 기본형: 점수를 양수로 걸러낸 결과. '출력'·'추가'·'정렬'은 collect가 따로 다룬다.
+    constexpr pair<const char*, const char*> kBuiltinVerbs[] = {
+        {"걸러내기", "걸러내다"}, {"매핑", "매핑하다"}, {"뒤집기", "뒤집다"}, {"합치기", "합치다"},
+        {"분리", "분리하다"}, {"치환", "치환하다"}, {"찾기", "찾다"}, {"삭제", "삭제하다"}, {"설정", "설정하다"},
+        {"자르기", "자르다"}, {"반올림", "반올림하다"}, {"올림", "올림하다"}, {"내림", "내림하다"},
+        {"정수변환", "정수변환하다"}, {"실수변환", "실수변환하다"}, {"문자변환", "문자변환하다"}};
+} // namespace
+
 void KnownNames::collect(const TokenList& tokens, const SourceReader& readImport) {
     unreadImports.clear();
     if (readImport) {
@@ -850,6 +859,16 @@ void KnownNames::collect(const TokenList& tokens, const SourceReader& readImport
     for (const string stem : {"출력", "추가", "정렬"}) {
         if (!declared.contains(stem)) {
             add(stem, {stem + "한다", stem + "하고", stem + "한"});
+        }
+    }
+    // 나머지 내장 함수는 같은 꼴로 활용하는 사용자 함수가 있으면 비켜선다
+    for (const auto& [name, verb] : kBuiltinVerbs) {
+        const auto forms   = conjugation::regular(Token{TokenType::IDENTIFIER, verb, 0});
+        const bool claimed = declared.contains(name) || declared.contains(verb)
+                          || originals[0].contains(forms[0]) || originals[1].contains(forms[1])
+                          || originals[2].contains(forms[2]);
+        if (!claimed) {
+            add(name, forms);
         }
     }
 }
