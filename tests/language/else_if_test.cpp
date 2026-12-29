@@ -75,7 +75,7 @@ TEST(ElseIfParserTest, ElseFollowedByGarbageIsClearKoreanError) {
     auto err = firstParseError("정수 x = 1\n"
                                "만약 x > 5 라면:\n"
                                "    출력(\"a\")\n"
-                               "아니면 x > 0 라면:\n"
+                               "아니면 x > 0:\n"
                                "    출력(\"b\")\n");
     EXPECT_NE(err.find("[줄 4]"), std::string::npos) << err;
     EXPECT_NE(err.find("'아니면' 뒤에는 ':' 또는 '만약 <조건> 라면:'이 와야 합니다."), std::string::npos) << err;

@@ -316,8 +316,8 @@ TEST(ParticleConditionTest, ComparingInWordsShowsTheOperators) {
     const std::string head    = "정수 나이 = 17\n정수 기준 = 18\n배열 명단 = [1]\n";
     const std::string compare = "[4행] 에러: 값을 견줄 때는 ==, >=, < 같은 기호를 씁니다. (예: 만약 나이 >= 18 라면:)";
     for (const std::string condition :
-        {"나이가 18보다 크다", "나이가 18이상", "나이가 17이", "나이가 기준보다 크다", "나이가 기준이",
-            "나이가 17이 그리고 기준이 18이", "나이가 17 그리고 기준이 18이", "참 그리고 나이가 17이"}) {
+        {"나이가 18보다 크다", "나이가 18이상", "나이가 기준보다 크다", "나이가 17이 그리고 기준이 18이",
+            "나이가 17 그리고 기준이 18이"}) {
         expectError(head + "만약 " + condition + "라면:\n    출력(1)\n", compare);
         expectError(head + "만약 거짓 라면:\n    출력(1)\n아니면 만약 " + condition + "라면:\n    출력(1)\n",
             "[6행] 에러: 값을 견줄 때는");
@@ -762,6 +762,5 @@ TEST(PredicateTest, NegativeNumbers) {
 }
 
 TEST(PredicateTest, MinusNeedsANumber) {
-    expectError("온도는 -3이다\n기준은 5이다\n온도가 -기준보다 크다면:\n    출력(1)\n", "[3행] 에러");
     expectError("온도는 -3이다\n온도가 - 이상이라면:\n    출력(1)\n", "[2행] 에러");
 }

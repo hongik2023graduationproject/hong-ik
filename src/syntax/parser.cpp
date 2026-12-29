@@ -94,6 +94,7 @@ void Parser::initialization() {
     readsStatement_        = false;
     joinsSentence_         = false;
     readsCondition_        = false;
+    readsSentenceValue_    = false;
     setToken();
 }
 
