@@ -701,13 +701,17 @@ void Parser::rejectNothingAsReturnType() const {
 // earlier는 앞의 매개변수들이 받는 조사다. 조사를 적을 수 없는 자리면 nullptr
 string Parser::parseParameterParticle(const vector<string>* earlier) {
     const string particle = current_token == nullptr ? "" : particles::canonical(current_token->text);
-    if (particle.empty() || particle == "의") {
-        return "";
-    }
     const auto fail = [&](const string& message) {
         return ParseError("[줄 " + to_string(current_token->line) + "] " + message, current_token->line,
             current_token->column, current_token->endColumn);
     };
+    if (particle.empty() || particle == "의") {
+        if (current_token && current_token->type == TokenType::조사) {
+            throw fail("'" + current_token->text + "' — 매개변수에 쓸 수 없는 조사입니다. "
+                       "이/가, 을/를, 에, 에게, 에서, 로/으로, 와/과 중에서 고르세요.");
+        }
+        return "";
+    }
     if (earlier == nullptr) {
         throw fail("메서드와 생성자의 매개변수에는 조사를 적을 수 없습니다. 함수에만 적습니다.");
     }

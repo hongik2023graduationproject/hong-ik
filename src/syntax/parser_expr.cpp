@@ -233,6 +233,25 @@ shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
     if (++nestedExpressionDepth_ > kMaxExpressionDepth) {
         throw ExpressionTooDeepException(*current_token, kMaxExpressionDepth);
     }
+    // 독립 문장의 끝에서만 활용한다. 선언한 전체 이름이 항상 우선한다.
+    const string& form = function->name;
+    const bool atEnd = !next_token || next_token->type == TokenType::NEW_LINE
+        || next_token->type == TokenType::END_OF_FILE || next_token->type == TokenType::END_BLOCK;
+    if (readsStatement_ && expressionNesting_ == 0 && atEnd && form.ends_with("한다") && !names_->declared.contains(form)
+        && !names_->functions.contains(form)) {
+        const string stem = form.substr(0, form.size() - string("한다").size());
+        const string verb = stem + "하다";
+        const bool user = !stem.empty() && names_->functions.contains(verb);
+        const bool builtin = (stem == "출력" || stem == "추가" || stem == "정렬")
+            && !names_->declared.contains(stem);
+        if (user && builtin) {
+            throw particleError(*function->token,
+                "'" + form + "'의 원래 이름이 모호합니다. " + stem + "(...) 또는 " + verb + "(...)로 부르세요.");
+        }
+        if (user || builtin) {
+            function->name = user ? verb : stem;
+        }
+    }
     return callWithParticles(function, arguments);
 }
 

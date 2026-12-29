@@ -316,7 +316,7 @@ TEST(ParticleConditionTest, ComparingInWordsShowsTheOperators) {
     const std::string head    = "정수 나이 = 17\n정수 기준 = 18\n배열 명단 = [1]\n";
     const std::string compare = "[4행] 에러: 값을 견줄 때는 ==, >=, < 같은 기호를 씁니다. (예: 만약 나이 >= 18 라면:)";
     for (const std::string condition :
-        {"나이가 18보다 크다", "나이가 18이상이", "나이가 17이", "나이가 기준보다 크다", "나이가 기준이",
+        {"나이가 18보다 크다", "나이가 18이상", "나이가 17이", "나이가 기준보다 크다", "나이가 기준이",
             "나이가 17이 그리고 기준이 18이", "나이가 17 그리고 기준이 18이", "참 그리고 나이가 17이"}) {
         expectError(head + "만약 " + condition + "라면:\n    출력(1)\n", compare);
         expectError(head + "만약 거짓 라면:\n    출력(1)\n아니면 만약 " + condition + "라면:\n    출력(1)\n",
@@ -438,4 +438,140 @@ TEST(ParticleCallTest, ExampleCallsRun) {
             EXPECT_EQ(result.exitCode, 0) << example;
         }
     }
+}
+
+TEST(BoundConditionTest, InclusiveAndExclusiveBoundaries) {
+    expectSameOutputOnBoth("정수 나이 = 19\n정수 기준 = 19\n"
+                           "나이가 19이상이라면:\n    출력(1)\n"
+                           "만약 나이가 기준 이하라면:\n    출력(2)\n"
+                           "나이가 19 미만이라면:\n    출력(3)\n"
+                           "아니면 나이가 19 초과라면:\n    출력(4)\n"
+                           "아니면:\n    출력(5)\n",
+        "1\n2\n5\n");
+}
+
+TEST(BoundConditionTest, LogicalPrecedenceAndFinalBoolean) {
+    expectSameOutputOnBoth("정수 점수 = 80\n논리 회원 = 거짓\n"
+                           "점수가 90 미만이거나 점수가 70 이상이고 회원이라면:\n    출력(1)\n"
+                           "만약 점수가 80 이상이고 회원이라면:\n    출력(2)\n"
+                           "아니면:\n    출력(3)\n",
+        "1\n3\n");
+}
+
+TEST(BoundConditionTest, ExistingNamesAndLiteralsRemainIntact) {
+    expectSameOutputOnBoth("정수 높이 = 4\n정수 이상 = 2\n정수 값 = 3\n"
+                           "만약 높이 >= 이상 라면:\n    출력(높이)\n"
+                           "값이 2 초과라면:\n    출력(값)\n"
+                           "출력(\"값이 2 초과라면:\")\n",
+        "4\n3\n값이 2 초과라면:\n");
+}
+
+TEST(VerbEndingTest, BuiltinAndUserCalls) {
+    expectSameOutputOnBoth("함수 인사하다(문자 이름 에게):\n    이름을 출력한다\n"
+                           "배열 명단 = [\"세종\"]\n명단에 \"영희\"를 추가한다\n"
+                           "각각 문자 이름 명단에서:\n    이름에게 인사한다\n"
+                           "인사하다(\"민수\")\n",
+        "세종\n영희\n민수\n");
+}
+
+TEST(VerbEndingTest, ExactNameWins) {
+    expectSameOutputOnBoth("함수 출력한다(정수 값):\n    출력(값 + 1)\n"
+                           "1을 출력한다\n출력한다(2)\n출력(\"출력한다\")\n", "2\n3\n출력한다\n");
+}
+
+TEST(VerbEndingTest, AmbiguousStemNeedsExplicitCall) {
+    expectError("함수 출력하다(정수 값):\n    출력(값)\n1을 출력한다\n", "원래 이름이 모호합니다");
+}
+
+TEST(SentenceDeclarationTest, ObjectAction) {
+    expectSameOutputOnBoth(R"(클래스 캐릭터:
+    정수 체력 = 100
+    정수 공격력 = 15
+함수 (캐릭터 공격자)가 (캐릭터 대상)을 공격하다:
+    대상.체력 -= 공격자.공격력
+캐릭터 몬스터 = 캐릭터()
+캐릭터 플레이어 = 캐릭터()
+몬스터가 플레이어를 공격한다
+출력(플레이어.체력)
+출력(몬스터.체력)
+)", "85\n100\n");
+}
+
+TEST(SentenceDeclarationTest, ReturnTypeAndOrder) {
+    expectSameOutputOnBoth("함수 (정수 원본)에서 (정수 양)을 차감하다 -> 정수:\n    리턴 원본 - 양\n"
+                           "출력(차감하다(10, 3))\n출력((3을 10에서 차감하다))\n", "7\n7\n");
+}
+
+TEST(SentenceDeclarationTest, ImportedSignatureAndClassicFunction) {
+    const std::string file = "hongik_sentence_declaration.hik";
+    std::ofstream(file) << "함수 (문자 이름)에게 (문자 내용)을 전달하다:\n    출력(이름 + 내용)\n";
+    expectSameOutputOnBoth("가져오기 \"" + file + "\"\n함수 기존(문자 이름):\n"
+                           "    \"안녕\"을 이름에게 전달한다\n기존(\"세종\")\n", "세종안녕\n");
+    std::remove(file.c_str());
+}
+
+TEST(SentenceDeclarationTest, RejectsInvalidAndRepeatedParticles) {
+    expectError("함수 (정수 값)에게서 표시하다:\n    출력(값)\n", "매개변수에 쓸 수 없는 조사");
+    expectError("함수 (정수 값)을 (정수 수)를 표시하다:\n    출력(값)\n", "두 번 나왔습니다");
+}
+
+TEST(QuantitySentenceTest, BattleReadsBothObjectsOnEachTurn) {
+    expectSameOutputOnBoth(R"(클래스 캐릭터:
+    정수 체력 = 100
+    정수 공격력 = 15
+함수 (캐릭터 공격자)가 (캐릭터 대상)을 공격하다:
+    대상의 체력을 공격자의 공격력만큼 줄인다
+캐릭터 몬스터 = 캐릭터()
+캐릭터 플레이어 = 캐릭터()
+정수 횟수 = 0
+플레이어의 체력이 0보다 큰 동안:
+    몬스터가 플레이어를 공격한다
+    횟수를 1만큼 늘린다
+    출력(플레이어.체력)
+    만약 횟수 > 7 라면:
+        중단
+출력(횟수)
+출력(몬스터.체력)
+)", "85\n70\n55\n40\n25\n10\n-5\n7\n100\n");
+}
+
+TEST(QuantitySentenceTest, NamedBoundAndInclusiveStop) {
+    expectSameOutputOnBoth(R"(정수 개수 = 0
+정수 목표 = 3
+정수 간격 = 1
+개수가 목표보다 작은 동안:
+    개수를 간격만큼 늘린다
+출력(개수)
+개수가 목표보다 큰 동안:
+    출력(99)
+    중단
+반복 개수가 0보다 큰 동안:
+    개수를 1만큼 줄인다
+출력(개수)
+실수 온도 = 1.0
+온도를 0.5만큼 늘린다
+출력(온도)
+)", "3\n0\n1.5\n");
+}
+
+TEST(QuantitySentenceTest, DeclaredVerbAndQuotedText) {
+    expectSameOutputOnBoth("함수 늘린다(정수 값):\n    출력(값 + 10)\n"
+                           "1을 늘린다\n출력(\"체력을 9만큼 줄인다\")\n", "11\n체력을 9만큼 줄인다\n");
+}
+
+TEST(QuantitySentenceTest, MissingAmountIsRejected) {
+    expectError("정수 값 = 2\n값을 만큼 늘린다\n", "[2행] 에러");
+}
+
+TEST(SentenceGrammarTest, CompletePatternWinsOverUnrelatedDeclarations) {
+    expectSameOutputOnBoth("정수 체력 = 10\n체력을 1만큼 줄인다\n"
+                           "함수 줄인다(정수 수):\n    출력(수)\n줄인다(체력)\n"
+                           "정수 나이 = 20\n정수 나이가 = 0\n"
+                           "나이가 19 이상이라면:\n    출력(나이가)\n", "9\n0\n");
+}
+
+TEST(SentenceGrammarTest, RejectsWrongAttachedParticles) {
+    expectError("정수 사과 = 1\n사과을 출력\n", "받침에 맞지 않습니다");
+    expectError("정수 이름 = 1\n이름를 출력\n", "받침에 맞지 않습니다");
+    expectError("정수 나이 = 20\n나이이 19 이상이라면:\n    출력(1)\n", "받침에 맞지 않습니다");
 }
