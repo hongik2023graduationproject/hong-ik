@@ -441,6 +441,71 @@ namespace {
         }
     };
 
+    // 선언은 이름 수집 전에 읽어야 다음 줄의 '나이가'도 '나이 + 가'로 분리된다.
+    // 단일 리터럴에서만 타입을 결정한다. 객체의 필드는 이미 선언되어 있으므로 대입한다.
+    bool readTopic(const TokenList& source, size_t& start, TokenList& result) {
+        const auto at = [&](size_t i) {
+            return i < source.size() ? source[i]->type : TokenType::END_OF_FILE;
+        };
+        if (at(start) != TokenType::IDENTIFIER) {
+            return false;
+        }
+        const bool field = source[start]->text.ends_with("의") && at(start + 1) == TokenType::IDENTIFIER;
+        const size_t topic = start + (field ? 1 : 0);
+        const auto& word = *source[topic];
+        if (!word.text.ends_with("은") && !word.text.ends_with("는")) {
+            return false;
+        }
+        const string ending = word.text.ends_with("은") ? "은" : "는";
+        if (word.text == ending) {
+            return false;
+        }
+        auto [name, assign] = split(word, ending, TokenType::ASSIGN);
+        if (name->type != TokenType::IDENTIFIER) {
+            return false;
+        }
+        const size_t begin = topic + 1;
+        const size_t value = begin + (at(begin) == TokenType::MINUS ? 1 : 0);
+        if (value >= source.size()) {
+            return false;
+        }
+        auto literal = source[value];
+        size_t last = value + 1;
+        string type;
+        if (literal->type == TokenType::INTEGER || literal->type == TokenType::FLOAT) {
+            type = literal->type == TokenType::INTEGER ? "정수" : "실수";
+        } else if (begin == value && literal->type == TokenType::STRING) {
+            type = "문자";
+        } else if (begin == value && literal->type == TokenType::IDENTIFIER
+                   && (literal->text == "참이다" || literal->text == "거짓이다")) {
+            literal = split(*literal, "이다", TokenType::IDENTIFIER).first;
+            type = "논리";
+            last = value;
+        } else {
+            return false;
+        }
+        if (last != value && (at(last) != TokenType::IDENTIFIER || source[last]->text != "이다")) {
+            return false;
+        }
+        if (!isLayout(at(last + 1)) && at(last + 1) != TokenType::END_OF_FILE) {
+            return false;
+        }
+        if (field) {
+            result.push_back(source[start]);
+        } else {
+            result.push_back(wordToken(word, type, word.column, word.column));
+        }
+        assign->text = "=";
+        result.push_back(name);
+        result.push_back(assign);
+        if (begin != value) {
+            result.push_back(source[begin]);
+        }
+        result.push_back(literal);
+        start = last;
+        return true;
+    }
+
     // 조사 분리 뒤 완성된 한 줄만 바꾼다. 산술과 대입은 기존 파서 및 실행기의 의미를 따른다.
     class QuantityReader {
     public:
@@ -490,6 +555,21 @@ namespace {
             const auto& action = *words[verb];
             if (action.type != TokenType::IDENTIFIER) {
                 return false;
+            }
+            if (!loop && action.text == "바꾼다") {
+                const size_t role = targetEnd(start, verb);
+                if (role == start || role + 2 >= verb || words[role]->type != TokenType::조사
+                    || particles::canonical(words[role]->text) != "을" || words[verb - 1]->type != TokenType::조사
+                    || particles::canonical(words[verb - 1]->text) != "로") {
+                    return false;
+                }
+                out.insert(out.end(), words.begin() + start, words.begin() + role);
+                auto assign = make_shared<Token>(*words[role]);
+                assign->type = TokenType::ASSIGN;
+                assign->text = "=";
+                out.push_back(std::move(assign));
+                out.insert(out.end(), words.begin() + role + 1, words.begin() + verb - 1);
+                return true;
             }
             const bool positive = action.text == (loop ? "큰" : "늘린다");
             if (!positive && action.text != (loop ? "작은" : "줄인다")) {
@@ -771,6 +851,9 @@ namespace particles {
             return i < source.size() ? source[i]->type : TokenType::END_OF_FILE;
         };
         for (size_t i = 0; i < source.size(); ++i) {
+            if ((i == 0 || isLayout(at(i - 1))) && readTopic(source, i, result)) {
+                continue;
+            }
             result.push_back(source[i]);
             if (at(i) != TokenType::함수 || at(i + 1) != TokenType::LPAREN
                 || (i != 0 && !isLayout(at(i - 1)))) {
