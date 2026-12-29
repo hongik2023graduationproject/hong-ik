@@ -1,4 +1,5 @@
 #include "syntax/particles.h"
+#include "syntax/conjugation.h"
 
 #include "common/josa.h"
 #include "common/similar_name.h"
@@ -663,6 +664,25 @@ void KnownNames::collect(const TokenList& tokens, const SourceReader& readImport
         collectImports(tokens, readImport, seen);
     }
     collectDeclared(tokens); // 같은 이름이면 이 파일의 선언이 이긴다
+    for (auto& index : originals) {
+        index.clear();
+    }
+    const auto add = [&](const string& name, const Forms& forms) {
+        for (size_t i = 0; i < forms.size(); ++i) {
+            auto [it, inserted] = originals[i].emplace(forms[i], name);
+            if (!inserted && it->second != name) {
+                it->second.clear();
+            }
+        }
+    };
+    for (const auto& [name, forms] : verbs) {
+        add(name, forms);
+    }
+    for (const string stem : {"출력", "추가", "정렬"}) {
+        if (!declared.contains(stem)) {
+            add(stem, {stem + "한다", stem + "하고", stem + "한"});
+        }
+    }
 }
 
 void KnownNames::collectImports(const TokenList& tokens, const SourceReader& readImport, unordered_set<string>& seen) {
@@ -738,6 +758,20 @@ void KnownNames::collectDeclared(const TokenList& tokens) {
             nesting += part == TokenType::LPAREN || part == TokenType::LBRACKET || part == TokenType::LBRACE ? 1 : 0;
             nesting -= part == TokenType::RPAREN || part == TokenType::RBRACKET || part == TokenType::RBRACE ? 1 : 0;
             if (nesting == 0) {
+                size_t pos = j + 1;
+                if (at(pos) == TokenType::RIGHT_ARROW) {
+                    pos += 2;
+                    if (at(pos) == TokenType::QUESTION) {
+                        ++pos;
+                    }
+                }
+                if (at(pos) == TokenType::IDENTIFIER && tokens[pos]->text == "활용") {
+                    verbs[name] = conjugation::read(tokens, pos, *tokens[i]);
+                } else if (name.ends_with("하다") && name != "하다") {
+                    verbs[name] = conjugation::regular(*tokens[i]);
+                } else {
+                    verbs.erase(name);
+                }
                 break;
             }
             if (nesting != 1) {
@@ -896,7 +930,8 @@ namespace particles {
             }
             // 익명 함수의 식 본문은 이름과 콜론(또는 반환 타입 화살표)이 없다.
             if (parameters.empty() || at(pos) != TokenType::IDENTIFIER
-                || (at(pos + 1) != TokenType::COLON && at(pos + 1) != TokenType::RIGHT_ARROW)) {
+                || (at(pos + 1) != TokenType::COLON && at(pos + 1) != TokenType::RIGHT_ARROW
+                    && !(at(pos + 1) == TokenType::IDENTIFIER && source[pos + 1]->text == "활용"))) {
                 continue;
             }
             result.push_back(source[pos]);

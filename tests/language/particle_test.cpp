@@ -615,3 +615,71 @@ TEST(VerbChainTest, GroupingAndArithmetic) {
                            "출력((3과 5를 더한 결과)에 2를 곱한 결과)\n"
                            "출력(3과 5를 더한 결과 * 2)\n", "13\n16\n16\n");
 }
+
+TEST(GeneralVerbTest, VowelRieulAndConsonant) {
+    expectSameOutputOnBoth(R"(함수 (문자 내용)을 (문자 사람)에게 보내다 활용:
+    출력(사람 + 내용)
+함수 만들다(문자 대상) 활용:
+    출력(대상)
+함수 읽다(문자 대상) 활용:
+    출력(대상)
+함수 기다리다(문자 대상) 활용:
+    출력(대상)
+"편지"를 만들고
+"책"을 읽은 뒤
+"안녕"을 "영희"에게 보낸다
+"집"을 만든다
+"시"를 읽는다
+"답장"을 기다린다
+)", "편지\n책\n영희안녕\n집\n시\n답장\n");
+}
+
+TEST(GeneralVerbTest, ExplicitIrregularAndReturnValue) {
+    expectSameOutputOnBoth("함수 듣다(문자 소리) -> 문자 활용(관형=\"들은\"):\n    리턴 소리\n"
+                           "\"빗소리\"를 들은 결과를 출력한다\n출력(듣다(\"바람\"))\n", "빗소리\n바람\n");
+}
+
+TEST(GeneralVerbTest, OverrideAllForms) {
+    expectSameOutputOnBoth("함수 묻다(문자 말) 활용(종결=\"질문한다\", 연결=\"질문하고\", 관형=\"물은\"):\n"
+                           "    출력(말)\n\"가\"를 질문하고\n\"나\"를 물은 뒤\n\"다\"를 질문한다\n", "가\n나\n다\n");
+}
+
+TEST(GeneralVerbTest, RejectBadDeclarations) {
+    expectError("함수 읽기(문자 값) 활용:\n    출력(값)\n", "기본형");
+    expectError("함수 듣다(문자 값) 활용(관형=\"들은\", 관형=\"듣은\"):\n    출력(값)\n", "중복");
+    expectError("함수 듣다(문자 값) 활용(관형=\"들은 뒤\"):\n    출력(값)\n", "한 낱말");
+    expectError("함수 듣다(문자 값) 활용(관형=\"만약\"):\n    출력(값)\n", "한 낱말");
+    expectError("함수 듣다(문자 값) 활용(종결=\"듣고\"):\n    출력(값)\n", "종결형과 연결형");
+}
+
+TEST(GeneralVerbTest, ExactNameAndNoOptIn) {
+    expectSameOutputOnBoth("함수 읽다(정수 값) 활용:\n    출력(1)\n함수 읽는다(정수 값):\n    출력(2)\n"
+                           "3을 읽는다\n읽다(3)\n", "2\n1\n");
+    expectError("함수 먹다(정수 값):\n    출력(값)\n1을 먹는다\n", "먹는다");
+}
+
+TEST(GeneralVerbTest, ImportAndAmbiguity) {
+    const std::string file = "hongik_verb_import.hik";
+    std::ofstream(file) << "함수 보내다(문자 내용) 활용:\n    출력(내용)\n";
+    expectSameOutputOnBoth("가져오기 \"" + file + "\"\n\"편지\"를 보낸다\n", "편지\n");
+    std::remove(file.c_str());
+    expectError("함수 울다(정수 값) 활용:\n    출력(값)\n함수 우다(정수 값) 활용:\n    출력(값)\n"
+                "1을 운다\n", "모호합니다");
+}
+
+TEST(GeneralVerbTest, RegularModifiersAndMixedChain) {
+    expectSameOutputOnBoth("함수 보내다(문자 값) -> 문자 활용:\n    리턴 값\n"
+                           "함수 만들다(문자 값) -> 문자 활용:\n    리턴 값\n"
+                           "함수 읽다(문자 값) -> 문자 활용:\n    리턴 값\n"
+                           "함수 듣다(문자 값) 활용(관형=\"들은\"):\n    출력(값)\n"
+                           "\"편지\"를 보낸 결과를 출력하고\n\"집\"을 만든 결과를 출력한 뒤\n"
+                           "\"시\"를 읽은 결과를 듣는다\n", "편지\n집\n시\n");
+}
+
+TEST(GeneralVerbTest, InvalidAnnotationAndCrossRoleConflict) {
+    expectError("함수 듣다(문자 값) 활용(관형=\"\"):\n    출력(값)\n", "한 낱말");
+    expectError("함수 듣다(문자 값) 활용(관형=들은):\n    출력(값)\n", "큰따옴표");
+    expectError("함수 듣다(문자 값) 활용(과거=\"들은\"):\n    출력(값)\n", "활용 항목");
+    expectError("함수 듣다(정수 값) 활용(연결=\"읽는다\"):\n    출력(값)\n"
+                "함수 읽다(정수 값) 활용:\n    출력(값)\n1을 읽는다\n", "모호합니다");
+}

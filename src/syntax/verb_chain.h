@@ -20,7 +20,7 @@ inline void validateVerbChain(const std::vector<std::shared_ptr<Statement>>& sta
     }
     if (pending) {
         throw ParseError("[줄 " + std::to_string(pending->line)
-            + "] 연결 어미 뒤에는 같은 블록에서 호출을 이어 쓰고 '한다'로 끝내세요.",
+            + "] 연결 어미 뒤에는 같은 블록에서 호출을 이어 쓰고 종결형으로 끝내세요.",
             pending->line, pending->column, pending->endColumn);
     }
 }
