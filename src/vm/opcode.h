@@ -100,6 +100,7 @@ enum class OpCode : uint8_t {
     OP_RANGE_CONTINUES,
     OP_CASE_EQUAL, // pop value, pop subject → push bool. OP_EQUAL과 달리 종류가 다르면 오류 없이 false
     OP_RANGE_CHECK, // pop end, pop start, pop subject → push bool (start <= subject <= end)
+    OP_BOUND_CHECK, // [uint8 CaseBound] pop limit, pop subject → push bool (경우 5 이상)
     OP_TYPE_CHECK, // [uint16 typeIdx] pop subject → push bool (subject의 타입이 typeIdx와 일치)
     OP_DECL_CHECK, // [uint16 typeIdx] [uint16 nameIdx] [uint8 ValueSource] peek 값이 선언 타입에 맞는지. 타입이 빈
     // 문자열이면 가져온 파일의 전역 변수라서 실행할 때 타입을 찾는다

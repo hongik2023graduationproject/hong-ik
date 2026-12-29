@@ -635,6 +635,9 @@ shared_ptr<Object> VM::run(size_t stopDepth) {
             case OpCode::OP_RANGE_CHECK:
                 opRangeCheck();
                 break;
+            case OpCode::OP_BOUND_CHECK:
+                opBoundCheck();
+                break;
             case OpCode::OP_TYPE_CHECK:
                 opTypeCheck();
                 break;

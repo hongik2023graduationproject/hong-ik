@@ -1,4 +1,5 @@
 // Compiler — 문장 컴파일 (Phase 3 분할: 코어·표현식은 compiler.cpp / compiler_expr.cpp 참조)
+#include "runtime/case_bound.h"
 #include "runtime/runtime_exception.h"
 #include "runtime/type_match.h"
 #include "syntax/ast/generator.h"
@@ -773,6 +774,13 @@ void Compiler::compileMatch(MatchStatement* stmt) {
             compileExpression(rangePattern->start.get());
             compileExpression(rangePattern->end.get());
             chunk().emitOp(OpCode::OP_RANGE_CHECK, rangePattern->line);
+        }
+        // 경계 패턴: 경우 5 이상:
+        else if (auto* boundPattern = dynamic_cast<BoundPatternExpression*>(caseExpr)) {
+            chunk().emitOp(OpCode::OP_DUP, 0); // subject 복사
+            compileExpression(boundPattern->value.get());
+            chunk().emitOp(OpCode::OP_BOUND_CHECK, boundPattern->line);
+            chunk().emitByte(static_cast<uint8_t>(caseBoundOf(boundPattern->op)), boundPattern->line);
         }
         // 타입 패턴: 경우 정수:
         else if (auto* typePattern = dynamic_cast<TypePatternExpression*>(caseExpr)) {

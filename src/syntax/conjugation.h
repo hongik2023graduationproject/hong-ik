@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/utf8.h"
+#include "syntax/endings.h"
 #include "syntax/keywords.h"
 #include "syntax/parse_error.h"
 #include "syntax/particles.h"
@@ -11,32 +12,18 @@ namespace conjugation {
             token.line, token.column, token.endColumn);
     }
 
-    inline bool syllable(const std::string& c) {
-        return c.size() == 3 && c >= "가" && c <= "힣";
-    }
-
-    // 현대 한글 음절에서 종성은 28가지다. 종성 없음(0)과 ㄹ(8)만 ㄴ(4)으로 바꾼다.
     inline KnownNames::Forms regular(const Token& name) {
         if (!name.text.ends_with("다") || name.text == "다") {
             throw error(name, "활용할 기본형은 한글 어간과 '다'로 끝나야 합니다.");
         }
         const auto stem = name.text.substr(0, name.text.size() - std::string("다").size());
-        const auto last = utf8::toCodePoints(stem).back();
-        if (!syllable(last)) {
+        if (!endings::isSyllable(utf8::toCodePoints(stem).back())) {
             throw error(name, "기본형에서 '다' 바로 앞에 한글 음절이 필요합니다.");
         }
-        const auto byte = [&](size_t i) { return static_cast<unsigned char>(last[i]); };
-        int code = ((byte(0) & 15) << 12) | ((byte(1) & 63) << 6) | (byte(2) & 63);
-        const int final = (code - 0xAC00) % 28;
-        if (final != 0 && final != 8) {
-            return {stem + "는다", stem + "고", stem + "은"};
-        }
-        code += 4 - final;
-        auto modifier = stem.substr(0, stem.size() - last.size());
-        modifier += static_cast<char>(0xE0 | (code >> 12));
-        modifier += static_cast<char>(0x80 | ((code >> 6) & 63));
-        modifier += static_cast<char>(0x80 | (code & 63));
-        return {modifier + "다", stem + "고", modifier};
+        const auto forms   = endings::of(stem);
+        const bool closed  = forms.modifier == stem + "은";
+        const auto present = closed ? stem + "는다" : forms.modifier + "다";
+        return {present, forms.link, forms.modifier};
     }
 
     // pos는 '활용'에서 시작해 콜론 앞에서 멈춘다.
@@ -69,7 +56,7 @@ namespace conjugation {
                 const auto& value = *tokens[pos++];
                 const auto letters = utf8::toCodePoints(value.text);
                 if (letters.empty() || keywords().contains(value.text)
-                    || !std::all_of(letters.begin(), letters.end(), syllable)) {
+                    || !std::all_of(letters.begin(), letters.end(), endings::isSyllable)) {
                     throw error(value, "활용형은 예약어를 제외한 한글 한 낱말이어야 합니다.");
                 }
                 forms[slot] = value.text;

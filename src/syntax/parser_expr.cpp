@@ -218,6 +218,51 @@ namespace {
     }
 } // namespace
 
+// 인자 없는 함수를 활용해 부른 호출: 인사한다, 인사한 뒤, 정한 결과. 아니면 nullptr
+shared_ptr<CallExpression> Parser::callWithoutArguments(const Token& word, VerbForm form) const {
+    auto function   = make_shared<IdentifierExpression>();
+    function->line  = word.line;
+    function->name  = word.text;
+    function->token = make_shared<Token>(word);
+    const auto original = names_->originals[static_cast<size_t>(form)].find(word.text);
+    const auto taken    = original == names_->originals[static_cast<size_t>(form)].end()
+                            ? names_->functions.end() : names_->functions.find(original->second);
+    if (taken == names_->functions.end() || !taken->second.empty() || !resolveVerb(*function, *names_, form)) {
+        return nullptr;
+    }
+    auto call      = make_shared<CallExpression>();
+    call->line     = word.line;
+    call->function = std::move(function);
+    return call;
+}
+
+// current_token이 인자 없는 함수를 활용한 문장 전체면 그 호출. 아니면 nullptr
+shared_ptr<CallExpression> Parser::parseVerbAlone() {
+    if (current_token->type != TokenType::IDENTIFIER || next_token == nullptr) {
+        return nullptr;
+    }
+    const bool after = next_token->text == "뒤" && next_next_token != nullptr
+                    && next_next_token->type == TokenType::NEW_LINE;
+    if (!after && next_token->type != TokenType::NEW_LINE) {
+        return nullptr;
+    }
+    using Ending = CallExpression::Ending;
+    for (const auto& [form, ending] : {pair{VerbForm::Modifier, Ending::Link}, {VerbForm::Link, Ending::Link},
+             {VerbForm::Final, Ending::Final}}) {
+        if (after != (form == VerbForm::Modifier)) {
+            continue;
+        }
+        if (auto call = callWithoutArguments(*current_token, form)) {
+            call->ending = ending;
+            if (after) {
+                setNextToken();
+            }
+            return call;
+        }
+    }
+    return nullptr;
+}
+
 // 만약 나이가 18보다 크다면, 만약 x가 7이라면: 조건을 한국어 문장으로 적었다. 이/가 뒤에는 함수 이름만 올 수 있다.
 bool Parser::comparesInWords(const vector<ParticleArgument>& arguments, const Token& afterParticle) const {
     return readsCondition_ && arguments.size() == 1 && !isCallable(afterParticle.text)
@@ -545,6 +590,17 @@ shared_ptr<Expression> Parser::parseIdentifierExpression() {
     identifier_expression->name  = current_token->text;
     identifier_expression->token = current_token;
     return identifier_expression;
+}
+
+// 이름, 또는 인자 없는 함수를 부른 '정한 결과'
+shared_ptr<Expression> Parser::parseNameOrResult() {
+    if (next_token != nullptr && next_token->type == TokenType::IDENTIFIER && next_token->text == "결과") {
+        if (auto call = callWithoutArguments(*current_token, VerbForm::Modifier)) {
+            setNextToken();
+            return call;
+        }
+    }
+    return parseIdentifierExpression();
 }
 
 shared_ptr<Expression> Parser::parseSelfExpression() {

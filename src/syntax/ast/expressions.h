@@ -201,6 +201,18 @@ public:
     }
 };
 
+// 경계 패턴: 5 이상, 5 미만
+class BoundPatternExpression : public Expression {
+public:
+    TokenType op = TokenType::GREATER_EQUAL;
+    std::string word;
+    std::shared_ptr<Expression> value;
+
+    std::string String() override {
+        return value->String() + " " + word;
+    }
+};
+
 // 타입 패턴: 정수, 실수, 문자, 논리, 배열, 사전
 class TypePatternExpression : public Expression {
 public:

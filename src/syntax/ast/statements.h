@@ -5,7 +5,10 @@
 #include "syntax/ast/node.h"
 #include <memory>
 
-class Statement : public Node {};
+class Statement : public Node {
+public:
+    std::shared_ptr<Token> ending; // 한국어로 쓴 대입문의 서술어: 줄인다, 줄이고. 없으면 nullptr
+};
 
 class ImportStatement : public Statement {
 public:

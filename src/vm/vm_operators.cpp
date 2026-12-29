@@ -1,4 +1,5 @@
 // VM: 값 하나를 계산하거나 타입을 확인하는 명령
+#include "runtime/case_bound.h"
 #include "runtime/checked_int.h"
 #include "runtime/error_message.h"
 #include "runtime/runtime_exception.h"
@@ -94,6 +95,23 @@ void VM::opRangeCheck() {
         }
     }
     push(VMValue::Bool(result));
+}
+
+void VM::opBoundCheck() {
+    const auto bound   = static_cast<CaseBound>(readByte());
+    const auto limit   = pop();
+    const auto subject = pop();
+    const auto isNumber = [](const VMValue& value) { return value.isInt() || value.isFloat(); };
+    const auto number   = [](const VMValue& value) {
+        return value.isInt() ? static_cast<double>(value.asInt()) : value.asFloat();
+    };
+    if (!isNumber(limit)) {
+        throw RuntimeException(caseRangeMessage(vmValueToObjectType(limit)), currentLine());
+    }
+    const bool holds = subject.isInt() && limit.isInt() ? withinBound(bound, subject.asInt(), limit.asInt())
+                     : isNumber(subject)                ? withinBound(bound, number(subject), number(limit))
+                                                        : false;
+    push(VMValue::Bool(holds));
 }
 
 void VM::opTypeCheck() {

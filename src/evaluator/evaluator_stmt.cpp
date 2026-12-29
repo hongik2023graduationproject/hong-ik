@@ -1,6 +1,7 @@
 #include "common/josa.h"
 #include "common/utf8.h"
 #include "evaluator/evaluator.h"
+#include "runtime/case_bound.h"
 #include "runtime/checked_int.h"
 #include "runtime/environment.h"
 #include "runtime/equality.h"
@@ -444,6 +445,27 @@ shared_ptr<Object> Evaluator::evalMatchStatement(MatchStatement* match_statement
                     ? dynamic_cast<Float*>(endVal.get())->value
                     : static_cast<double>(dynamic_cast<Integer*>(endVal.get())->value);
                 matched = (subjectNum >= startNum && subjectNum <= endNum);
+            }
+        }
+        // 경계 패턴: 경우 5 이상:
+        else if (auto* boundPattern = dynamic_cast<BoundPatternExpression*>(caseExpr)) {
+            const auto limit    = eval(boundPattern->value.get(), environment);
+            const auto isNumber = [](const Object& value) {
+                return value.type == ObjectType::INTEGER || value.type == ObjectType::FLOAT;
+            };
+            const auto number = [](const Object& value) {
+                return value.type == ObjectType::FLOAT ? static_cast<const Float&>(value).value
+                                                       : static_cast<double>(static_cast<const Integer&>(value).value);
+            };
+            if (!isNumber(*limit)) {
+                throw RuntimeException(caseRangeMessage(limit->type), boundPattern->line);
+            }
+            const auto bound = caseBoundOf(boundPattern->op);
+            if (subject->type == ObjectType::INTEGER && limit->type == ObjectType::INTEGER) {
+                matched = withinBound(
+                    bound, static_cast<const Integer&>(*subject).value, static_cast<const Integer&>(*limit).value);
+            } else {
+                matched = isNumber(*subject) && withinBound(bound, number(*subject), number(*limit));
             }
         }
         // 타입 패턴: 경우 정수:, 경우 문자: 등
