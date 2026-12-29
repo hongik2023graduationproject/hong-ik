@@ -397,7 +397,9 @@ namespace {
             const auto from = tokens.begin() + static_cast<ptrdiff_t>(first);
             const auto to   = tokens.begin() + static_cast<ptrdiff_t>(*end);
             const auto read = ConditionWords(TokenList(from, to), names).read();
-            tokens.insert(tokens.erase(from, to), read.begin(), read.end());
+            const auto same = min(read.size(), *end - first);
+            const auto rest = copy_n(read.begin(), same, from);
+            tokens.insert(tokens.erase(rest, to), read.begin() + static_cast<ptrdiff_t>(same), read.end());
         }
 
         // from부터 줄 끝까지에서 문법 낱말을 찾는다. 따로 쓴 낱말이 없을 때만 이름 끝에 붙은 것을 뗀다.
