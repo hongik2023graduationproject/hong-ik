@@ -736,3 +736,32 @@ TEST(PredicateTest, PhrasesAreNotReservedAndMalformedHeadersFail) {
     expectError("값은 3이다\n값이 0 크다면:\n    출력(1)\n", "[2행] 에러");
     expectError("배열 명단 = [1]\n명단에 1을 있다면:\n    출력(1)\n", "[2행] 에러");
 }
+
+// 깨지면: 음수로 선언한 값을 한국어 문장으로 비교할 수 없다.
+TEST(PredicateTest, NegativeNumbers) {
+    expectSameOutputOnBoth(R"(온도는 -3이다
+온도가 -5보다 크다면:
+    출력(1)
+온도가 -3보다 크지 않다면:
+    출력(2)
+온도가 -2.5보다 작다면:
+    출력(3)
+온도가 -5 이상이고 온도가 -1 미만이라면:
+    출력(4)
+만약 온도가 -9 이하이거나 온도가 -3 이상이라면:
+    출력(5)
+온도가 -5보다 큰 동안:
+    온도를 1만큼 줄인다
+출력(온도)
+배열 기록 = [-3, 4]
+기록에 -3이 있다면:
+    출력(6)
+기록에 -4가 없다면:
+    출력(7)
+)", "1\n2\n3\n4\n5\n-5\n6\n7\n");
+}
+
+TEST(PredicateTest, MinusNeedsANumber) {
+    expectError("온도는 -3이다\n기준은 5이다\n온도가 -기준보다 크다면:\n    출력(1)\n", "[3행] 에러");
+    expectError("온도는 -3이다\n온도가 - 이상이라면:\n    출력(1)\n", "[2행] 에러");
+}

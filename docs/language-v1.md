@@ -56,6 +56,7 @@ fieldInit = name, "의", name, ("은" | "는"), scalar, "이다" ;
 assignment = place, ("=" | "+=" | "-=" | "*=" | "/=" | "%="), expr
            | target, ("을" | "를"), expr, ("로" | "으로"), "바꾼다" ;
 amount = number | target ;
+limit = [ "-" ], number | target ;
 change = target, ("을" | "를"), amount, "만큼", ("늘린다" | "줄인다") ;
 place = name | primary, ".", name | primary, "[", expr, "]" | target ;
 ```
@@ -82,14 +83,14 @@ place = name | primary, ".", name | primary, "[", expr, "]" | target ;
 
 ```ebnf
 block = ":", NL, IN, statement, { statement }, OUT ;
-bound = name, ("이" | "가"), (number | name) ;
+bound = name, ("이" | "가"), ([ "-" ], number | name) ;
 rangeWord = "이상" | "이하" | "초과" | "미만" ;
 test = bound, rangeWord, "이라면" | bound, ("이하" | "초과"), "라면"
      | bound, rangeWord, ("이고" | "이거나"), (test | expr, ("라면" | "이라면")) ;
 head = "만약", expr, ("라면" | "이라면") | [ "만약" ], test ;
 conditional = head, block, { "아니면", head, block }, [ "아니면", block ] ;
 while = "반복", expr, "동안", block
-      | [ "반복" ], target, ("이" | "가"), amount, "보다", ("큰" | "작은"), "동안", block ;
+      | [ "반복" ], target, ("이" | "가"), limit, "보다", ("큰" | "작은"), "동안", block ;
 range = "반복", "정수", name, "=", expr, "부터", expr, "까지", [ "포함" ], [ expr, "씩" ], block ;
 each = "각각", type, name, expr, "에서", block ;
 ```
