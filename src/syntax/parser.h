@@ -46,6 +46,12 @@ private:
     // 문자열 보간 안의 식도 바깥에서 선언한 이름을 본다.
     std::shared_ptr<KnownNames> names_ = std::make_shared<KnownNames>();
 
+    // 바로 앞 비교의 주어. '체력이 5보다 크고 20보다 작다면'의 뒤쪽이 이어받는다.
+    std::shared_ptr<Expression> comparedSubject_;
+    // 앞 문장이 읽은 '명단에'와, 지금 문장이 이어받은 것: 명단에 이름이 있고 "철수"가 없다면
+    std::shared_ptr<Expression> searchedCollection_;
+    std::shared_ptr<Expression> sharedCollection_;
+
     SourceReader readImport_;
 
     bool readsCondition_ = false; // 만약과 반복 … 동안의 조건
@@ -256,7 +262,14 @@ private:
     bool comparesInWords(const std::vector<ParticleArgument>& arguments, const Token& afterParticle) const;
     std::string methodAdvice(const std::string& name, const std::vector<ParticleArgument>& arguments) const;
     std::shared_ptr<Expression> parseCondition();
-    std::shared_ptr<Expression> parseLinkedClause(Precedence precedence);
+    std::shared_ptr<Expression> parseLogicalRight(Precedence precedence, bool linksClauses);
+    std::shared_ptr<Expression> parseSharedEquality(const std::shared_ptr<Expression>& subject);
+    std::shared_ptr<Expression> readComparisonWord(
+        const std::shared_ptr<Expression>& subject, const std::shared_ptr<Expression>& value);
+    std::shared_ptr<Expression> membership(const Token& word, const std::shared_ptr<Expression>& collection,
+        const std::shared_ptr<Expression>& item);
+    std::shared_ptr<Expression> negateCall(
+        const std::shared_ptr<Expression>& function, const std::vector<ParticleArgument>& arguments);
     std::shared_ptr<Expression> finishComparison(const std::vector<ParticleArgument>& arguments,
         const std::shared_ptr<Expression>& value, size_t valueStart);
     void rejectSymbolInsideEquality(size_t valueStart) const;

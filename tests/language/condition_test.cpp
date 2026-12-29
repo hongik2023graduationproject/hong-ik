@@ -150,3 +150,53 @@ TEST(ConditionTest, NamesThatContainAnotherNameWithAParticle) {
     expectSameOutputOnBoth("정수 나이 = -3\n정수 나이가 = 0\n나이가 -5 이상이라면:\n    출력(1)\n"
                            "나이가 -5보다 크고 나이가 3 이하라면:\n    출력(2)\n", "1\n2\n");
 }
+
+TEST(ConditionTest, LaterClausesShareTheSubject) {
+    expectConditions({{"체력이 5보다 크고 20보다 작다면", true}, {"체력이 5보다 크고 힘 * 2보다 작다면", false},
+        {"체력이 5 이상이고 20 이하라면", true}, {"체력이 50 이상이거나 힘 이하라면", false},
+        {"체력이 5 이상 그리고 9 이하라면", false}, {"체력이 3이거나 10이라면", true}, {"체력이 3이거나 4라면", false},
+        {"체력이 5 이상이고 10이 아니라면", false}, {"이름이 \"철수\"이거나 \"영희\"라면", true},
+        {"명단의 길이가 1 이상이고 3 이하라면", true}, {"체력이 1 이상이고 5 이상이고 9 이하라면", false},
+        {"체력이 -5보다 크고 -1이 아니라면", true}, {"체력이 3이거나 10이고 회원이라면", true},
+        // 이름 하나는 논리값이다
+        {"체력이 5 이상이고 회원이라면", true}, {"체력이 5 이상이고 회원이 아니라면", false}});
+    expectSameOutputOnBoth(kHead + "체력이 5보다 크고 20보다 작은 동안:\n    체력 -= 1\n출력(체력)\n", "5\n");
+}
+
+TEST(ConditionTest, SubjectMustBeWrittenWhenItCannotBeShared) {
+    const std::string message = "주어를 적습니다. (예: 체력이 5보다 크고 체력이 20보다 작다면:)";
+    for (const std::string condition : {"회원이고 20보다 작다면", "명단에 이름이 있고 3 이하라면", "회원이거나 3이라면",
+             "체력이 5 이상이고 회원이고 20 이하라면", "절대값(체력)이 5보다 크고 20보다 작다면",
+             "(체력을 절대값)이 5보다 크고 20보다 작다면"}) {
+        expectError(kHead + condition + ":\n    출력(1)\n", message);
+    }
+}
+
+TEST(ConditionTest, CallsCanBeNegated) {
+    expectConditions({{"명단에 이름이 포함이 아니라면", false}, {"이름이 \"철\"로 시작확인이 아니라면", true},
+        {"명단에 \"철수\"가 포함이 아니고 회원이라면", true}});
+    expectSameOutputOnBoth(kCalls + "밝음이 반대하다가 아니라면:\n    출력(1)\n", "1\n");
+}
+
+TEST(ConditionTest, FunctionNameBeforeASymbolIsNotAnEqualityMistake) {
+    expectError(kCalls + "만약 켜짐이 반대하다 그리고 밝음 라면:\n    출력(1)\n", "문장은 함수 이름으로 끝납니다");
+}
+
+TEST(ConditionTest, LongProgramsAreNotDeepExpressions) {
+    for (const std::string line : {"체력이 5보다 크고 20보다 작다면:\n    체력 = 1\n", "명단에 체력을 추가한다\n"}) {
+        std::string source = "정수 체력 = 1\n배열 명단 = [1]\n";
+        for (int i = 0; i < 3100; i++) {
+            source += line;
+        }
+        expectSameOutputOnBoth(source + "출력(체력)\n", "1\n");
+    }
+}
+
+TEST(ConditionTest, LaterClausesShareTheCollection) {
+    expectConditions({{"명단에 \"영희\"가 있고 \"철수\"가 없다면", true}, {"명단에 \"철수\"가 있거나 이름이 있다면", true},
+        {"이름이 명단에 있고 \"철수\"가 있다면", false}, {"명단에 이름이 있고 \"철수\"가 없고 회원이라면", true}});
+    for (const std::string condition : {"이름이 있다면", "명단에 이름이 있고 회원이고 \"철수\"가 없다면"}) {
+        expectError(kHead + condition + ":\n    출력(1)\n", "어디에 있는지 적습니다. (예: 명단에 이름이 있다면:)");
+    }
+    expectError(kHead + "체력이 5 이상이고 20 이상이 아니라면:\n    출력(1)\n", "'이상이 아니다'는 '미만'으로 적습니다");
+}

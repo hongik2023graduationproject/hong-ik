@@ -95,6 +95,9 @@ void Parser::initialization() {
     joinsSentence_         = false;
     readsCondition_        = false;
     readsSentenceValue_    = false;
+    comparedSubject_       = nullptr;
+    searchedCollection_    = nullptr;
+    sharedCollection_      = nullptr;
     setToken();
 }
 

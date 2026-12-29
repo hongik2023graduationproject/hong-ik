@@ -64,6 +64,9 @@ shared_ptr<Expression> Parser::parseExpression(Precedence precedence) {
         return parseFollowingOperators(parseSentence(std::move(expression)), precedence);
     }
     const FlagScope newExpression{readsSentenceValue_, false};
+    if (expressionNesting_ == 0) {
+        nestedExpressionDepth_ = 0; // 깊이는 문장마다 새로 센다
+    }
     auto expression = parseSentenceValue();
     if (next_token == nullptr || next_token->type != TokenType::조사) {
         return expression;
@@ -234,6 +237,9 @@ shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
     };
     while (next_token != nullptr && next_token->type == TokenType::조사) {
         const auto particle = particles::canonical(next_token->text);
+        if (auto negation = negateCall(value, arguments)) {
+            return negation;
+        }
         for (const auto& argument : arguments) {
             if (particles::canonical(argument.particle->text) == particle) {
                 throw advisory(*next_token, "조사 '" + particles::describe(particle)
@@ -487,7 +493,10 @@ shared_ptr<Expression> Parser::parseInfixExpression(shared_ptr<Expression> left)
     }
     setNextToken();
 
-    infixExpression->right = linksClauses ? parseLinkedClause(precedence) : parseExpression(precedence);
+    const bool isLogical   = precedence == Precedence::LOGICAL_AND || precedence == Precedence::LOGICAL_OR;
+    infixExpression->right = isLogical && readsCondition_ && !readsSentenceValue_
+                               ? parseLogicalRight(precedence, linksClauses)
+                               : parseExpression(precedence);
 
     return infixExpression;
 }

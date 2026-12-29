@@ -1,4 +1,5 @@
 #include "common/josa.h"
+#include "syntax/ast/literals.h"
 #include "syntax/condition_words.h"
 #include "syntax/parse_error.h"
 #include "syntax/parser.h"
@@ -71,6 +72,33 @@ namespace {
                               + " 적습니다. (예: 체력이 5 " + withJosa(word, "이라면", "라면") + ":)",
             at.line, at.column, at.endColumn);
     }
+
+    ParseError missingSubject(const Token& at) {
+        return ParseError("[줄 " + to_string(at.line)
+                              + "] 비교할 주어를 적습니다. (예: 체력이 5보다 크고 체력이 20보다 작다면:)",
+            at.line, at.column, at.endColumn);
+    }
+
+    // 두 번 계산해도 되는 주어. 함수 호출은 두 번 실행되므로 받지 않는다.
+    bool canRepeat(const Expression& subject) {
+        if (auto* member = dynamic_cast<const MemberAccessExpression*>(&subject)) {
+            return canRepeat(*member->object);
+        }
+        if (auto* possessive = dynamic_cast<const PossessiveExpression*>(&subject)) {
+            return canRepeat(*possessive->owner);
+        }
+        if (auto* index = dynamic_cast<const IndexExpression*>(&subject)) {
+            return canRepeat(*index->name) && canRepeat(*index->index);
+        }
+        if (auto* infix = dynamic_cast<const InfixExpression*>(&subject)) {
+            return canRepeat(*infix->left) && canRepeat(*infix->right);
+        }
+        if (auto* prefix = dynamic_cast<const PrefixExpression*>(&subject)) {
+            return canRepeat(*prefix->right);
+        }
+        return dynamic_cast<const IdentifierExpression*>(&subject) || dynamic_cast<const IntegerLiteral*>(&subject)
+            || dynamic_cast<const FloatLiteral*>(&subject) || dynamic_cast<const StringLiteral*>(&subject);
+    }
 } // namespace
 
 // '5 이상이 아니라면'의 '이상이'
@@ -113,18 +141,84 @@ shared_ptr<Expression> Parser::parseCondition() {
             reads = false;
         }
     } scope{readsCondition_};
-    readsCondition_ = true;
+    readsCondition_     = true;
+    comparedSubject_    = nullptr;
+    searchedCollection_ = nullptr;
+    sharedCollection_   = nullptr;
     return parseExpression(Precedence::LOWEST);
 }
 
-// '이고'와 '이거나' 뒤에는 언제나 새 문장이 온다
-shared_ptr<Expression> Parser::parseLinkedClause(Precedence precedence) {
-    auto value = parseOperatorExpression(precedence);
-    if (next_token == nullptr || next_token->type != TokenType::조사) {
+// 조건에서 논리 연산자의 오른쪽. '이고'와 '이거나' 뒤에는 언제나 새 문장이 온다.
+shared_ptr<Expression> Parser::parseLogicalRight(Precedence precedence, bool linksClauses) {
+    const auto subject = std::exchange(comparedSubject_, nullptr);
+    sharedCollection_  = std::exchange(searchedCollection_, nullptr);
+    if (linksClauses) {
+        if (auto equality = parseSharedEquality(subject)) {
+            return parseFollowingOperators(std::move(equality), precedence);
+        }
+    }
+    auto value = linksClauses ? parseOperatorExpression(precedence) : parseExpression(precedence);
+    if (next_token == nullptr) {
         return value;
     }
-    joinsSentence_ = true;
-    return parseFollowingOperators(parseSentence(std::move(value)), precedence);
+    if (linksClauses && next_token->type == TokenType::조사) {
+        joinsSentence_ = true;
+        return parseFollowingOperators(parseSentence(std::move(value)), precedence);
+    }
+    const bool comparesNext = next_token->type == TokenType::IDENTIFIER
+                           && (condition::bound(next_token->text) || condition::size(next_token->text));
+    if (!comparesNext) {
+        adviseBound(*next_token);
+        return value;
+    }
+    if (!subject || !canRepeat(*subject)) {
+        throw missingSubject(*current_token);
+    }
+    return parseFollowingOperators(readComparisonWord(subject, value), precedence);
+}
+
+// 체력이 3이거나 10이라면, 체력이 5 이상이고 10이 아니라면. 이름은 논리값일 수 있어 리터럴만 받는다.
+shared_ptr<Expression> Parser::parseSharedEquality(const shared_ptr<Expression>& subject) {
+    size_t literal = static_cast<size_t>(current_read_position);
+    literal += tokens[literal]->type == TokenType::MINUS ? 1 : 0;
+    const auto typeAt = [&](size_t i) { return i < tokens.size() ? tokens[i]->type : TokenType::END_OF_FILE; };
+    const auto type   = typeAt(literal);
+    if (type != TokenType::INTEGER && type != TokenType::FLOAT && type != TokenType::STRING) {
+        return nullptr;
+    }
+    const auto after    = typeAt(literal + 1);
+    const bool notEqual = after == TokenType::조사 && particles::canonical(tokens[literal + 1]->text) == "이"
+                       && typeAt(literal + 2) == TokenType::IDENTIFIER && tokens[literal + 2]->text == "아니라면";
+    if (!notEqual && after != TokenType::라면 && after != TokenType::동안 && after != TokenType::RPAREN
+        && !isLogical(after)) {
+        return nullptr;
+    }
+    if (!subject || !canRepeat(*subject)) {
+        throw missingSubject(*current_token);
+    }
+    auto value       = parseOperatorExpression(Precedence::PREFIX);
+    comparedSubject_ = subject;
+    if (notEqual) {
+        setNextToken();
+        setNextToken();
+        return compare(*current_token, {TokenType::NOT_EQUAL, "!="}, subject, std::move(value));
+    }
+    return compare(*current_token, {TokenType::EQUAL, "=="}, subject, std::move(value));
+}
+
+// 명단에 이름이 포함이 아니라면
+shared_ptr<Expression> Parser::negateCall(
+    const shared_ptr<Expression>& function, const vector<ParticleArgument>& arguments) {
+    const auto name = dynamic_pointer_cast<IdentifierExpression>(function);
+    if (!readsCondition_ || arguments.empty() || !name || !isCallable(name->name)
+        || particles::canonical(next_token->text) != "이" || next_next_token == nullptr
+        || next_next_token->text != "아니라면") {
+        return nullptr;
+    }
+    auto call = callWithParticles(name, arguments);
+    setNextToken();
+    setNextToken();
+    return negated(*current_token, std::move(call));
 }
 
 // 기호 논리 연산자 뒤의 값이 비교 문장의 주어인지: 참 그리고 체력이 10이라면
@@ -161,6 +255,37 @@ bool Parser::startsComparison() const {
     return particle == "이" || (ending.type == TokenType::IDENTIFIER && isMembership(ending.text));
 }
 
+// 값 뒤의 '이상', '크다면'을 읽는다. 비교 낱말이 아니면 nullptr
+shared_ptr<Expression> Parser::readComparisonWord(
+    const shared_ptr<Expression>& subject, const shared_ptr<Expression>& value) {
+    if (const auto comparison = condition::bound(next_token->text)) {
+        setNextToken();
+        comparedSubject_ = subject;
+        return compare(*current_token, *comparison, subject, value);
+    }
+    const auto comparison = condition::size(next_token->text);
+    if (!comparison) {
+        return nullptr;
+    }
+    setNextToken();
+    if (next_token != nullptr && isLinkingWord(*next_token) && next_next_token != nullptr
+        && next_next_token->text.starts_with("같")) {
+        const bool larger = comparison->op == TokenType::GREATER_THAN;
+        throw adviceAt(*current_token, larger ? "크거나 같다" : "작거나 같다", larger ? "이상" : "이하");
+    }
+    comparedSubject_ = subject;
+    auto result      = compare(*current_token, *comparison, subject, value);
+    return current_token->text.ends_with("지 않다면") ? negated(*current_token, std::move(result)) : result;
+}
+
+// '있다면'이나 '없다면'인 word로 마친 문장
+shared_ptr<Expression> Parser::membership(
+    const Token& word, const shared_ptr<Expression>& collection, const shared_ptr<Expression>& item) {
+    searchedCollection_ = collection;
+    auto contains       = callBuiltin(word, "포함", {collection, item});
+    return word.text == "있다면" ? contains : negated(word, std::move(contains));
+}
+
 // '이/가'나 '에' 뒤의 값(current_token까지)을 읽은 자리에서 비교 문장을 마친다. 함수를 부르는 문장이면 nullptr
 shared_ptr<Expression> Parser::finishComparison(
     const vector<ParticleArgument>& arguments, const shared_ptr<Expression>& value, size_t valueStart) {
@@ -178,6 +303,14 @@ shared_ptr<Expression> Parser::finishComparison(
             auto exists = callBuiltin(word, "파일존재", {subject});
             return name->name == "존재한다면" ? exists : negated(word, std::move(exists));
         }
+        if (onlySubject && isMembership(name->name)) {
+            if (!sharedCollection_ || !canRepeat(*sharedCollection_)) {
+                throw ParseError("[줄 " + to_string(word.line)
+                                     + "] 어디에 있는지 적습니다. (예: 명단에 이름이 있다면:)",
+                    word.line, word.column, word.endColumn);
+            }
+            return membership(word, sharedCollection_, subject);
+        }
         if (arguments.size() == 2 && isMembership(name->name)) {
             const bool collectionFirst = particles::canonical(arguments[0].particle->text) == "에";
             const auto& collection     = arguments[collectionFirst ? 0 : 1];
@@ -186,8 +319,7 @@ shared_ptr<Expression> Parser::finishComparison(
                 || particles::canonical(item.particle->text) != "이") {
                 return nullptr;
             }
-            auto contains = callBuiltin(word, "포함", {collection.value, item.value});
-            return name->name == "있다면" ? contains : negated(word, std::move(contains));
+            return membership(word, collection.value, item.value);
         }
     }
     if (!onlyValue || next_token == nullptr || particles::canonical(arguments[0].particle->text) != "이") {
@@ -195,19 +327,8 @@ shared_ptr<Expression> Parser::finishComparison(
     }
 
     if (next_token->type == TokenType::IDENTIFIER) {
-        if (const auto comparison = condition::bound(next_token->text)) {
-            setNextToken();
-            return compare(*current_token, *comparison, subject, value);
-        }
-        if (const auto comparison = condition::size(next_token->text)) {
-            setNextToken();
-            if (next_token != nullptr && isLinkingWord(*next_token) && next_next_token != nullptr
-                && next_next_token->text.starts_with("같")) {
-                const bool larger = comparison->op == TokenType::GREATER_THAN;
-                throw adviceAt(*current_token, larger ? "크거나 같다" : "작거나 같다", larger ? "이상" : "이하");
-            }
-            auto result = compare(*current_token, *comparison, subject, value);
-            return current_token->text.ends_with("지 않다면") ? negated(*current_token, std::move(result)) : result;
+        if (auto comparison = readComparisonWord(subject, value)) {
+            return comparison;
         }
         adviseBound(*next_token);
         return nullptr;
@@ -221,7 +342,12 @@ shared_ptr<Expression> Parser::finishComparison(
     if ((!notEqual && !endsHere) || (name && isCallable(name->name))) {
         return nullptr;
     }
+    const Token& first = *tokens[valueStart];
+    if (first.type == TokenType::IDENTIFIER && isCallable(first.text) && dynamic_cast<InfixExpression*>(value.get())) {
+        return nullptr;
+    }
     rejectSymbolInsideEquality(valueStart);
+    comparedSubject_ = subject;
     if (notEqual) {
         setNextToken();
         setNextToken();
