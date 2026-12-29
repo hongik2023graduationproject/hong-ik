@@ -227,6 +227,11 @@ shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
             "조사로 부르는 문장은 함수 이름으로 끝납니다. 결과로 계산하려면 문장을 괄호로 묶습니다. "
             "(예: (점수를 반올림) + 1)");
     }
+    if (function->name.ends_with("한") && next_token && next_token->type == TokenType::IDENTIFIER
+        && next_token->text == "결과") {
+        throw particleError(*next_token, "'한 결과'로 호출을 잇지 않습니다. 안쪽 문장은 괄호로 묶습니다. "
+                                         "(예: (명단을 정렬)을 출력)");
+    }
     if (comparesInWords(arguments, *afterParticle)) {
         throw advisory(*current_token, "");
     }

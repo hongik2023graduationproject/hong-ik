@@ -490,6 +490,12 @@ namespace {
         if (!isLayout(at(last + 1)) && at(last + 1) != TokenType::END_OF_FILE) {
             return false;
         }
+        const auto expected = josa(name->text, "은", "는");
+        if (!expected.ends_with(")") && expected != ending) {
+            throw ParseError("[줄 " + to_string(word.line) + "] '" + word.text
+                + "'의 조사가 받침에 맞지 않습니다. 올바른 표기는 '" + name->text + expected + "'입니다.",
+                word.line, assign->column, assign->endColumn);
+        }
         if (field) {
             result.push_back(source[start]);
         } else {
@@ -844,14 +850,18 @@ namespace particles {
 
     // 함수 (타입 이름)조사 ... 동사 → 함수 동사(타입 이름 조사, ...)
     // 매개변수 수집과 파싱에서 같은 표기를 사용한다. 원본 토큰은 변경하지 않는다.
-    TokenList normalizeDeclarations(const TokenList& source) {
+    TokenList normalizeDeclarations(const TokenList& source, TokenList* topics) {
         TokenList result;
         result.reserve(source.size());
         const auto at = [&](size_t i) {
             return i < source.size() ? source[i]->type : TokenType::END_OF_FILE;
         };
         for (size_t i = 0; i < source.size(); ++i) {
+            const size_t first = i;
             if ((i == 0 || isLayout(at(i - 1))) && readTopic(source, i, result)) {
+                if (topics && !source[first]->text.ends_with("의")) {
+                    topics->push_back(source[first]);
+                }
                 continue;
             }
             result.push_back(source[i]);
