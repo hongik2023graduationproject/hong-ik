@@ -252,7 +252,7 @@ shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
             const FlagScope sentenceValue{readsSentenceValue_, true};
             value = parseSentenceValue();
         }
-        if (readsCondition_ && particle == "이") {
+        if (readsCondition_ && (particle == "이" || particle == "에")) {
             if (auto comparison = finishComparison(arguments, value, valueStart)) {
                 if (++nestedExpressionDepth_ > kMaxExpressionDepth) {
                     throw ExpressionTooDeepException(*current_token, kMaxExpressionDepth);

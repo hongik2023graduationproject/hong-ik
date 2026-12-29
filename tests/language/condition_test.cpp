@@ -115,3 +115,38 @@ TEST(QuantityExpressionTest, AmountsMayBeExpressions) {
         "6\n9\n10\n13\n");
     expectError(kHead + "체력을 이름을 출력만큼 줄인다\n", "[6행] 에러");
 }
+
+const std::string kCalls = "정수 체력 = 10\n논리 켜짐 = 거짓\n논리 밝음 = 참\n배열 목록 = [거짓]\n"
+                           "함수 반대하다(논리 값 이) -> 논리:\n    리턴 !값\n";
+
+TEST(ConditionTest, JoinedValueIsStillPassedToAConjugatedCall) {
+    for (const std::string condition : {"켜짐 그리고 밝음이 반대한 결과 라면", "켜짐 그리고 밝음이 반대한 결과라면",
+             "켜짐 그리고 밝음이 반대한 결과 == 참 라면"}) {
+        expectSameOutputOnBoth(kCalls + "만약 " + condition + ":\n    출력(1)\n아니면:\n    출력(2)\n", "1\n");
+    }
+    expectSameOutputOnBoth(
+        kCalls + "반복 켜짐 그리고 밝음이 반대한 결과 동안:\n    출력(1)\n    중단\n", "1\n");
+}
+
+TEST(ConditionTest, LinkingWordStartsANewClauseBeforeACall) {
+    expectSameOutputOnBoth(kCalls + "체력이 50 이상이고 밝음이 목록에 포함 라면:\n    출력(1)\n아니면:\n    출력(2)\n"
+                                    "체력이 5 이상이거나 켜짐이 목록에 포함 라면:\n    출력(3)\n아니면:\n    출력(4)\n",
+        "2\n3\n");
+}
+
+TEST(ConditionTest, MembershipReadsInEitherOrderAndAfterSymbols) {
+    expectConditions({{"이름이 명단에 있다면", true}, {"\"철수\"가 명단에 없다면", true},
+        {"만약 회원 그리고 명단에 이름이 없다면", false}, {"만약 거짓 또는 명단에 이름이 있다면", true},
+        {"체력이 5 이상 그리고 이름이 명단에 있다면", true}, {"이름이 명단에 있고 회원이라면", true}});
+}
+
+TEST(ConditionTest, NamesThatContainAnotherNameWithAParticle) {
+    expectSameOutputOnBoth("클래스 종이:\n    정수 크기\n    생성(정수 크기):\n        자기.크기 = 크기\n"
+                           "정수 종 = 3\n배열 묶음 = [종이(5)]\n"
+                           "만약 길이(걸러내기(묶음, 함수(종이 하나) 하나.크기 > 1)) > 0 라면:\n    출력(1)\n", "1\n");
+    expectSameOutputOnBoth("정수 높 = 1\n정수 높이 = 3\n정수 체력 = 6\n"
+                           "함수 나눠(정수 a 을, 정수 b 로) -> 논리:\n    리턴 a % b == 0\n"
+                           "만약 체력을 높이 로 나눠 라면:\n    출력(1)\n", "1\n");
+    expectSameOutputOnBoth("정수 나이 = -3\n정수 나이가 = 0\n나이가 -5 이상이라면:\n    출력(1)\n"
+                           "나이가 -5보다 크고 나이가 3 이하라면:\n    출력(2)\n", "1\n2\n");
+}

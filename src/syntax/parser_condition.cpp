@@ -14,6 +14,10 @@ namespace {
         return type == TokenType::LOGICAL_AND || type == TokenType::LOGICAL_OR;
     }
 
+    bool isMembership(const string& word) {
+        return word == "있다면" || word == "없다면";
+    }
+
     int depthChange(TokenType type) {
         switch (type) {
         case TokenType::LPAREN:
@@ -126,8 +130,11 @@ shared_ptr<Expression> Parser::parseLinkedClause(Precedence precedence) {
 // 기호 논리 연산자 뒤의 값이 비교 문장의 주어인지: 참 그리고 체력이 10이라면
 // '켜짐 그리고 밝음이 목록에 포함'처럼 함수로 끝나면 전부터 이은 값 하나를 넘긴다.
 bool Parser::startsComparison() const {
-    if (!readsCondition_ || readsSentenceValue_ || next_token == nullptr || next_token->type != TokenType::조사
-        || particles::canonical(next_token->text) != "이") {
+    if (!readsCondition_ || readsSentenceValue_ || next_token == nullptr || next_token->type != TokenType::조사) {
+        return false;
+    }
+    const string particle = particles::canonical(next_token->text);
+    if (particle != "이" && particle != "에") {
         return false;
     }
     int depth = 0;
@@ -140,12 +147,21 @@ bool Parser::startsComparison() const {
         if (depth < 0 || (depth == 0 && endsClause)) {
             break;
         }
+        // '반대한 결과'는 함수를 부른 값이다. 값 두 개가 나란히 오는 다른 문장은 없다.
+        if (depth == 0 && tokens[i]->text == "결과" && tokens[i]->type == TokenType::IDENTIFIER
+            && tokens[i - 1]->type == TokenType::IDENTIFIER) {
+            return false;
+        }
         last = i;
     }
-    return tokens[last]->type != TokenType::IDENTIFIER || !isCallable(tokens[last]->text);
+    const Token& ending = *tokens[last];
+    if (ending.type == TokenType::IDENTIFIER && isCallable(ending.text)) {
+        return false;
+    }
+    return particle == "이" || (ending.type == TokenType::IDENTIFIER && isMembership(ending.text));
 }
 
-// '이/가' 뒤의 값(current_token까지)을 읽은 자리에서 비교 문장을 마친다. 함수를 부르는 문장이면 nullptr
+// '이/가'나 '에' 뒤의 값(current_token까지)을 읽은 자리에서 비교 문장을 마친다. 함수를 부르는 문장이면 nullptr
 shared_ptr<Expression> Parser::finishComparison(
     const vector<ParticleArgument>& arguments, const shared_ptr<Expression>& value, size_t valueStart) {
     const auto subject   = arguments.back().value;
@@ -154,20 +170,27 @@ shared_ptr<Expression> Parser::finishComparison(
     const auto* name     = dynamic_cast<const IdentifierExpression*>(value.get());
 
     if (name && !names_->declared.contains(name->name) && !isCallable(name->name)) {
-        if (onlyValue && name->name == "아니라면") {
+        const bool onlySubject = onlyValue && particles::canonical(arguments[0].particle->text) == "이";
+        if (onlySubject && name->name == "아니라면") {
             return negated(word, subject);
         }
-        if (onlyValue && (name->name == "존재한다면" || name->name == "존재하지 않는다면")) {
+        if (onlySubject && (name->name == "존재한다면" || name->name == "존재하지 않는다면")) {
             auto exists = callBuiltin(word, "파일존재", {subject});
             return name->name == "존재한다면" ? exists : negated(word, std::move(exists));
         }
-        const bool inCollection = arguments.size() == 2 && particles::canonical(arguments[0].particle->text) == "에";
-        if (inCollection && (name->name == "있다면" || name->name == "없다면")) {
-            auto contains = callBuiltin(word, "포함", {arguments[0].value, subject});
+        if (arguments.size() == 2 && isMembership(name->name)) {
+            const bool collectionFirst = particles::canonical(arguments[0].particle->text) == "에";
+            const auto& collection     = arguments[collectionFirst ? 0 : 1];
+            const auto& item           = arguments[collectionFirst ? 1 : 0];
+            if (particles::canonical(collection.particle->text) != "에"
+                || particles::canonical(item.particle->text) != "이") {
+                return nullptr;
+            }
+            auto contains = callBuiltin(word, "포함", {collection.value, item.value});
             return name->name == "있다면" ? contains : negated(word, std::move(contains));
         }
     }
-    if (!onlyValue || next_token == nullptr) {
+    if (!onlyValue || next_token == nullptr || particles::canonical(arguments[0].particle->text) != "이") {
         return nullptr;
     }
 

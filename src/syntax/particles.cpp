@@ -91,6 +91,16 @@ namespace {
         return true;
     }
 
+    // 앞에 '-'가 붙을 수 있는 수 리터럴에서 숫자 토큰의 위치
+    optional<size_t> numberAt(const TokenList& tokens, size_t pos) {
+        const size_t digits = pos + (pos < tokens.size() && tokens[pos]->type == TokenType::MINUS ? 1 : 0);
+        if (digits < tokens.size()
+            && (tokens[digits]->type == TokenType::INTEGER || tokens[digits]->type == TokenType::FLOAT)) {
+            return digits;
+        }
+        return nullopt;
+    }
+
     void checkParticle(const Token& stem, const Token& ending) {
         if (stem.type == TokenType::IDENTIFIER && !stem.text.empty() && !fits(stem.text, ending.text)) {
             throw ParseError("[줄 " + to_string(ending.line) + "] '" + stem.text + "' 뒤의 조사 '"
@@ -151,11 +161,36 @@ namespace {
             result.push_back(make_shared<Token>(Token{type, text, at.line, at.column, at.endColumn}));
         }
 
-        // '나이'와 '나이가'를 모두 선언했어도 바로 뒤에 값이 오면 '나이' + '가'다: 나이가 19 이상이라면
+        // 문장의 첫 이름이고 그 문장에 범위 낱말이나 '보다'가 있는지
+        bool startsRange(size_t i) const {
+            const bool startsClause = result.empty() || result.back()->type == TokenType::LOGICAL_AND
+                                   || result.back()->type == TokenType::LOGICAL_OR
+                                   || result.back()->type == TokenType::LPAREN || result.back()->type == TokenType::의;
+            const size_t value = i + 1 + (numberAt(words, i + 1) == i + 2 ? 1 : 0);
+            if (!startsClause || value >= words.size() || !startsValue(words[value]->type)) {
+                return false;
+            }
+            int depth = 0;
+            for (size_t at = value; at < words.size() && depth >= 0; at++) {
+                const auto type = words[at]->type;
+                depth += type == TokenType::LPAREN || type == TokenType::LBRACKET ? 1 : 0;
+                depth -= type == TokenType::RPAREN || type == TokenType::RBRACKET ? 1 : 0;
+                if (depth == 0 && (type == TokenType::LOGICAL_AND || type == TokenType::LOGICAL_OR)) {
+                    return false;
+                }
+                const string text = textAt(at);
+                if (depth == 0 && type == TokenType::IDENTIFIER && !isName(text)
+                    && (text.ends_with("보다") || condition::bound(text.substr(0, string("이상").size())))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // '나이'와 '나이가'를 모두 선언했어도 '나이가 19 이상이라면'의 주어는 '나이'다
         bool splitDeclaredSubject(size_t i) {
             const Token& word = *words[i];
-            if (word.type != TokenType::IDENTIFIER || !names.declared.contains(word.text) || i + 1 == words.size()
-                || !startsValue(words[i + 1]->type) || textAt(i + 1) == "이고" || textAt(i + 1) == "이거나") {
+            if (word.type != TokenType::IDENTIFIER || !names.declared.contains(word.text) || !startsRange(i)) {
                 return false;
             }
             for (const string particle : {"이", "가"}) {
