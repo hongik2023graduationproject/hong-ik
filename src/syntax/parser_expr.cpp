@@ -228,7 +228,8 @@ shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
     auto afterParticle  = current_token;
     const auto advisory = [&](const Token& at, const string& message) {
         return particleError(at, comparesInWords(arguments, *afterParticle)
-                                     ? "값을 견줄 때는 ==, >=, < 같은 기호를 씁니다. (예: 만약 나이 >= 18 라면:)"
+                                     ? "값을 견줄 때는 ==, >=, < 같은 기호를 씁니다. (예: 만약 나이 >= 18 라면:) "
+                                       "문장으로는 체력이 5 이상이라면, 체력이 5보다 크다면, 체력이 10이라면처럼 적습니다."
                                      : message);
     };
     while (next_token != nullptr && next_token->type == TokenType::조사) {
@@ -285,6 +286,7 @@ shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
             "조사로 부르는 문장은 함수 이름으로 끝납니다. 결과로 계산하려면 문장을 괄호로 묶습니다. "
             "(예: (점수를 반올림) + 1)");
     }
+    adviseEquality(*current_token);
     if (comparesInWords(arguments, *afterParticle)) {
         throw advisory(*current_token, "");
     }

@@ -83,3 +83,16 @@ TEST(ConditionTest, RightSideIsNotEvaluatedWhenDecided) {
 TEST(ConditionTest, SymbolAfterEqualityIsAnError) {
     expectError(kHead + "체력이 10 그리고 회원 라면:\n    출력(1)\n", "비교를 이을 때는 '이고'나 '이거나'를 씁니다");
 }
+
+TEST(ConditionTest, UnsupportedWordsShowTheRightSentence) {
+    const std::vector<std::pair<std::string, std::string>> cases = {
+        {"체력이 5보다 크거나 같다면", "'크거나 같다'는 '이상'으로 적습니다. (예: 체력이 5 이상이라면:)"},
+        {"체력이 5보다 작거나 같다면", "'작거나 같다'는 '이하'로 적습니다. (예: 체력이 5 이하라면:)"},
+        {"체력이 5 이상이 아니라면", "'이상이 아니다'는 '미만'으로 적습니다. (예: 체력이 5 미만이라면:)"},
+        {"체력이 5 이하가 아니라면", "'이하가 아니다'는 '초과'로 적습니다. (예: 체력이 5 초과라면:)"},
+        {"체력이 10과 같다면", "'같다'는 값에 바로 '이라면'을 붙입니다. (예: 체력이 10이라면:)"},
+        {"체력이 5보다 크다라면", "문장으로는 체력이 5 이상이라면, 체력이 5보다 크다면, 체력이 10이라면처럼 적습니다."}};
+    for (const auto& [condition, message] : cases) {
+        expectError(kHead + condition + ":\n    출력(1)\n", message);
+    }
+}

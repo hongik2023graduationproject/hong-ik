@@ -260,6 +260,8 @@ private:
     std::shared_ptr<Expression> finishComparison(const std::vector<ParticleArgument>& arguments,
         const std::shared_ptr<Expression>& value, size_t valueStart);
     void rejectSymbolInsideEquality(size_t valueStart) const;
+    void adviseBound(const Token& word) const;
+    void adviseEquality(const Token& word) const;
     bool startsComparison() const;
     bool isCallable(const std::string& name) const;
     static bool isLinkingWord(const Token& token);

@@ -1,3 +1,4 @@
+#include "common/josa.h"
 #include "syntax/condition_words.h"
 #include "syntax/parse_error.h"
 #include "syntax/parser.h"
@@ -59,7 +60,37 @@ namespace {
         call->arguments = std::move(arguments);
         return call;
     }
+
+    // '크거나 같다'는 '이상'으로 적습니다. (예: 체력이 5 이상이라면:)
+    ParseError adviceAt(const Token& at, const string& written, const string& word) {
+        return ParseError("[줄 " + to_string(at.line) + "] '" + written + "'는 " + withJosa("'" + word + "'", "으로", "로")
+                              + " 적습니다. (예: 체력이 5 " + withJosa(word, "이라면", "라면") + ":)",
+            at.line, at.column, at.endColumn);
+    }
 } // namespace
+
+// '5 이상이 아니라면'의 '이상이'
+void Parser::adviseBound(const Token& word) const {
+    if (next_next_token == nullptr || next_next_token->text != "아니라면") {
+        return;
+    }
+    constexpr pair<const char*, const char*> opposites[] = {
+        {"이상이", "미만"}, {"이하가", "초과"}, {"초과가", "이하"}, {"미만이", "이상"}};
+    for (const auto& [written, instead] : opposites) {
+        if (word.text == written) {
+            throw adviceAt(word, string(written) + " 아니다", instead);
+        }
+    }
+}
+
+// '체력이 10과 같다면'의 '같다면'
+void Parser::adviseEquality(const Token& word) const {
+    if (readsCondition_ && word.text.starts_with("같") && !isCallable(word.text)) {
+        throw ParseError("[줄 " + to_string(word.line)
+                             + "] '같다'는 값에 바로 '이라면'을 붙입니다. (예: 체력이 10이라면:)",
+            word.line, word.column, word.endColumn);
+    }
+}
 
 bool Parser::isLinkingWord(const Token& token) {
     return isLogical(token.type) && (token.text == "이고" || token.text == "이거나");
@@ -147,9 +178,15 @@ shared_ptr<Expression> Parser::finishComparison(
         }
         if (const auto comparison = condition::size(next_token->text)) {
             setNextToken();
+            if (next_token != nullptr && isLinkingWord(*next_token) && next_next_token != nullptr
+                && next_next_token->text.starts_with("같")) {
+                const bool larger = comparison->op == TokenType::GREATER_THAN;
+                throw adviceAt(*current_token, larger ? "크거나 같다" : "작거나 같다", larger ? "이상" : "이하");
+            }
             auto result = compare(*current_token, *comparison, subject, value);
             return current_token->text.ends_with("지 않다면") ? negated(*current_token, std::move(result)) : result;
         }
+        adviseBound(*next_token);
         return nullptr;
     }
 
