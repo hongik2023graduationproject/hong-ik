@@ -182,7 +182,7 @@ public:
             if (i > 0) {
                 s += ", ";
             }
-            s += parameterTypes[i]->text + " " + parameters[i]->name;
+            s += (parameterTypes[i] ? parameterTypes[i]->text + " " : "") + parameters[i]->name;
         }
         s += ") ";
         if (body) {
