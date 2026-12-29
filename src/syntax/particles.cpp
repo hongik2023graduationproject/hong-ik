@@ -91,16 +91,6 @@ namespace {
         return true;
     }
 
-    // 앞에 '-'가 붙을 수 있는 수 리터럴에서 숫자 토큰의 위치
-    optional<size_t> numberAt(const TokenList& tokens, size_t pos) {
-        const size_t digits = pos + (pos < tokens.size() && tokens[pos]->type == TokenType::MINUS ? 1 : 0);
-        if (digits < tokens.size()
-            && (tokens[digits]->type == TokenType::INTEGER || tokens[digits]->type == TokenType::FLOAT)) {
-            return digits;
-        }
-        return nullopt;
-    }
-
     void checkParticle(const Token& stem, const Token& ending) {
         if (stem.type == TokenType::IDENTIFIER && !stem.text.empty() && !fits(stem.text, ending.text)) {
             throw ParseError("[줄 " + to_string(ending.line) + "] '" + stem.text + "' 뒤의 조사 '"
@@ -702,10 +692,22 @@ namespace {
             return pos;
         }
 
-        // 수 리터럴이나 변수·필드가 끝나는 위치
-        size_t amountEnd(size_t start, size_t end) const {
-            const auto number = numberAt(words, start);
-            return number ? *number + 1 : targetEnd(start, end);
+        // 괄호 밖에 조사나 논리 연산자가 없는 식인지. '의'는 조사 토큰이 아니다.
+        bool isAmount(size_t start, size_t end) const {
+            int depth = 0;
+            for (size_t i = start; i < end; i++) {
+                const auto type = words[i]->type;
+                if (type == TokenType::LPAREN || type == TokenType::LBRACKET || type == TokenType::LBRACE) {
+                    depth++;
+                } else if (type == TokenType::RPAREN || type == TokenType::RBRACKET || type == TokenType::RBRACE) {
+                    depth--;
+                } else if (depth == 0
+                           && (type == TokenType::조사 || type == TokenType::LOGICAL_AND
+                               || type == TokenType::LOGICAL_OR)) {
+                    return false;
+                }
+            }
+            return start < end;
         }
 
         bool rewrite(size_t start, size_t end, TokenList& out) const {
@@ -749,7 +751,7 @@ namespace {
             }
             const size_t value = role + 1;
             const size_t limit = verb - (attached ? 0 : 1);
-            if (value >= limit || words[value]->type == TokenType::MINUS || amountEnd(value, limit) != limit) {
+            if (!isAmount(value, limit)) {
                 return false;
             }
             TokenList amount(words.begin() + value, words.begin() + limit);

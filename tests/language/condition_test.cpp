@@ -96,3 +96,10 @@ TEST(ConditionTest, UnsupportedWordsShowTheRightSentence) {
         expectError(kHead + condition + ":\n    출력(1)\n", message);
     }
 }
+
+TEST(QuantityExpressionTest, AmountsMayBeExpressions) {
+    expectSameOutputOnBoth(kHead + "체력을 힘 * 2만큼 줄인다\n출력(체력)\n체력을 (힘 + 1)만큼 늘린다\n출력(체력)\n"
+                                   "체력을 명단의 길이만큼 늘린다\n출력(체력)\n체력을 -3만큼 줄인다\n출력(체력)\n",
+        "6\n9\n10\n13\n");
+    expectError(kHead + "체력을 이름을 출력만큼 줄인다\n", "[6행] 에러");
+}
