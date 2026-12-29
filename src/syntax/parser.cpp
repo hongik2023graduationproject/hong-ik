@@ -8,8 +8,9 @@
 using namespace std;
 
 shared_ptr<Program> Parser::Parsing(const std::vector<std::shared_ptr<Token>>& tokens) {
-    names_->collect(tokens, readImport_);
-    this->tokens = particles::separate(tokens, *names_);
+    const auto normalized = particles::normalizeDeclarations(tokens);
+    names_->collect(normalized, readImport_);
+    this->tokens = particles::separate(normalized, *names_);
     initialization();
 
     while (current_read_position < static_cast<long long>(this->tokens.size())) {

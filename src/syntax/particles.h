@@ -41,6 +41,8 @@ private:
 
 namespace particles {
 
+    TokenList normalizeDeclarations(const TokenList& source);
+
     // 같은 조사의 두 꼴을 하나로 모은다: 를 → 을, 으로 → 로, 과 → 와. 조사가 아니면 빈 문자열
     std::string canonical(const std::string& text);
 
