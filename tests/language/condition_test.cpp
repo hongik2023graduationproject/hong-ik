@@ -1,0 +1,85 @@
+// 한국어 조건 문장: 만약과 반복 … 동안의 조건
+#include "run_source_helper.h"
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace test_helper;
+
+namespace {
+    void expectError(const std::string& source, const std::string& message) {
+        for (const bool useVM : {true, false}) {
+            const auto result = runSourceFile(source, useVM, TypeCheckMode::Off);
+            EXPECT_NE(result.output.find(message), std::string::npos) << source << "\n→ " << result.output;
+        }
+    }
+
+    const std::string kHead = "정수 체력 = 10\n정수 힘 = 2\n논리 회원 = 참\n배열 명단 = [\"영희\"]\n문자 이름 = \"영희\"\n";
+
+    void expectConditions(const std::vector<std::pair<std::string, bool>>& cases) {
+        for (const auto& [condition, holds] : cases) {
+            expectSameOutputOnBoth(kHead + condition + ":\n    출력(\"예\")\n아니면:\n    출력(\"아니오\")\n",
+                holds ? "예\n" : "아니오\n");
+        }
+    }
+} // namespace
+
+TEST(ConditionTest, SingleComparisons) {
+    expectConditions({{"체력이 10 이상이라면", true}, {"체력이 10 초과라면", false}, {"체력이 힘 * 5 이하라면", true},
+        {"명단의 길이가 1 이상이라면", true}, {"체력이 힘 * 2보다 크다면", true}, {"체력이 10보다 작지 않다면", true},
+        {"체력이 -5보다 작다면", false}, {"체력이 10이라면", true}, {"체력이 10이 아니라면", false},
+        {"이름이 \"영희\"라면", true}, {"회원이라면", true}, {"회원이 아니라면", false}, {"명단에 이름이 있다면", true},
+        {"명단에 \"철수\"가 없다면", true}, {"체력 > 5 라면", true}, {"만약 체력이 10이라면", true}, {"체력이 힘이라면", false},
+        {"체력이 -힘보다 크다면", true}});
+}
+
+TEST(ConditionTest, LoopsReadTheSameWords) {
+    expectSameOutputOnBoth(kHead + "체력이 9 이상인 동안:\n    체력 -= 1\n출력(체력)\n"
+                                   "체력이 5보다 큰 동안:\n    체력 -= 1\n출력(체력)\n"
+                                   "회원인 동안:\n    회원 = 거짓\n출력(회원)\n", "8\n5\n거짓\n");
+}
+
+TEST(ConditionTest, NamesAndFunctionsWin) {
+    expectSameOutputOnBoth("정수 이상 = 3\n정수 높이 = 3\n논리 깊이 = 참\n"
+                           "만약 높이 >= 이상이라면:\n    출력(1)\n높이가 9 이상이라면:\n    출력(2)\n"
+                           "깊이라면:\n    출력(3)\n높이가 높이라면:\n    출력(4)\n", "1\n3\n4\n");
+    expectSameOutputOnBoth("함수 있다(정수 값 이) -> 논리:\n    리턴 거짓\n정수 체력 = 1\n"
+                           "만약 체력이 있다 라면:\n    출력(1)\n아니면:\n    출력(2)\n", "2\n");
+    expectConditions({{"만약 명단에 이름이 포함이라면", true}, {"만약 이름이 \"영\"으로 시작확인이라면", true},
+        {"만약 이름 == \"체력이 5 이상이라면:\" 라면", false}});
+}
+
+TEST(ConditionTest, ElseIfNeedsNoIfWord) {
+    expectSameOutputOnBoth(kHead + "체력 > 50 라면:\n    출력(1)\n아니면 체력 > 5 라면:\n    출력(2)\n", "2\n");
+    expectSameOutputOnBoth(kHead + "체력이 5라면:\n    출력(1)\n아니면 회원이 아니라면:\n    출력(2)\n"
+                                   "아니면 체력이 10이라면:\n    출력(3)\n", "3\n");
+}
+
+TEST(ConditionTest, LinkedComparisons) {
+    expectConditions({{"체력이 5보다 크고 힘이 1보다 크다면", true}, {"체력이 5보다 크고 회원이라면", true},
+        {"체력이 10이고 힘이 3이라면", false}, {"체력이 3이거나 힘이 2라면", true},
+        {"명단에 이름이 있고 회원이 아니라면", false}, {"명단에 이름이 없거나 회원이라면", true},
+        {"회원이고 체력이 5 이상이고 힘이 1 이상이라면", true}, {"체력이 10이 아니고 회원이라면", false},
+        {"체력이 5 이상 그리고 회원 라면", true}, {"참 그리고 체력이 10이라면", true},
+        // 이고가 이거나보다 먼저 묶인다
+        {"회원이거나 회원이고 체력이 1이라면", true}});
+    expectSameOutputOnBoth(kHead + "체력이 8보다 크고 회원인 동안:\n    체력 -= 1\n출력(체력)\n", "8\n");
+}
+
+TEST(ConditionTest, LinkingKeepsOldMeanings) {
+    // (켜짐 그리고 밝음)을 넘긴다: 거짓이 목록에 있다
+    expectSameOutputOnBoth("논리 켜짐 = 거짓\n논리 밝음 = 참\n배열 목록 = [거짓]\n"
+                           "만약 켜짐 그리고 밝음이 목록에 포함 라면:\n    출력(1)\n아니면:\n    출력(2)\n", "1\n");
+    expectSameOutputOnBoth("정수 높이 = 10\n정수 깊이 = 3\n높이가 깊이보다 크고 높이가 10이라면:\n    출력(1)\n", "1\n");
+    expectSameOutputOnBoth("논리 회원이고 = 참\n만약 회원이고 라면:\n    출력(1)\n", "1\n");
+    expectSameOutputOnBoth("함수 크고(정수 값 이) -> 논리:\n    리턴 참\n정수 체력 = 1\n"
+                           "만약 체력이 크고 라면:\n    출력(1)\n", "1\n");
+}
+
+TEST(ConditionTest, RightSideIsNotEvaluatedWhenDecided) {
+    expectSameOutputOnBoth(kHead + "체력이 1이고 10 / 0이 1이라면:\n    출력(1)\n아니면:\n    출력(2)\n", "2\n");
+}
+
+TEST(ConditionTest, SymbolAfterEqualityIsAnError) {
+    expectError(kHead + "체력이 10 그리고 회원 라면:\n    출력(1)\n", "비교를 이을 때는 '이고'나 '이거나'를 씁니다");
+}

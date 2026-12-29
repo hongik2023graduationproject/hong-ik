@@ -49,6 +49,7 @@ private:
     SourceReader readImport_;
 
     bool readsCondition_ = false; // 만약과 반복 … 동안의 조건
+    bool readsSentenceValue_ = false; // 조사와 조사 사이의 값. '이고'와 '이거나'에서 멈춘다.
 
     // 지금 읽는 문장이 놓인 자리
     int blockDepth_     = 0;
@@ -255,6 +256,13 @@ private:
     bool comparesInWords(const std::vector<ParticleArgument>& arguments, const Token& afterParticle) const;
     std::string methodAdvice(const std::string& name, const std::vector<ParticleArgument>& arguments) const;
     std::shared_ptr<Expression> parseCondition();
+    std::shared_ptr<Expression> parseLinkedClause(Precedence precedence);
+    std::shared_ptr<Expression> finishComparison(const std::vector<ParticleArgument>& arguments,
+        const std::shared_ptr<Expression>& value, size_t valueStart);
+    void rejectSymbolInsideEquality(size_t valueStart) const;
+    bool startsComparison() const;
+    bool isCallable(const std::string& name) const;
+    static bool isLinkingWord(const Token& token);
     std::shared_ptr<Expression> parsePossessive(std::shared_ptr<Expression> owner);
 
     std::shared_ptr<Expression> parseInfixExpression(std::shared_ptr<Expression> left);

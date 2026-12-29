@@ -41,16 +41,29 @@ namespace {
     }
 } // namespace
 
+namespace {
+    // 범위 안에서만 깃발을 바꾼다
+    struct FlagScope {
+        bool& flag;
+        bool outer;
+        FlagScope(bool& flag, bool value) : flag(flag), outer(std::exchange(flag, value)) {}
+        ~FlagScope() {
+            flag = outer;
+        }
+    };
+} // namespace
+
 shared_ptr<Expression> Parser::parseExpression(Precedence precedence) {
     if (precedence != Precedence::LOWEST) {
         auto expression      = parseOperatorExpression(precedence);
         const bool isLogical = precedence == Precedence::LOGICAL_AND || precedence == Precedence::LOGICAL_OR;
-        if (!isLogical || !startsLogicalSentence()) {
+        if (!isLogical || !(startsLogicalSentence() || startsComparison())) {
             return expression;
         }
         joinsSentence_ = true;
         return parseFollowingOperators(parseSentence(std::move(expression)), precedence);
     }
+    const FlagScope newExpression{readsSentenceValue_, false};
     auto expression = parseSentenceValue();
     if (next_token == nullptr || next_token->type != TokenType::조사) {
         return expression;
@@ -153,7 +166,7 @@ shared_ptr<Expression> Parser::parseFollowingOperators(shared_ptr<Expression> ex
     while (next_token != nullptr) {
         auto precIt         = getPrecedence.find(next_token->type);
         Precedence nextPrec = (precIt != getPrecedence.end()) ? precIt->second : Precedence::LOWEST;
-        if (precedence >= nextPrec) {
+        if (precedence >= nextPrec || (readsSentenceValue_ && isLinkingWord(*next_token))) {
             break;
         }
         if (!infixParseFunctions.contains(next_token->type)) {
@@ -204,10 +217,7 @@ namespace {
 
 // 만약 나이가 18보다 크다면, 만약 x가 7이라면: 조건을 한국어 문장으로 적었다. 이/가 뒤에는 함수 이름만 올 수 있다.
 bool Parser::comparesInWords(const vector<ParticleArgument>& arguments, const Token& afterParticle) const {
-    const bool isFunction = names_->functions.contains(afterParticle.text)
-                         || names_->methods.contains(afterParticle.text)
-                         || particles::exampleCalls().contains(afterParticle.text);
-    return readsCondition_ && arguments.size() == 1 && !isFunction
+    return readsCondition_ && arguments.size() == 1 && !isCallable(afterParticle.text)
         && particles::canonical(arguments[0].particle->text) == "이";
 }
 
@@ -233,9 +243,22 @@ shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
         setNextToken();
         arguments.push_back({current_token, std::move(value)});
         setNextToken();
-        afterParticle       = current_token;
-        const bool endsHere = endsLogicalSentence(static_cast<size_t>(current_read_position));
-        value               = endsHere ? parseIdentifierExpression() : parseSentenceValue();
+        afterParticle         = current_token;
+        const auto valueStart = static_cast<size_t>(current_read_position);
+        if (endsLogicalSentence(valueStart)) {
+            value = parseIdentifierExpression();
+        } else {
+            const FlagScope sentenceValue{readsSentenceValue_, true};
+            value = parseSentenceValue();
+        }
+        if (readsCondition_ && particle == "이") {
+            if (auto comparison = finishComparison(arguments, value, valueStart)) {
+                if (++nestedExpressionDepth_ > kMaxExpressionDepth) {
+                    throw ExpressionTooDeepException(*current_token, kMaxExpressionDepth);
+                }
+                return comparison;
+            }
+        }
         if (next_token && next_token->type == TokenType::IDENTIFIER && next_token->text == "결과") {
             auto inner = dynamic_pointer_cast<IdentifierExpression>(value);
             if (inner && resolveVerb(*inner, *names_, VerbForm::Modifier)) {
@@ -454,9 +477,15 @@ shared_ptr<Expression> Parser::parseInfixExpression(shared_ptr<Expression> left)
     if (current_token->type == TokenType::POWER) {
         precedence = static_cast<Precedence>(static_cast<int>(precedence) - 1);
     }
+    const bool linksClauses = isLinkingWord(*current_token);
+    if (linksClauses) {
+        const bool both        = current_token->type == TokenType::LOGICAL_AND;
+        infixExpression->token = make_shared<Token>(*current_token);
+        infixExpression->token->text = both ? "그리고" : "또는";
+    }
     setNextToken();
 
-    infixExpression->right = parseExpression(precedence);
+    infixExpression->right = linksClauses ? parseLinkedClause(precedence) : parseExpression(precedence);
 
     return infixExpression;
 }

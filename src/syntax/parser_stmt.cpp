@@ -548,17 +548,6 @@ shared_ptr<IfStatement> Parser::parseIfHead() {
     return statement;
 }
 
-shared_ptr<Expression> Parser::parseCondition() {
-    struct ConditionScope {
-        bool& reads;
-        ~ConditionScope() {
-            reads = false;
-        }
-    } scope{readsCondition_};
-    readsCondition_ = true;
-    return parseExpression(Precedence::LOWEST);
-}
-
 // 반복 조건 동안:
 shared_ptr<WhileStatement> Parser::parseWhileStatement() {
     auto statement  = make_shared<WhileStatement>();
