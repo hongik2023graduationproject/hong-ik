@@ -359,8 +359,12 @@ shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
             }
         }
     }
-    auto call = static_pointer_cast<CallExpression>(callWithParticles(function, arguments));
-    call->ending = ending;
+    auto call = callWithParticles(function, arguments);
+    if (auto* method = dynamic_cast<MethodCallExpression*>(call.get())) {
+        method->ending = ending;
+    } else {
+        static_cast<CallExpression&>(*call).ending = ending;
+    }
     return call;
 }
 
@@ -392,6 +396,41 @@ namespace {
                 || dynamic_cast<const MemberAccessExpression*>(&expression));
     }
 } // namespace
+
+// 저금에 3을 입금한다, 저금을 비운다. 받는 객체를 정할 수 없으면 nullptr
+shared_ptr<Expression> Parser::callMethod(
+    const Token& verb, const string& name, const vector<ParticleArgument>& arguments) const {
+    const bool takesArguments = names_->methods.at(name);
+    if (names_->functionVariables.contains(name) || arguments.size() != (takesArguments ? 2 : 1)) {
+        return nullptr;
+    }
+    const auto takes = [&](const ParticleArgument& argument, const string& particle) {
+        return particles::canonical(argument.particle->text) == particle;
+    };
+    auto receiver = arguments.end();
+    for (const char* particle : {"이", "에게", "에", "에서"}) {
+        if (receiver == arguments.end()) {
+            receiver = ranges::find_if(arguments, [&](const auto& argument) { return takes(argument, particle); });
+        }
+    }
+    if (!takesArguments && takes(arguments[0], "을")) {
+        receiver = arguments.begin();
+    }
+    if (receiver == arguments.end()) {
+        return nullptr;
+    }
+    auto call    = make_shared<MethodCallExpression>();
+    call->line   = verb.line;
+    call->object = receiver->value;
+    call->method = name;
+    call->verb   = make_shared<Token>(verb);
+    for (auto argument = arguments.begin(); argument != arguments.end(); ++argument) {
+        if (argument != receiver) {
+            call->arguments.push_back(argument->value);
+        }
+    }
+    return call;
+}
 
 // 메서드를 조사로 부른 문장에 보여 줄 말: 통장에 500을 입금 → 통장.입금(500)
 string Parser::methodAdvice(const string& name, const vector<ParticleArgument>& arguments) const {
@@ -437,6 +476,9 @@ shared_ptr<Expression> Parser::callWithParticles(
     const bool namesMethod =
         found == names_->functions.end() && names_->methods.contains(name) && !particles::exampleCalls().contains(name);
     if (namesMethod) {
+        if (auto method = callMethod(*function->token, name, arguments)) {
+            return method;
+        }
         const bool mayBeFunction = arguments.size() == 1 && particles::canonical(arguments[0].particle->text) == "을";
         if (!mayBeFunction) {
             throw particleError(*function->token, methodAdvice(name, arguments));

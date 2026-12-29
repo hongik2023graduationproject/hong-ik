@@ -8,6 +8,8 @@
 #include "syntax/keywords.h"
 #include "syntax/lexer.h"
 #include "syntax/parse_error.h"
+#include "syntax/token_split.h"
+#include "syntax/word_order.h"
 #include <algorithm>
 #include <array>
 #include <optional>
@@ -107,20 +109,6 @@ namespace {
                 + ending.text + "'가 받침에 맞지 않습니다. " + particles::describe(particles::canonical(ending.text))
                 + " 중 받침에 맞는 꼴을 쓰세요.", ending.line, ending.column, ending.endColumn);
         }
-    }
-
-    shared_ptr<Token> wordToken(const Token& source, const string& text, long long column, long long endColumn) {
-        const auto keyword = keywords().find(text);
-        const auto type    = keyword == keywords().end() ? TokenType::IDENTIFIER : keyword->second;
-        return make_shared<Token>(Token{type, text, source.line, column, endColumn});
-    }
-
-    // 낱말을 앞말과 뒷말로 나눈다
-    pair<shared_ptr<Token>, shared_ptr<Token>> split(const Token& word, const string& ending, TokenType endingType) {
-        const long long middle = word.endColumn - static_cast<long long>(utf8::toCodePoints(ending).size());
-        auto stem = wordToken(word, word.text.substr(0, word.text.size() - ending.size()), word.column, middle);
-        auto tail = make_shared<Token>(Token{endingType, ending, word.line, middle, word.endColumn});
-        return {std::move(stem), std::move(tail)};
     }
 
     // ── 조건 문장의 비교 낱말 ───────────────────────────────────────────────────────────────
@@ -892,7 +880,47 @@ namespace {
             return start < end;
         }
 
+        // 3을 돌려준다, 값을 생산한다, 중단한다
+        bool rewriteControl(size_t start, size_t end, TokenList& out) const {
+            struct Control {
+                const char* verb;
+                TokenType type;
+                const char* keyword;
+                bool takesValue;
+                bool standsAlone;
+            };
+            static constexpr array<Control, 4> kControls = {{{"돌려준다", TokenType::리턴, "리턴", true, true},
+                {"생산한다", TokenType::생산, "생산", true, false}, {"중단한다", TokenType::중단, "중단", false, true},
+                {"계속한다", TokenType::계속, "계속", false, true}}};
+            const auto& verb = words[end - 1];
+            const auto found = ranges::find_if(kControls, [&](const Control& each) { return verb->text == each.verb; });
+            if (found == kControls.end() || verb->type != TokenType::IDENTIFIER || names.declared.contains(verb->text)
+                || names.functions.contains(verb->text) || names.originals[0].contains(verb->text)) {
+                return false;
+            }
+            const bool alone     = end - start == 1 && found->standsAlone;
+            const bool withValue = found->takesValue && end - start > 2 && words[end - 2]->type == TokenType::조사
+                                && particles::canonical(words[end - 2]->text) == "을";
+            if (!alone && !withValue) {
+                return false;
+            }
+            auto keyword  = make_shared<Token>(*verb);
+            keyword->type = found->type;
+            keyword->text = found->keyword;
+            out.push_back(std::move(keyword));
+            if (withValue) {
+                out.insert(out.end(), words.begin() + start, words.begin() + end - 2);
+            }
+            auto ending  = make_shared<Token>(*verb);
+            ending->type = TokenType::어미;
+            out.push_back(std::move(ending));
+            return true;
+        }
+
         bool rewrite(size_t start, size_t end, TokenList& out) const {
+            if (rewriteControl(start, end, out)) {
+                return true;
+            }
             if (end - start < 4) {
                 return false;
             }
@@ -1018,6 +1046,19 @@ void KnownNames::collect(const TokenList& tokens, const SourceReader& readImport
             add(name, forms);
         }
     }
+    // 메서드도 활용한다: 입금 → 입금한다, 비우기 → 비운다. 같은 꼴의 함수가 있으면 비켜선다
+    for (const auto& [name, takesArguments] : methods) {
+        const bool isNoun = name.ends_with("기") && name != "기";
+        const auto verb   = name.ends_with("다") ? name
+                          : isNoun ? name.substr(0, name.size() - string("기").size()) + "다" : name + "하다";
+        if (verb == "다" || !endings::isSyllable(utf8::toCodePoints(verb.substr(0, verb.size() - string("다").size())).back())) {
+            continue;
+        }
+        const auto forms = conjugation::regular(Token{TokenType::IDENTIFIER, verb, 0});
+        for (size_t i = 0; i < forms.size(); ++i) {
+            originals[i].emplace(forms[i], name);
+        }
+    }
 }
 
 void KnownNames::collectImports(const TokenList& tokens, const SourceReader& readImport, unordered_set<string>& seen) {
@@ -1073,6 +1114,9 @@ void KnownNames::collectDeclared(const TokenList& tokens) {
             declared.insert(name);
         }
 
+        if (previous == TokenType::함수 && next != TokenType::LPAREN) {
+            functionVariables.insert(name);
+        }
         const bool isMethod = !classBodies.empty() && classBodies.back() == depth && previous == TokenType::함수
                            && next == TokenType::LPAREN;
         if (typed && !isMethod) {
@@ -1220,7 +1264,8 @@ namespace particles {
 
     // 함수 (타입 이름)조사 ... 동사 → 함수 동사(타입 이름 조사, ...)
     // 매개변수 수집과 파싱에서 같은 표기를 사용한다. 원본 토큰은 변경하지 않는다.
-    TokenList normalizeDeclarations(const TokenList& source, TokenList* topics) {
+    TokenList normalizeDeclarations(const TokenList& input, TokenList* topics) {
+        const TokenList source = word_order::loopsFirst(input);
         TokenList result;
         result.reserve(source.size());
         const auto at = [&](size_t i) {

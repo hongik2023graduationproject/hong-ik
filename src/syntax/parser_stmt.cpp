@@ -17,7 +17,7 @@ shared_ptr<Statement> Parser::parseLeaveLoopStatement() {
     auto statement     = make_shared<LeaveLoopStatement>();
     statement->line    = keyword->line;
     setNextToken();
-    skipToken(TokenType::NEW_LINE);
+    finishSentence(*statement);
     if (loopDepth_ == 0) {
         rejectPlacement(*keyword, withJosa("'" + keyword->text + "'", "은", "는") + " 반복문 안에서만 쓸 수 있습니다.");
     }
@@ -351,12 +351,17 @@ shared_ptr<Statement> Parser::parseAssignment(const shared_ptr<Expression>& targ
     auto statement  = makeAssignment(target, op->type == TokenType::ASSIGN ? nullptr : op, value);
     statement->line = line;
     setNextToken();
+    finishSentence(*statement);
+    return statement;
+}
+
+// 한국어 문장의 서술어가 있으면 담고 줄을 마친다
+void Parser::finishSentence(Statement& statement) {
     if (current_token != nullptr && current_token->type == TokenType::어미) {
-        statement->ending = current_token;
+        statement.ending = current_token;
         setNextToken();
     }
     skipToken(TokenType::NEW_LINE);
-    return statement;
 }
 
 void Parser::checkAssignable(const Expression& target, const Token& op) {
@@ -436,18 +441,19 @@ shared_ptr<ReturnStatement> Parser::parseReturnStatement() {
     skipToken(TokenType::리턴);
     auto statement  = make_shared<ReturnStatement>();
     statement->line = startLine;
-    if (current_token != nullptr && current_token->type == TokenType::NEW_LINE) {
+    if (current_token != nullptr
+        && (current_token->type == TokenType::NEW_LINE || current_token->type == TokenType::어미)) {
         auto nothing          = make_shared<NullLiteral>();
         nothing->line         = startLine;
         nothing->token        = current_token;
         statement->expression = nothing;
-        skipToken(TokenType::NEW_LINE);
+        finishSentence(*statement);
         return statement;
     }
     const auto value      = current_token;
     statement->expression = parseExpression(Precedence::LOWEST);
     setNextToken();
-    skipToken(TokenType::NEW_LINE);
+    finishSentence(*statement);
     if (inConstructor_) {
         rejectPlacement(*value, "생성자는 값을 돌려줄 수 없습니다. '리턴'만 씁니다.");
     }
@@ -1073,6 +1079,6 @@ shared_ptr<YieldStatement> Parser::parseYieldStatement() {
     statement->line       = startLine;
     statement->expression = parseExpression(Precedence::LOWEST);
     setNextToken();
-    skipToken(TokenType::NEW_LINE);
+    finishSentence(*statement);
     return statement;
 }

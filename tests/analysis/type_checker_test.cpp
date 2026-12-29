@@ -1428,18 +1428,19 @@ namespace {
 } // namespace
 
 TEST(ParticleMethodCheckTest, UnknownFunctionThatIsAMethodShowsTheCall) {
-    const std::string piggyBank = "클래스 통장:\n    정수 잔액 = 7\n    함수 비우기():\n        자기.잔액 = 0\n통장 철수 = 통장()\n"
-                                  "정수 수 = 3\n";
-    expectMessage(piggyBank + "철수를 비우기\n", "TC006", "'비우기'는 메서드라서 점과 괄호로 부릅니다. (예: 철수.비우기())");
-    expectMessage(piggyBank + "수를 비우기\n", "TC006", "'비우기'를 찾을 수 없습니다.");
+    const std::string piggyBank = "클래스 통장:\n    정수 잔액 = 7\n    함수 비우기():\n        자기.잔액 = 0\n"
+                                  "    함수 입금(정수 금액):\n        자기.잔액 += 금액\n통장 철수 = 통장()\n정수 수 = 3\n";
+    expectNoWarning(piggyBank + "철수를 비우기\n");
+    expectMessage(piggyBank + "철수를 입금\n", "TC006", "'입금'은 메서드라서 점과 괄호로 부릅니다. (예: 철수.입금(…))");
+    expectMessage(piggyBank + "수를 입금\n", "TC006", "'입금'을 찾을 수 없습니다.");
     expectNoWarning(piggyBank + "함수 비우기(통장 것):\n    출력(것.잔액)\n철수를 비우기\n");
 }
 
 // 깨지면: 메서드인지 살펴보느라 앞말의 경고가 두 번 나온다.
 TEST(ParticleMethodCheckTest, WarningsAboutTheOwnerAppearOnce) {
     TypeChecker tc;
-    const auto result = checkSource(tc, "클래스 통장:\n    정수 잔액 = 7\n    함수 비우기():\n        자기.잔액 = 0\n"
-                                        "통장 철수 = 통장()\n철수.짝을 비우기\n");
+    const auto result = checkSource(tc, "클래스 통장:\n    정수 잔액 = 7\n    함수 입금(정수 금액):\n        자기.잔액 += 금액\n"
+                                        "통장 철수 = 통장()\n철수.짝을 입금\n");
     ASSERT_EQ(result.diagnostics.size(), 2u);
     EXPECT_EQ(result.diagnostics[0].code, "TC006");
     EXPECT_EQ(result.diagnostics[1].code, "TC201");

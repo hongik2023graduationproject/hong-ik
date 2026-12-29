@@ -13,6 +13,10 @@ namespace verb_chain {
             return {statement.ending->text.ends_with("다") ? Ending::Final : Ending::Link, statement.ending.get()};
         }
         const auto* expr = dynamic_cast<const ExpressionStatement*>(&statement);
+        const auto* method = expr ? dynamic_cast<const MethodCallExpression*>(expr->expression.get()) : nullptr;
+        if (method && method->verb) {
+            return {method->ending, method->verb.get()};
+        }
         const auto* call = expr ? dynamic_cast<const CallExpression*>(expr->expression.get()) : nullptr;
         if (!call || call->ending == Ending::None) {
             return {Ending::None, nullptr};
