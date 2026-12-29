@@ -150,6 +150,7 @@ private:
     void opInterpolate();
     void opAssertBool();
     void opRangeCheck();
+    void opBoundCheck();
     void opTypeCheck();
     void opDeclCheck();
     void opRangePartCheck();

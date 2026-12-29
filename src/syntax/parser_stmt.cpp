@@ -3,6 +3,7 @@
 #include "syntax/parse_error.h"
 #include "syntax/parser.h"
 #include "syntax/conjugation.h"
+#include "syntax/condition_words.h"
 #include "syntax/verb_chain.h"
 #include <algorithm>
 #include <stdexcept>
@@ -318,7 +319,8 @@ shared_ptr<Expression> Parser::parseUnpackedValue(const vector<shared_ptr<Unpack
 shared_ptr<Statement> Parser::parseExpressionStatement() {
     const long long line = current_token->line;
     readsStatement_      = true;
-    auto expression      = parseExpression(Precedence::LOWEST);
+    const auto verb      = parseVerbAlone();
+    auto expression      = verb ? verb : parseExpression(Precedence::LOWEST);
     readsStatement_      = false;
 
     if (next_token != nullptr && (next_token->type == TokenType::ASSIGN || isCompoundAssignToken(next_token->type))) {
@@ -349,6 +351,10 @@ shared_ptr<Statement> Parser::parseAssignment(const shared_ptr<Expression>& targ
     auto statement  = makeAssignment(target, op->type == TokenType::ASSIGN ? nullptr : op, value);
     statement->line = line;
     setNextToken();
+    if (current_token != nullptr && current_token->type == TokenType::어미) {
+        statement->ending = current_token;
+        setNextToken();
+    }
     skipToken(TokenType::NEW_LINE);
     return statement;
 }
@@ -808,6 +814,18 @@ shared_ptr<MatchStatement> Parser::parseMatchStatement() {
             } else {
                 caseValue = parseExpression(Precedence::LOWEST);
                 setNextToken();
+
+                // 경계 패턴: 경우 5 이상:
+                if (const auto bound = current_token == nullptr || current_token->type != TokenType::IDENTIFIER
+                                         ? nullopt : condition::bound(current_token->text)) {
+                    auto boundPattern   = std::make_shared<BoundPatternExpression>();
+                    boundPattern->line  = current_token->line;
+                    boundPattern->op    = bound->op;
+                    boundPattern->word  = current_token->text;
+                    boundPattern->value = caseValue;
+                    caseValue           = boundPattern;
+                    setNextToken();
+                }
 
                 // 범위 패턴: 경우 1~5:
                 if (current_token != nullptr && current_token->type == TokenType::TILDE) {

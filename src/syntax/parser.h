@@ -166,7 +166,7 @@ private:
         {TokenType::LPAREN, &Parser::parseGroupedExpression},
         {TokenType::MINUS, &Parser::parsePrefixExpression},
         {TokenType::BANG, &Parser::parsePrefixExpression},
-        {TokenType::IDENTIFIER, &Parser::parseIdentifierExpression},
+        {TokenType::IDENTIFIER, &Parser::parseNameOrResult},
         {TokenType::자기, &Parser::parseSelfExpression},
         {TokenType::부모, &Parser::parseParentExpression},
         {TokenType::INTEGER, &Parser::parseIntegerLiteral},
@@ -294,6 +294,9 @@ private:
     std::shared_ptr<Expression> parseGroupedExpression();
 
     std::shared_ptr<Expression> parseIdentifierExpression();
+    std::shared_ptr<Expression> parseNameOrResult();
+    std::shared_ptr<CallExpression> callWithoutArguments(const Token& word, VerbForm form) const;
+    std::shared_ptr<CallExpression> parseVerbAlone();
 
     std::shared_ptr<Expression> parseSelfExpression();
 

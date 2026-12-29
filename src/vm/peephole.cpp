@@ -37,6 +37,7 @@ namespace {
             return 2;
         case OpCode::OP_SLICE:
         case OpCode::OP_RANGE_PART_CHECK:
+        case OpCode::OP_BOUND_CHECK:
             return 1;
         case OpCode::OP_CALL:
         case OpCode::OP_CALL_WITH_PARTICLES:

@@ -250,6 +250,7 @@ else()
             tests/language/boundary_test.cpp
             tests/language/expression_depth_test.cpp
             tests/language/else_if_test.cpp
+            tests/language/ending_test.cpp
             tests/language/control_flow_test.cpp
             tests/language/class_test.cpp
             tests/language/function_test.cpp

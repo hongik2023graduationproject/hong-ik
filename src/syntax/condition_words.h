@@ -1,9 +1,11 @@
 #pragma once
 
+#include "syntax/endings.h"
 #include "syntax/token_type.h"
 #include <array>
 #include <optional>
 #include <string>
+#include <utility>
 
 // 조건 문장의 비교 낱말. 토큰 단계(particles.cpp)가 활용한 꼴에서 어미를 떼어 '…다면' 꼴 하나로 남기고,
 // 파서(parser_condition.cpp)가 그 꼴을 읽는다.
@@ -42,23 +44,37 @@ namespace condition {
         return std::nullopt;
     }
 
-    // 한 서술어의 네 꼴. 쓸 수 없는 꼴은 빈 문자열이다.
+    // 조건을 마치는 서술어. 어미는 endings.h의 규칙으로 붙인다.
     struct Predicate {
-        const char* plain; // 크다면:
-        const char* conjunctive; // 크고
-        const char* disjunctive; // 크거나
-        const char* adnominal; // 큰 동안
+        std::string plain; // 크다면. 파서가 읽는 꼴이다
+        endings::Forms forms;
+
+        // '있는 동안'처럼 '는'을 붙이는 서술어면 takesNeun
+        Predicate(std::string plain, const std::string& stem, bool takesNeun = false)
+            : plain(std::move(plain)), forms(endings::of(stem)) {
+            if (takesNeun) {
+                forms.modifier = stem + "는";
+            }
+        }
+
+        bool has(const std::string& word) const {
+            return word == plain || word == forms.when || word == forms.link || word == forms.either
+                || word == forms.modifier;
+        }
     };
 
-    inline constexpr std::array<Predicate, 8> kPredicates = {{
-        {"크다면", "크고", "크거나", "큰"},
-        {"작다면", "작고", "작거나", "작은"},
-        {"있다면", "있고", "있거나", ""},
-        {"없다면", "없고", "없거나", ""},
-        {"존재한다면", "", "", ""},
-        {"아니라면", "아니고", "아니거나", "아닌"},
-        {"않다면", "않고", "않거나", "않은"},
-        {"않는다면", "", "", ""},
-    }};
+    inline const std::array<Predicate, 8>& predicates() {
+        static const std::array<Predicate, 8> kPredicates = {{
+            {"크다면", "크"},
+            {"작다면", "작"},
+            {"있다면", "있", true},
+            {"없다면", "없", true},
+            {"존재한다면", "존재하", true},
+            {"아니라면", "아니"},
+            {"않다면", "않"},
+            {"않는다면", "않", true},
+        }};
+        return kPredicates;
+    }
 
 } // namespace condition
