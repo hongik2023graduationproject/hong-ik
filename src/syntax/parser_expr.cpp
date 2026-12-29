@@ -180,6 +180,26 @@ namespace {
     ParseError particleError(const Token& at, const string& message) {
         return ParseError("[줄 " + to_string(at.line) + "] " + message, at.line, at.column, at.endColumn);
     }
+    // 선언된 이름을 우선하며, 활용형은 호출 위치에서만 원래 함수로 해석한다.
+    bool resolveVerb(IdentifierExpression& function, const KnownNames& names, VerbForm kind) {
+        const auto& form = function.name;
+        if (names.declared.contains(form) || names.functions.contains(form)) {
+            return false;
+        }
+        const auto& index = names.originals[static_cast<size_t>(kind)];
+        const auto found = index.find(form);
+        if (found == index.end()) {
+            return false;
+        }
+        const bool both = kind != VerbForm::Modifier
+            && names.originals[0].contains(form) && names.originals[1].contains(form);
+        if (both || found->second.empty()) {
+            throw particleError(*function.token,
+                "'" + form + "'의 원래 이름이 모호합니다. 함수 기본형에 괄호를 붙여 호출하세요.");
+        }
+        function.name = found->second;
+        return true;
+    }
 } // namespace
 
 // 만약 나이가 18보다 크다면, 만약 x가 7이라면: 조건을 한국어 문장으로 적었다. 이/가 뒤에는 함수 이름만 올 수 있다.
@@ -216,6 +236,21 @@ shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
         afterParticle       = current_token;
         const bool endsHere = endsLogicalSentence(static_cast<size_t>(current_read_position));
         value               = endsHere ? parseIdentifierExpression() : parseSentenceValue();
+        if (next_token && next_token->type == TokenType::IDENTIFIER && next_token->text == "결과") {
+            auto inner = dynamic_pointer_cast<IdentifierExpression>(value);
+            if (inner && resolveVerb(*inner, *names_, VerbForm::Modifier)) {
+                if (++nestedExpressionDepth_ > kMaxExpressionDepth) {
+                    throw ExpressionTooDeepException(*current_token, kMaxExpressionDepth);
+                }
+                value = callWithParticles(inner, arguments);
+                arguments.clear();
+                setNextToken(); // 결과 뒤의 조사는 바깥 호출에 속한다.
+                value = parseFollowingOperators(std::move(value), Precedence::LOWEST);
+                if (!next_token || next_token->type != TokenType::조사) {
+                    return value;
+                }
+            }
+        }
     }
 
     if (dynamic_cast<CallExpression*>(value.get()) || dynamic_cast<MethodCallExpression*>(value.get())) {
@@ -233,26 +268,24 @@ shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
     if (++nestedExpressionDepth_ > kMaxExpressionDepth) {
         throw ExpressionTooDeepException(*current_token, kMaxExpressionDepth);
     }
-    // 독립 문장의 끝에서만 활용한다. 선언한 전체 이름이 항상 우선한다.
-    const string& form = function->name;
-    const bool atEnd = !next_token || next_token->type == TokenType::NEW_LINE
-        || next_token->type == TokenType::END_OF_FILE || next_token->type == TokenType::END_BLOCK;
-    if (readsStatement_ && expressionNesting_ == 0 && atEnd && form.ends_with("한다") && !names_->declared.contains(form)
-        && !names_->functions.contains(form)) {
-        const string stem = form.substr(0, form.size() - string("한다").size());
-        const string verb = stem + "하다";
-        const bool user = !stem.empty() && names_->functions.contains(verb);
-        const bool builtin = (stem == "출력" || stem == "추가" || stem == "정렬")
-            && !names_->declared.contains(stem);
-        if (user && builtin) {
-            throw particleError(*function->token,
-                "'" + form + "'의 원래 이름이 모호합니다. " + stem + "(...) 또는 " + verb + "(...)로 부르세요.");
-        }
-        if (user || builtin) {
-            function->name = user ? verb : stem;
+    auto ending = CallExpression::Ending::None;
+    if (readsStatement_ && expressionNesting_ == 0) {
+        if (next_token && next_token->type == TokenType::IDENTIFIER && next_token->text == "뒤"
+            && next_next_token && next_next_token->type == TokenType::NEW_LINE
+            && resolveVerb(*function, *names_, VerbForm::Modifier)) {
+            setNextToken();
+            ending = CallExpression::Ending::Link;
+        } else if (next_token && next_token->type == TokenType::NEW_LINE) {
+            if (resolveVerb(*function, *names_, VerbForm::Link)) {
+                ending = CallExpression::Ending::Link;
+            } else if (resolveVerb(*function, *names_, VerbForm::Final) || function->name.ends_with("한다")) {
+                ending = CallExpression::Ending::Final;
+            }
         }
     }
-    return callWithParticles(function, arguments);
+    auto call = static_pointer_cast<CallExpression>(callWithParticles(function, arguments));
+    call->ending = ending;
+    return call;
 }
 
 namespace {

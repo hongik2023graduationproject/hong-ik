@@ -1,4 +1,5 @@
 #include "syntax/particles.h"
+#include "syntax/conjugation.h"
 
 #include "common/josa.h"
 #include "common/similar_name.h"
@@ -441,6 +442,77 @@ namespace {
         }
     };
 
+    // 선언은 이름 수집 전에 읽어야 다음 줄의 '나이가'도 '나이 + 가'로 분리된다.
+    // 단일 리터럴에서만 타입을 결정한다. 객체의 필드는 이미 선언되어 있으므로 대입한다.
+    bool readTopic(const TokenList& source, size_t& start, TokenList& result) {
+        const auto at = [&](size_t i) {
+            return i < source.size() ? source[i]->type : TokenType::END_OF_FILE;
+        };
+        if (at(start) != TokenType::IDENTIFIER) {
+            return false;
+        }
+        const bool field = source[start]->text.ends_with("의") && at(start + 1) == TokenType::IDENTIFIER;
+        const size_t topic = start + (field ? 1 : 0);
+        const auto& word = *source[topic];
+        if (!word.text.ends_with("은") && !word.text.ends_with("는")) {
+            return false;
+        }
+        const string ending = word.text.ends_with("은") ? "은" : "는";
+        if (word.text == ending) {
+            return false;
+        }
+        auto [name, assign] = split(word, ending, TokenType::ASSIGN);
+        if (name->type != TokenType::IDENTIFIER) {
+            return false;
+        }
+        const size_t begin = topic + 1;
+        const size_t value = begin + (at(begin) == TokenType::MINUS ? 1 : 0);
+        if (value >= source.size()) {
+            return false;
+        }
+        auto literal = source[value];
+        size_t last = value + 1;
+        string type;
+        if (literal->type == TokenType::INTEGER || literal->type == TokenType::FLOAT) {
+            type = literal->type == TokenType::INTEGER ? "정수" : "실수";
+        } else if (begin == value && literal->type == TokenType::STRING) {
+            type = "문자";
+        } else if (begin == value && literal->type == TokenType::IDENTIFIER
+                   && (literal->text == "참이다" || literal->text == "거짓이다")) {
+            literal = split(*literal, "이다", TokenType::IDENTIFIER).first;
+            type = "논리";
+            last = value;
+        } else {
+            return false;
+        }
+        if (last != value && (at(last) != TokenType::IDENTIFIER || source[last]->text != "이다")) {
+            return false;
+        }
+        if (!isLayout(at(last + 1)) && at(last + 1) != TokenType::END_OF_FILE) {
+            return false;
+        }
+        const auto expected = josa(name->text, "은", "는");
+        if (!expected.ends_with(")") && expected != ending) {
+            throw ParseError("[줄 " + to_string(word.line) + "] '" + word.text
+                + "'의 조사가 받침에 맞지 않습니다. 올바른 표기는 '" + name->text + expected + "'입니다.",
+                word.line, assign->column, assign->endColumn);
+        }
+        if (field) {
+            result.push_back(source[start]);
+        } else {
+            result.push_back(wordToken(word, type, word.column, word.column));
+        }
+        assign->text = "=";
+        result.push_back(name);
+        result.push_back(assign);
+        if (begin != value) {
+            result.push_back(source[begin]);
+        }
+        result.push_back(literal);
+        start = last;
+        return true;
+    }
+
     // 조사 분리 뒤 완성된 한 줄만 바꾼다. 산술과 대입은 기존 파서 및 실행기의 의미를 따른다.
     class QuantityReader {
     public:
@@ -458,7 +530,7 @@ namespace {
                 while (i < words.size() && !isLayout(words[i]->type) && words[i]->type != TokenType::END_OF_FILE) {
                     ++i;
                 }
-                if (!rewrite(start, i, result)) {
+                if (!predicate(start, i, result) && !rewrite(start, i, result)) {
                     result.insert(result.end(), words.begin() + start, words.begin() + i);
                 }
             }
@@ -481,6 +553,106 @@ namespace {
             return pos;
         }
 
+        // 완성된 조건 머리만 변환한다. 조건에 들어간 값은 한 번만 평가한다.
+        bool predicate(size_t start, size_t end, TokenList& out) const {
+            if (end - start < 4 || words[end - 1]->type != TokenType::COLON) {
+                return false;
+            }
+            const size_t first = start + (words[start]->type == TokenType::아니면);
+            const size_t subject = first + (words[first]->type == TokenType::만약);
+            const size_t tail = end - 2;
+            if (subject >= tail || words[tail]->type != TokenType::IDENTIFIER) {
+                return false;
+            }
+            const auto& ending = words[tail]->text;
+            const bool negative = ending == "않다면" || ending == "않는다면";
+            const size_t verb = tail - negative;
+            if (verb <= subject || words[verb]->type != TokenType::IDENTIFIER) {
+                return false;
+            }
+            const auto& text = words[verb]->text;
+            const bool greater = text == "크다면" || (text == "크지" && ending == "않다면");
+            const bool less = text == "작다면" || (text == "작지" && ending == "않다면");
+            const bool member = text == "있다면" || text == "없다면";
+            const bool file = text == "존재한다면" || (text == "존재하지" && ending == "않는다면");
+            if ((!greater && !less && !member && !file)
+                || (negative && text != "크지" && text != "작지" && text != "존재하지")) {
+                return false;
+            }
+            const size_t role = file && words[subject]->type == TokenType::STRING
+                ? subject + 1 : targetEnd(subject, verb);
+            const auto hasRole = [&](size_t pos, const char* particle) {
+                return pos < verb && words[pos]->type == TokenType::조사
+                    && particles::canonical(words[pos]->text) == particle;
+            };
+            if (role == subject || !hasRole(role, member ? "에" : "이")) {
+                return false;
+            }
+            const auto token = [&](TokenType type, const string& spelling) {
+                const auto& at = *words[verb];
+                return make_shared<Token>(Token{type, spelling, at.line, at.column, at.endColumn});
+            };
+            TokenList condition;
+            if (file || member) {
+                if (file && role + 1 != verb) {
+                    return false;
+                }
+                condition.push_back(token(TokenType::IDENTIFIER, file ? "파일존재" : "포함"));
+                condition.push_back(token(TokenType::LPAREN, "("));
+                condition.insert(condition.end(), words.begin() + subject, words.begin() + role);
+                if (member) {
+                    const size_t value = role + 1;
+                    if (value >= verb - 1 || !hasRole(verb - 1, "이")) {
+                        return false;
+                    }
+                    const auto kind = words[value]->type;
+                    const bool literal = kind == TokenType::STRING || kind == TokenType::INTEGER
+                        || kind == TokenType::FLOAT || kind == TokenType::TRUE || kind == TokenType::FALSE;
+                    if ((literal ? value + 1 : targetEnd(value, verb - 1)) != verb - 1) {
+                        return false;
+                    }
+                    condition.push_back(token(TokenType::COMMA, ","));
+                    condition.insert(condition.end(), words.begin() + value, words.begin() + verb - 1);
+                }
+                condition.push_back(token(TokenType::RPAREN, ")"));
+            } else {
+                const size_t value = role + 1;
+                const auto& word = *words[verb - 1];
+                if (word.type != TokenType::IDENTIFIER || !word.text.ends_with("보다")) {
+                    return false;
+                }
+                const bool attached = word.text != "보다";
+                const size_t limit = verb - !attached;
+                if (value >= limit || (attached && names.declared.contains(word.text))) {
+                    return false;
+                }
+                const bool literal = words[value]->type == TokenType::INTEGER || words[value]->type == TokenType::FLOAT;
+                if ((literal ? value + 1 : targetEnd(value, limit)) != limit) {
+                    return false;
+                }
+                condition.insert(condition.end(), words.begin() + subject, words.begin() + role);
+                condition.push_back(greater ? token(TokenType::GREATER_THAN, ">") : token(TokenType::LESS_THAN, "<"));
+                condition.insert(condition.end(), words.begin() + value, words.begin() + limit);
+                if (attached) {
+                    condition.back() = split(word, "보다", TokenType::조사).first;
+                }
+            }
+            out.insert(out.end(), words.begin() + start, words.begin() + first);
+            out.push_back(wordToken(*words[first], "만약", words[first]->column, words[first]->endColumn));
+            const bool negate = negative || text == "없다면";
+            if (negate) {
+                out.push_back(token(TokenType::BANG, "!"));
+                out.push_back(token(TokenType::LPAREN, "("));
+            }
+            out.insert(out.end(), condition.begin(), condition.end());
+            if (negate) {
+                out.push_back(token(TokenType::RPAREN, ")"));
+            }
+            out.push_back(token(TokenType::라면, "라면"));
+            out.push_back(words[end - 1]);
+            return true;
+        }
+
         bool rewrite(size_t start, size_t end, TokenList& out) const {
             if (end - start < 4) {
                 return false;
@@ -490,6 +662,21 @@ namespace {
             const auto& action = *words[verb];
             if (action.type != TokenType::IDENTIFIER) {
                 return false;
+            }
+            if (!loop && action.text == "바꾼다") {
+                const size_t role = targetEnd(start, verb);
+                if (role == start || role + 2 >= verb || words[role]->type != TokenType::조사
+                    || particles::canonical(words[role]->text) != "을" || words[verb - 1]->type != TokenType::조사
+                    || particles::canonical(words[verb - 1]->text) != "로") {
+                    return false;
+                }
+                out.insert(out.end(), words.begin() + start, words.begin() + role);
+                auto assign = make_shared<Token>(*words[role]);
+                assign->type = TokenType::ASSIGN;
+                assign->text = "=";
+                out.push_back(std::move(assign));
+                out.insert(out.end(), words.begin() + role + 1, words.begin() + verb - 1);
+                return true;
             }
             const bool positive = action.text == (loop ? "큰" : "늘린다");
             if (!positive && action.text != (loop ? "작은" : "줄인다")) {
@@ -577,6 +764,25 @@ void KnownNames::collect(const TokenList& tokens, const SourceReader& readImport
         collectImports(tokens, readImport, seen);
     }
     collectDeclared(tokens); // 같은 이름이면 이 파일의 선언이 이긴다
+    for (auto& index : originals) {
+        index.clear();
+    }
+    const auto add = [&](const string& name, const Forms& forms) {
+        for (size_t i = 0; i < forms.size(); ++i) {
+            auto [it, inserted] = originals[i].emplace(forms[i], name);
+            if (!inserted && it->second != name) {
+                it->second.clear();
+            }
+        }
+    };
+    for (const auto& [name, forms] : verbs) {
+        add(name, forms);
+    }
+    for (const string stem : {"출력", "추가", "정렬"}) {
+        if (!declared.contains(stem)) {
+            add(stem, {stem + "한다", stem + "하고", stem + "한"});
+        }
+    }
 }
 
 void KnownNames::collectImports(const TokenList& tokens, const SourceReader& readImport, unordered_set<string>& seen) {
@@ -652,6 +858,20 @@ void KnownNames::collectDeclared(const TokenList& tokens) {
             nesting += part == TokenType::LPAREN || part == TokenType::LBRACKET || part == TokenType::LBRACE ? 1 : 0;
             nesting -= part == TokenType::RPAREN || part == TokenType::RBRACKET || part == TokenType::RBRACE ? 1 : 0;
             if (nesting == 0) {
+                size_t pos = j + 1;
+                if (at(pos) == TokenType::RIGHT_ARROW) {
+                    pos += 2;
+                    if (at(pos) == TokenType::QUESTION) {
+                        ++pos;
+                    }
+                }
+                if (at(pos) == TokenType::IDENTIFIER && tokens[pos]->text == "활용") {
+                    verbs[name] = conjugation::read(tokens, pos, *tokens[i]);
+                } else if (name.ends_with("하다") && name != "하다") {
+                    verbs[name] = conjugation::regular(*tokens[i]);
+                } else {
+                    verbs.erase(name);
+                }
                 break;
             }
             if (nesting != 1) {
@@ -725,6 +945,7 @@ namespace particles {
             {"오류내기", "오류내기(\"값이 없습니다\")"},
             {"키목록", "키목록({\"가\": 1})"},
             {"값목록", "값목록({\"가\": 1})"},
+            {"파일존재", "파일존재(\"자료.txt\")"},
             {"파일읽기", "파일읽기(\"자료.txt\")"},
             {"절대값", "절대값(-3)"},
             {"제곱근", "제곱근(16)"},
@@ -764,13 +985,20 @@ namespace particles {
 
     // 함수 (타입 이름)조사 ... 동사 → 함수 동사(타입 이름 조사, ...)
     // 매개변수 수집과 파싱에서 같은 표기를 사용한다. 원본 토큰은 변경하지 않는다.
-    TokenList normalizeDeclarations(const TokenList& source) {
+    TokenList normalizeDeclarations(const TokenList& source, TokenList* topics) {
         TokenList result;
         result.reserve(source.size());
         const auto at = [&](size_t i) {
             return i < source.size() ? source[i]->type : TokenType::END_OF_FILE;
         };
         for (size_t i = 0; i < source.size(); ++i) {
+            const size_t first = i;
+            if ((i == 0 || isLayout(at(i - 1))) && readTopic(source, i, result)) {
+                if (topics && !source[first]->text.ends_with("의")) {
+                    topics->push_back(source[first]);
+                }
+                continue;
+            }
             result.push_back(source[i]);
             if (at(i) != TokenType::함수 || at(i + 1) != TokenType::LPAREN
                 || (i != 0 && !isLayout(at(i - 1)))) {
@@ -803,7 +1031,8 @@ namespace particles {
             }
             // 익명 함수의 식 본문은 이름과 콜론(또는 반환 타입 화살표)이 없다.
             if (parameters.empty() || at(pos) != TokenType::IDENTIFIER
-                || (at(pos + 1) != TokenType::COLON && at(pos + 1) != TokenType::RIGHT_ARROW)) {
+                || (at(pos + 1) != TokenType::COLON && at(pos + 1) != TokenType::RIGHT_ARROW
+                    && !(at(pos + 1) == TokenType::IDENTIFIER && source[pos + 1]->text == "활용"))) {
                 continue;
             }
             result.push_back(source[pos]);

@@ -575,3 +575,164 @@ TEST(SentenceGrammarTest, RejectsWrongAttachedParticles) {
     expectError("정수 이름 = 1\n이름를 출력\n", "받침에 맞지 않습니다");
     expectError("정수 나이 = 20\n나이이 19 이상이라면:\n    출력(1)\n", "받침에 맞지 않습니다");
 }
+
+TEST(VerbChainTest, OrderAndCopy) {
+    expectSameOutputOnBoth("배열 명단 = [3, 1]\n명단에 2를 추가하고\n// 이어서\n\n"
+                           "명단을 정렬한 결과를 출력한 뒤\n명단을 출력한다\n", "[1, 2, 3]\n[3, 1, 2]\n");
+}
+
+TEST(VerbChainTest, UserVerbAndResultOnce) {
+    expectSameOutputOnBoth("함수 (정수 첫째)와 (정수 둘째)를 더하다 -> 정수:\n"
+                           "    출력(99)\n    리턴 첫째 + 둘째\n"
+                           "정수 결과 = 3과 5를 더한 결과\n결과를 출력한다\n", "99\n8\n");
+}
+
+TEST(VerbChainTest, DanglingAndCrossBlock) {
+    expectError("1을 출력하고\n", "같은 블록");
+    expectError("1을 출력한 뒤\n정수 값 = 2\n", "같은 블록");
+    expectError("만약 참 라면:\n    1을 출력하고\n2를 출력한다\n", "같은 블록");
+}
+
+TEST(VerbChainTest, ExceptionStopsChain) {
+    expectSameOutputOnBoth("함수 실패하다(문자 내용):\n    오류내기(내용)\n시도:\n"
+                           "    \"중단됨\"을 실패하고\n    2를 출력한다\n실패 오류:\n    출력(오류)\n", "중단됨\n");
+}
+
+TEST(VerbChainTest, ExactNameWins) {
+    expectSameOutputOnBoth("함수 출력하고(정수 값):\n    출력(값 + 1)\n1을 출력하고\n", "2\n");
+}
+
+TEST(VerbChainTest, LoopAndUserLinks) {
+    expectSameOutputOnBoth("함수 인사하다(문자 이름 에게):\n    출력(이름)\n"
+                           "반복 정수 i = 0부터 2까지:\n    \"가\"에게 인사하고\n"
+                           "    \"나\"에게 인사한 뒤\n    i를 출력한다\n", "가\n나\n0\n가\n나\n1\n");
+}
+
+TEST(VerbChainTest, GroupingAndArithmetic) {
+    expectSameOutputOnBoth("함수 더하다(정수 x 와, 정수 y 를) -> 정수:\n    리턴 x + y\n"
+                           "함수 곱하다(정수 x 에, 정수 y 를) -> 정수:\n    리턴 x * y\n"
+                           "출력(3과 (5에 2를 곱한 결과)를 더한 결과)\n"
+                           "출력((3과 5를 더한 결과)에 2를 곱한 결과)\n"
+                           "출력(3과 5를 더한 결과 * 2)\n", "13\n16\n16\n");
+}
+
+TEST(GeneralVerbTest, VowelRieulAndConsonant) {
+    expectSameOutputOnBoth(R"(함수 (문자 내용)을 (문자 사람)에게 보내다 활용:
+    출력(사람 + 내용)
+함수 만들다(문자 대상) 활용:
+    출력(대상)
+함수 읽다(문자 대상) 활용:
+    출력(대상)
+함수 기다리다(문자 대상) 활용:
+    출력(대상)
+"편지"를 만들고
+"책"을 읽은 뒤
+"안녕"을 "영희"에게 보낸다
+"집"을 만든다
+"시"를 읽는다
+"답장"을 기다린다
+)", "편지\n책\n영희안녕\n집\n시\n답장\n");
+}
+
+TEST(GeneralVerbTest, ExplicitIrregularAndReturnValue) {
+    expectSameOutputOnBoth("함수 듣다(문자 소리) -> 문자 활용(관형=\"들은\"):\n    리턴 소리\n"
+                           "\"빗소리\"를 들은 결과를 출력한다\n출력(듣다(\"바람\"))\n", "빗소리\n바람\n");
+}
+
+TEST(GeneralVerbTest, OverrideAllForms) {
+    expectSameOutputOnBoth("함수 묻다(문자 말) 활용(종결=\"질문한다\", 연결=\"질문하고\", 관형=\"물은\"):\n"
+                           "    출력(말)\n\"가\"를 질문하고\n\"나\"를 물은 뒤\n\"다\"를 질문한다\n", "가\n나\n다\n");
+}
+
+TEST(GeneralVerbTest, RejectBadDeclarations) {
+    expectError("함수 읽기(문자 값) 활용:\n    출력(값)\n", "기본형");
+    expectError("함수 듣다(문자 값) 활용(관형=\"들은\", 관형=\"듣은\"):\n    출력(값)\n", "중복");
+    expectError("함수 듣다(문자 값) 활용(관형=\"들은 뒤\"):\n    출력(값)\n", "한 낱말");
+    expectError("함수 듣다(문자 값) 활용(관형=\"만약\"):\n    출력(값)\n", "한 낱말");
+    expectError("함수 듣다(문자 값) 활용(종결=\"듣고\"):\n    출력(값)\n", "종결형과 연결형");
+}
+
+TEST(GeneralVerbTest, ExactNameAndNoOptIn) {
+    expectSameOutputOnBoth("함수 읽다(정수 값) 활용:\n    출력(1)\n함수 읽는다(정수 값):\n    출력(2)\n"
+                           "3을 읽는다\n읽다(3)\n", "2\n1\n");
+    expectError("함수 먹다(정수 값):\n    출력(값)\n1을 먹는다\n", "먹는다");
+}
+
+TEST(GeneralVerbTest, ImportAndAmbiguity) {
+    const std::string file = "hongik_verb_import.hik";
+    std::ofstream(file) << "함수 보내다(문자 내용) 활용:\n    출력(내용)\n";
+    expectSameOutputOnBoth("가져오기 \"" + file + "\"\n\"편지\"를 보낸다\n", "편지\n");
+    std::remove(file.c_str());
+    expectError("함수 울다(정수 값) 활용:\n    출력(값)\n함수 우다(정수 값) 활용:\n    출력(값)\n"
+                "1을 운다\n", "모호합니다");
+}
+
+TEST(GeneralVerbTest, RegularModifiersAndMixedChain) {
+    expectSameOutputOnBoth("함수 보내다(문자 값) -> 문자 활용:\n    리턴 값\n"
+                           "함수 만들다(문자 값) -> 문자 활용:\n    리턴 값\n"
+                           "함수 읽다(문자 값) -> 문자 활용:\n    리턴 값\n"
+                           "함수 듣다(문자 값) 활용(관형=\"들은\"):\n    출력(값)\n"
+                           "\"편지\"를 보낸 결과를 출력하고\n\"집\"을 만든 결과를 출력한 뒤\n"
+                           "\"시\"를 읽은 결과를 듣는다\n", "편지\n집\n시\n");
+}
+
+TEST(GeneralVerbTest, InvalidAnnotationAndCrossRoleConflict) {
+    expectError("함수 듣다(문자 값) 활용(관형=\"\"):\n    출력(값)\n", "한 낱말");
+    expectError("함수 듣다(문자 값) 활용(관형=들은):\n    출력(값)\n", "큰따옴표");
+    expectError("함수 듣다(문자 값) 활용(과거=\"들은\"):\n    출력(값)\n", "활용 항목");
+    expectError("함수 듣다(정수 값) 활용(연결=\"읽는다\"):\n    출력(값)\n"
+                "함수 읽다(정수 값) 활용:\n    출력(값)\n1을 읽는다\n", "모호합니다");
+}
+
+TEST(PredicateTest, ComparisonBoundariesAndElseIf) {
+    expectSameOutputOnBoth(R"(체력은 10이다
+한도는 10이다
+체력이 한도보다 크다면:
+    출력(0)
+아니면 체력이 한도보다 작다면:
+    출력(1)
+아니면:
+    출력(2)
+만약 체력이 0보다 크다면:
+    출력(3)
+체력이 10보다 크지 않다면:
+    출력(4)
+체력이 한도보다 작지 않다면:
+    출력(5)
+)", "2\n3\n4\n5\n");
+}
+
+TEST(PredicateTest, MembershipAndFields) {
+    expectSameOutputOnBoth(R"(클래스 팀:
+    정수 인원 = 2
+팀 우리 = 팀()
+우리의 인원이 3보다 작다면:
+    출력(1)
+배열 명단 = ["영희", "민수"]
+이름은 "철수"이다
+명단에 "영희"가 있다면:
+    출력(2)
+만약 명단에 이름이 없다면:
+    출력(3)
+명단에 "민수"가 없다면:
+    출력(4)
+)", "1\n2\n3\n");
+}
+
+TEST(PredicateTest, RegularFileAndPathPolicy) {
+    const std::string file = "hongik_empty_predicate_test.txt";
+    std::ofstream(file).close();
+    expectSameOutputOnBoth("파일은 \"" + file + "\"이다\n파일이 존재한다면:\n    출력(1)\n"
+                           "\"hongik_missing_x47.txt\"가 존재하지 않는다면:\n    출력(2)\n"
+                           "출력(파일존재(\".\"))\n", "1\n2\n거짓\n");
+    std::remove(file.c_str());
+    expectError("출력(파일존재(\"../금지\"))\n", "파일 경로");
+    expectError("출력(파일존재(1))\n", "문자열");
+}
+
+TEST(PredicateTest, PhrasesAreNotReservedAndMalformedHeadersFail) {
+    expectSameOutputOnBoth("정수 크다면 = 2\n정수 있다면 = 3\n출력(크다면 + 있다면)\n"
+                           "출력(\"파일이 존재하지 않는다면:\")\n", "5\n파일이 존재하지 않는다면:\n");
+    expectError("값은 3이다\n값이 0 크다면:\n    출력(1)\n", "[2행] 에러");
+    expectError("배열 명단 = [1]\n명단에 1을 있다면:\n    출력(1)\n", "[2행] 에러");
+}

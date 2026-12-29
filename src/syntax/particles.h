@@ -2,6 +2,7 @@
 #define PARTICLES_H
 
 #include "syntax/token.h"
+#include <array>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -16,7 +17,14 @@ using TokenList = std::vector<std::shared_ptr<Token>>;
 using SourceReader = std::function<std::optional<std::string>(const std::string& path)>;
 
 // 조사를 뗄 때 보는 이름들. REPL에서는 앞 입력에서 선언한 이름이 쌓인다.
+enum class VerbForm { Final, Link, Modifier };
+
 struct KnownNames {
+    // 기본형별 활용과, 호출할 때 쓰는 역색인. 빈 원형은 후보가 둘 이상이라는 뜻이다.
+    using Forms = std::array<std::string, 3>;
+    std::unordered_map<std::string, Forms> verbs;
+    std::array<std::unordered_map<std::string, std::string>, 3> originals;
+
     std::unordered_set<std::string> declared;
     // 함수 이름 → 매개변수마다 받는 조사("을", "에게" …). 조사를 정하지 않은 매개변수는 빈 문자열이다.
     std::unordered_map<std::string, std::vector<std::string>> functions;
@@ -41,7 +49,7 @@ private:
 
 namespace particles {
 
-    TokenList normalizeDeclarations(const TokenList& source);
+    TokenList normalizeDeclarations(const TokenList& source, TokenList* topics = nullptr);
 
     // 같은 조사의 두 꼴을 하나로 모은다: 를 → 을, 으로 → 로, 과 → 와. 조사가 아니면 빈 문자열
     std::string canonical(const std::string& text);

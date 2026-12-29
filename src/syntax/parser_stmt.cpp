@@ -2,6 +2,8 @@
 #include "syntax/keywords.h"
 #include "syntax/parse_error.h"
 #include "syntax/parser.h"
+#include "syntax/conjugation.h"
+#include "syntax/verb_chain.h"
 #include <algorithm>
 #include <stdexcept>
 #include <utility>
@@ -459,6 +461,7 @@ shared_ptr<BlockStatement> Parser::parseBlockStatement() {
         }
     }
     blockDepth_--;
+    validateVerbChain(statement->statements);
     skipToken(TokenType::END_BLOCK);
 
     return statement;
@@ -760,6 +763,16 @@ shared_ptr<FunctionStatement> Parser::parseFunctionStatement(bool isMethod) {
         }
     }
 
+    if (current_token && current_token->type == TokenType::IDENTIFIER && current_token->text == "활용") {
+        if (isMethod) {
+            throw conjugation::error(*current_token, "활용은 일반 함수에만 선언할 수 있습니다.");
+        }
+        size_t end = static_cast<size_t>(current_read_position);
+        conjugation::read(tokens, end, *statement->nameToken);
+        while (static_cast<size_t>(current_read_position) < end) {
+            setNextToken();
+        }
+    }
     skipToken(TokenType::COLON);
     skipToken(TokenType::NEW_LINE);
 

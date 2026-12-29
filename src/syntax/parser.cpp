@@ -1,4 +1,5 @@
 #include "syntax/parser.h"
+#include "syntax/verb_chain.h"
 
 #include "syntax/interpolation.h"
 #include "syntax/keywords.h"
@@ -9,9 +10,19 @@ using namespace std;
 
 shared_ptr<Program> Parser::Parsing(const std::vector<std::shared_ptr<Token>>& tokens) {
     try {
-        const auto normalized = particles::normalizeDeclarations(tokens);
-        names_->collect(normalized, readImport_);
-        this->tokens = particles::separate(normalized, *names_);
+        TokenList topics;
+        const auto normalized = particles::normalizeDeclarations(tokens, &topics);
+        auto names = *names_;
+        names.collect(normalized, readImport_);
+        for (const auto& topic : topics) {
+            if (names.declared.contains(topic->text)) {
+                throw ParseError("[줄 " + to_string(topic->line) + "] '" + topic->text
+                    + "' 전체가 선언된 이름입니다. 새 변수는 타입과 = 로 선언하고 기존 변수는 = 로 대입하세요.",
+                    topic->line, topic->column, topic->endColumn);
+            }
+        }
+        this->tokens = particles::separate(normalized, names);
+        *names_ = std::move(names);
     } catch (const ParseError& error) {
         this->tokens = tokens;
         initialization();
@@ -41,6 +52,13 @@ shared_ptr<Program> Parser::Parsing(const std::vector<std::shared_ptr<Token>>& t
         }
     }
 
+    if (errors.empty()) {
+        try {
+            validateVerbChain(program->statements);
+        } catch (const ParseError& e) {
+            addError(e.what(), e.line, e.column, e.endColumn);
+        }
+    }
     return program;
 }
 

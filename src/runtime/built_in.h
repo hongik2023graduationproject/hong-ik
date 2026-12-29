@@ -65,6 +65,14 @@ class Remove : public Builtin {
     std::string particleCallError(const Object& first) const override;
 };
 
+class FileExists : public Builtin {
+    IOContext* ioCtx;
+
+public:
+    explicit FileExists(IOContext* ctx) : ioCtx(ctx) {}
+    std::shared_ptr<Object> function(const std::vector<std::shared_ptr<Object>>& parameters) override;
+};
+
 class FileRead : public Builtin {
     IOContext* ioCtx = nullptr;
 

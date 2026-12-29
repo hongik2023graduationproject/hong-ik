@@ -66,6 +66,8 @@ class CallExpression : public Expression {
 public:
     std::shared_ptr<Expression> function;
     std::vector<std::shared_ptr<Expression>> arguments;
+    enum class Ending { None, Link, Final };
+    Ending ending = Ending::None;
     bool withParticles = false; // 명단에 3을 추가
     std::string methodAdvice; // 통장을 비우기: 통장이 메서드 '비우기'를 가진 객체일 때 알릴 말
 

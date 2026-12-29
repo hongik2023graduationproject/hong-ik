@@ -31,6 +31,7 @@ void WasmInterface::setupIOContext() {
     };
 
     // 인메모리 파일시스템 연동
+    ioCtx.fileExists = [this](const std::string& path) { return memFs.FileExists(path); };
     ioCtx.fileRead = [this](const std::string& path) -> std::string {
         return memFs.ReadFile(path);
     };
