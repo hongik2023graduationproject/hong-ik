@@ -831,7 +831,7 @@ TEST_F(ReplTest, defaultParamTest) {
 TEST_F(ReplTest, forRangeTest) {
     std::string user_input;
     user_input += "정수 합계 = 0\n";
-    user_input += "반복 정수 i = 0 부터 5 까지:\n";
+    user_input += "반복 정수 i = 0 부터 5 전까지:\n";
     user_input += "    합계 += i\n";
     user_input += "\n";
     user_input += "합계\n";
@@ -843,7 +843,7 @@ TEST_F(ReplTest, forRangeTest) {
 TEST_F(ReplTest, forRangeBreakTest) {
     std::string user_input;
     user_input += "정수 합계 = 0\n";
-    user_input += "반복 정수 i = 0 부터 100 까지:\n";
+    user_input += "반복 정수 i = 0 부터 100 전까지:\n";
     user_input += "    합계 += i\n";
     user_input += "    만약 i == 4 라면:\n";
     user_input += "        중단\n";
@@ -975,7 +975,7 @@ TEST_F(ReplTest, continueWhileTest) {
 TEST_F(ReplTest, continueForRangeTest) {
     std::string user_input;
     user_input += "정수 합계 = 0\n";
-    user_input += "반복 정수 i = 0 부터 10 까지:\n";
+    user_input += "반복 정수 i = 0 부터 10 전까지:\n";
     user_input += "    만약 i % 3 == 0 라면:\n";
     user_input += "        계속\n";
     user_input += "    합계 += i\n";
@@ -1199,7 +1199,7 @@ TEST_F(ReplTest, matchDefaultOnlyTest) {
 TEST_F(ReplTest, forRangeBoundaryTest) {
     std::string user_input;
     user_input += "정수 합계 = 0\n";
-    user_input += "반복 정수 i = 5 부터 5 까지:\n";
+    user_input += "반복 정수 i = 5 부터 5 전까지:\n";
     user_input += "    합계 += 1\n";
     user_input += "\n";
     user_input += "합계\n";
@@ -1270,7 +1270,7 @@ TEST_F(ReplTest, vmContinueWhileTest) {
 TEST_F(ReplTest, vmForRangeTest) {
     std::string user_input;
     user_input += "정수 합계 = 0\n";
-    user_input += "반복 정수 i = 0 부터 5 까지:\n";
+    user_input += "반복 정수 i = 0 부터 5 전까지:\n";
     user_input += "    합계 += i\n";
     user_input += "\n";
     user_input += "합계\n";
@@ -1282,7 +1282,7 @@ TEST_F(ReplTest, vmForRangeTest) {
 TEST_F(ReplTest, vmForRangeContinueTest) {
     std::string user_input;
     user_input += "정수 합계 = 0\n";
-    user_input += "반복 정수 i = 0 부터 10 까지:\n";
+    user_input += "반복 정수 i = 0 부터 10 전까지:\n";
     user_input += "    만약 i % 3 == 0 라면:\n";
     user_input += "        계속\n";
     user_input += "    합계 += i\n";

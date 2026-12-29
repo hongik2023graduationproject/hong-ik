@@ -41,7 +41,7 @@ TEST(ClosureTest, ClosuresShareOneVariableAfterTheFunctionReturns) {
 
 TEST(ClosureTest, EachLoopRoundHasItsOwnVariables) {
     expectSameOutputOnBoth(R"(배열 모음 = []
-반복 정수 i = 0 부터 6 까지 2씩:
+반복 정수 i = 0 부터 6 전까지 2씩:
     정수 두배 = i * 2
     만약 i == 2 라면:
         추가(모음, 함수(정수 x) x)

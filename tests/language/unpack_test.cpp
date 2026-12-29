@@ -44,7 +44,7 @@ TEST(UnpackTest, DeclaresFromAReturnedTuple) {
 
 TEST(UnpackTest, WorksInsideLoopsAndGlobalFunctions) {
     expectSameOutputOnBoth(
-        "정수 a = 0\n정수 b = 1\n반복 정수 i = 0 부터 5 까지:\n    a, b = b, a + b\n"
+        "정수 a = 0\n정수 b = 1\n반복 정수 i = 0 부터 5 전까지:\n    a, b = b, a + b\n"
         "    정수 둘, 문자 말 = a * 2, \"!\"\n    만약 i == 3 라면:\n        계속\n    출력(둘, 말)\n",
         "2 !\n2 !\n4 !\n10 !\n");
     expectSameOutputOnBoth("정수 횟수 = 0\n정수 합 = 0\n함수 더하기(정수 n):\n    횟수, 합 = 횟수 + 1, 합 + n\n"

@@ -58,8 +58,8 @@ TEST(ControlFlowTest, ForEachBreakKeepsLaterLocalsIntact) {
 }
 
 TEST(ControlFlowTest, NestedRangeLoopsWithBreakAndContinue) {
-    expectSameOutputOnBoth(R"(반복 정수 i = 0 부터 3 까지:
-    반복 정수 j = 0 부터 3 까지:
+    expectSameOutputOnBoth(R"(반복 정수 i = 0 부터 3 전까지:
+    반복 정수 j = 0 부터 3 전까지:
         정수 k = i * j
         만약 j == 1 라면:
             계속
@@ -116,7 +116,7 @@ TEST(ControlFlowTest, StatementsAfterMatchRunWhenACaseReturns) {
 
 TEST(ControlFlowTest, StatementsRunAfterALoopWhoseLastRoundContinues) {
     expectSameOutputOnBoth(R"(함수 계산() -> 정수:
-    반복 정수 i = 0 부터 2 까지:
+    반복 정수 i = 0 부터 2 전까지:
         계속
     각각 정수 j [1, 2] 에서:
         계속
@@ -132,7 +132,7 @@ TEST(ControlFlowTest, StatementsRunAfterALoopWhoseLastRoundContinues) {
 }
 
 TEST(ControlFlowTest, ChangingTheRangeVariableMovesTheLoop) {
-    expectSameOutputOnBoth(R"(반복 정수 i = 0 부터 6 까지:
+    expectSameOutputOnBoth(R"(반복 정수 i = 0 부터 6 전까지:
     출력(i)
     i += 1
 )",
@@ -140,7 +140,7 @@ TEST(ControlFlowTest, ChangingTheRangeVariableMovesTheLoop) {
 }
 
 TEST(ControlFlowTest, FunctionInsideALoopHasItsOwnLoops) {
-    expectSameOutputOnBoth(R"(반복 정수 i = 0 부터 5 까지:
+    expectSameOutputOnBoth(R"(반복 정수 i = 0 부터 5 전까지:
     함수 첫짝수(배열 목록) -> 정수:
         각각 정수 값 목록 에서:
             만약 값 % 2 == 1 라면:
@@ -237,4 +237,17 @@ TEST(ControlFlowTest, MatchRangeTakesOnlyNumbers) {
     expectSameOutputOnBoth("비교 \"b\":\n    경우 1~3:\n        출력(1)\n    기본:\n        출력(2)\n"
                            "비교 2:\n    경우 1.5~3:\n        출력(3)\n",
         "2\n3\n");
+}
+
+TEST(RangeEndTest, UntilIncludesTheEnd) {
+    const std::vector<std::pair<std::string, std::string>> cases = {{"1부터 3까지", "1\n2\n3\n"},
+        {"1부터 3까지 포함", "1\n2\n3\n"}, {"0부터 3 전까지", "0\n1\n2\n"}, {"0 부터 3 전 까지 포함", "0\n1\n2\n"},
+        {"3부터 1까지 -1씩", "3\n2\n1\n"}, {"3부터 1 전까지 -1씩", "3\n2\n"}, {"0부터 5까지 2씩", "0\n2\n4\n"},
+        {"0부터 4 전까지 2씩", "0\n2\n"}, {"2부터 1까지", ""}, {"0부터 명단의 길이 전까지", "0\n1\n"},
+        {"0부터 (1 + 1) 전까지", "0\n1\n"}, {"0부터 전까지", "0\n1\n"}, {"0부터 전 전까지", "0\n"},
+        {"0부터 끝까지 전까지", "0\n1\n"}};
+    for (const auto& [range, output] : cases) {
+        expectSameOutputOnBoth("배열 명단 = [1, 2]\n정수 전 = 1\n정수 끝까지 = 2\n반복 정수 i = " + range
+                                   + ":\n    출력(i)\n", output);
+    }
 }

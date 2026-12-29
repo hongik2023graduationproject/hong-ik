@@ -346,7 +346,9 @@ namespace {
                 detach("에서", first + 3);
             } else if (is(first, TokenType::반복)) {
                 if (first + 1 < tokens.size() && isType(tokens[first + 1]->type)) {
-                    detach("씩", detach("까지", detach("부터", first + 3)));
+                    const size_t end = detach("부터", first + 3);
+                    splitBefore(end);
+                    detach("씩", detach("까지", end));
                 } else {
                     detach("동안", first + 1);
                 }
@@ -400,6 +402,16 @@ namespace {
             const auto same = min(read.size(), *end - first);
             const auto rest = copy_n(read.begin(), same, from);
             tokens.insert(tokens.erase(rest, to), read.begin() + static_cast<ptrdiff_t>(same), read.end());
+        }
+
+        // '3 전까지'의 '전까지'를 '전'과 '까지'로 나눈다. 앞에 값이 없으면 '전'이라는 이름이다.
+        void splitBefore(size_t from) {
+            for (size_t i = from + 1; i < tokens.size() && tokens[i]->type != TokenType::NEW_LINE; i++) {
+                if (is(i, TokenType::IDENTIFIER) && tokens[i]->text == "전까지" && endsValue(tokens[i - 1]->type)) {
+                    detachAt(i, "까지");
+                    return;
+                }
+            }
         }
 
         // from부터 줄 끝까지에서 문법 낱말을 찾는다. 따로 쓴 낱말이 없을 때만 이름 끝에 붙은 것을 뗀다.

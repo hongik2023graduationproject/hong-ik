@@ -78,7 +78,7 @@ TEST(SymbolCollectorTest, CollectsGlobalsFunctionsClassesAndLocals) {
 }
 
 TEST(SymbolCollectorTest, CollectsLoopVariables) {
-    auto symbols = collectFrom("반복 정수 i = 0 부터 10 까지:\n"
+    auto symbols = collectFrom("반복 정수 i = 0 부터 10 전까지:\n"
                                "    출력(i)\n"
                                "각각 정수 요소 [1, 2] 에서:\n"
                                "    출력(요소)\n"

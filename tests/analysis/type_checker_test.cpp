@@ -175,7 +175,7 @@ TEST(TypeCheckerTest, Z2_ForEachNoFalsePositive) {
 TEST(TypeCheckerTest, Z2_ForRangeNoFalsePositive) {
     TypeChecker tc;
     auto result = checkSource(tc,
-        "반복 정수 i = 0 부터 10 까지:\n"
+        "반복 정수 i = 0 부터 10 전까지:\n"
         "    출력(i)\n");
     EXPECT_TRUE(result.diagnostics.empty());
 }
@@ -836,7 +836,7 @@ TEST(TypeCheckerTest, TC601_BoolComparisonRejected) {
 TEST(TypeCheckerTest, TC301_StringBound) {
     TypeChecker tc;
     auto result = checkSource(tc,
-        "반복 정수 i = \"a\" 부터 3 까지:\n"
+        "반복 정수 i = \"a\" 부터 3 전까지:\n"
         "    출력(i)\n");
     expectSingleDiagnostic(result, "TC301");
 }
@@ -866,7 +866,7 @@ TEST(TypeCheckerTest, TC301_FloatBoundNowChecked) {
     TypeChecker tc;
     // 런타임 통일(2026-06-12, range_strict 골든)로 실수 경계도 양 백엔드 거부 — 면제 해제
     auto result = checkSource(tc,
-        "반복 정수 i = 0.5 부터 3 까지:\n"
+        "반복 정수 i = 0.5 부터 3 전까지:\n"
         "    출력(i)\n");
     expectSingleDiagnostic(result, "TC301");
 }
@@ -874,7 +874,7 @@ TEST(TypeCheckerTest, TC301_FloatBoundNowChecked) {
 TEST(TypeCheckerTest, TC301_IntBoundsOk) {
     TypeChecker tc;
     auto result = checkSource(tc,
-        "반복 정수 i = 0 부터 10 까지:\n"
+        "반복 정수 i = 0 부터 10 전까지:\n"
         "    출력(i)\n");
     EXPECT_TRUE(result.diagnostics.empty());
 }
@@ -1049,7 +1049,7 @@ TEST(TypeCheckerTest, NarrowingOutsideALoopOrTryIsCanceledByABranchThatLeavesIt)
         "    반복 참 동안:\n        만약 참 라면:\n            x = 없음\n            중단\n",
         "    반복 참 동안:\n        x = 없음\n        중단\n",
         "    각각 정수 i [1] 에서:\n        만약 참 라면:\n            x = 없음\n            중단\n",
-        "    반복 정수 i = 0 부터 3 까지:\n        만약 참 라면:\n            x = 없음\n            중단\n",
+        "    반복 정수 i = 0 부터 3 전까지:\n        만약 참 라면:\n            x = 없음\n            중단\n",
         "    시도:\n        만약 참 라면:\n            x = 없음\n            오류내기(\"가\")\n"
         "    실패 오류:\n        출력(오류)\n",
     };
@@ -1212,7 +1212,7 @@ TEST(TypeCheckerTest, ALaterRoundOfTheLoopMayStartWithNothing) {
         {"TC501"});
     expectPeopleDiagnostics(filled + "반복 q.이름 == \"a\" 동안:\n    q = 없음\n", {"TC501"});
     expectPeopleDiagnostics(filled
-                                + "반복 정수 i = 0 부터 2 까지:\n    각각 정수 k [1, 2] 에서:\n        출력(q.이름)\n"
+                                + "반복 정수 i = 0 부터 2 전까지:\n    각각 정수 k [1, 2] 에서:\n        출력(q.이름)\n"
                                   "    만약 i == 0 라면:\n        q = 없음\n",
         {"TC501"});
     expectPeopleDiagnostics(
@@ -1613,7 +1613,7 @@ TEST(NarrowingTest, DeeplyNestedLoopsAreCheckedQuickly) {
     for (int i = 0; i < kDepth; i++) {
         const auto number = std::to_string(i);
         source += indent + "칸? q" + number + " = 칸()\n";
-        source += indent + "반복 정수 i" + number + " = 0 부터 1 까지:\n";
+        source += indent + "반복 정수 i" + number + " = 0 부터 1 전까지:\n";
         indent += "    ";
         emptying.insert(0, indent + "q" + number + " = 없음\n");
     }

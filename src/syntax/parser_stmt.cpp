@@ -1001,11 +1001,15 @@ shared_ptr<ForRangeStatement> Parser::parseForRangeStatement() {
     statement->endExpr = parseExpression(Precedence::LOWEST);
     setNextToken();
 
+    // '전'은 이 자리에서만 뜻이 있어 키워드로 잡지 않는다.
+    if (current_token != nullptr && current_token->text == "전") {
+        statement->includesEnd = false;
+        setNextToken();
+    }
     skipToken(TokenType::까지);
     // '포함'은 내장 함수 이름이기도 해서 키워드로 잡지 않는다.
     if (current_token != nullptr && current_token->text == "포함" && next_token != nullptr
         && next_token->type != TokenType::LPAREN) {
-        statement->includesEnd = true;
         setNextToken();
     }
     if (current_token != nullptr && current_token->type != TokenType::COLON

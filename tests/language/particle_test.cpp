@@ -20,7 +20,7 @@ TEST(AttachedKeywordTest, RangeBoundsMayBeNames) {
     expectSameOutputOnBoth("정수 시작 = 1\n정수 끝 = 5\n정수 간격 = 2\n"
                            "반복 정수 i = 시작부터 끝까지:\n    출력(i)\n"
                            "반복 정수 i = 시작부터 끝까지 포함 간격씩:\n    출력(i)\n",
-        "1\n2\n3\n4\n1\n3\n5\n");
+        "1\n2\n3\n4\n5\n1\n3\n5\n");
 }
 
 TEST(AttachedKeywordTest, ConditionsAndEachMayTouchNames) {
@@ -40,7 +40,7 @@ TEST(AttachedKeywordTest, DeclaredNameWinsOverParticle) {
 
 TEST(AttachedKeywordTest, NamesEndingInKeywordStillWork) {
     expectSameOutputOnBoth(
-        "정수 끝까지 = 2\n반복 정수 i = 0 부터 끝까지 까지:\n    출력(i)\n출력(끝까지)\n", "0\n1\n2\n");
+        "정수 끝까지 = 2\n반복 정수 i = 0 부터 끝까지 전까지:\n    출력(i)\n출력(끝까지)\n", "0\n1\n2\n");
 }
 
 TEST(ParticleCallTest, BuiltinsReadAsSentences) {
@@ -604,7 +604,7 @@ TEST(VerbChainTest, ExactNameWins) {
 
 TEST(VerbChainTest, LoopAndUserLinks) {
     expectSameOutputOnBoth("함수 인사하다(문자 이름 에게):\n    출력(이름)\n"
-                           "반복 정수 i = 0부터 2까지:\n    \"가\"에게 인사하고\n"
+                           "반복 정수 i = 0부터 2 전까지:\n    \"가\"에게 인사하고\n"
                            "    \"나\"에게 인사한 뒤\n    i를 출력한다\n", "가\n나\n0\n가\n나\n1\n");
 }
 

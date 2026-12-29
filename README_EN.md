@@ -159,19 +159,19 @@ Any expression works inside `{...}` — indexing, member access, arithmetic, cal
 
 ### Range For Loop
 
-`부터` (from), `까지` (to/until).
+`부터` (from), `까지` (through, end included).
 
 ```
-반복 정수 i = 0 부터 10 까지:    // for int i = 0 to 10 (0..9, end exclusive):
+반복 정수 i = 1 부터 5 까지:     // for int i = 1 through 5 (1, 2, 3, 4, 5):
     출력(i)                       //     print(i)
 ```
 
-Add `포함` (including) to run through the end value.
+Use `전까지` (until, end excluded) to stop before the end value. `까지 포함` means the same as `까지`.
 
 ```
-반복 정수 i = 1 부터 5 까지 포함:         // 1, 2, 3, 4, 5
+반복 정수 i = 0 부터 3 전까지:        // 0, 1, 2
     출력(i)
-반복 정수 i = 3 부터 1 까지 포함 -1씩:    // 3, 2, 1 (step -1)
+반복 정수 i = 3 부터 0 전까지 -1씩:   // 3, 2, 1 (step -1)
     출력(i)
 ```
 

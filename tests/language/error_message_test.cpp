@@ -312,7 +312,7 @@ TEST(ErrorMessageTest, FunctionThatEndsWithoutReturningPointsAtItsLastStatement)
     const std::pair<std::string, std::string> endings[] = {
         {"만약 n > 9 라면:", "\n        리턴 1\n"},
         {"만약 n > 9 라면:", "\n        리턴 1\n    아니면:\n        k = 1\n"},
-        {"반복 정수 i = 0 부터 2 까지:", "\n        k += i\n"},
+        {"반복 정수 i = 0 부터 2 전까지:", "\n        k += i\n"},
         {"반복 k < 2 동안:", "\n        k++\n"},
         {"각각 정수 i [1, 2] 에서:", "\n        k += i\n"},
         {"비교 n:", "\n        경우 9:\n            리턴 1\n        기본:\n            k = 1\n"},

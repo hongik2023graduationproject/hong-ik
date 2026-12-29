@@ -34,11 +34,11 @@ TEST(ParseMessageTest, LeavingALoopIsRejectedOutsideALoop) {
     const std::string leaving = "에러: '중단'은 반복문 안에서만 쓸 수 있습니다.";
     EXPECT_EQ(firstLine("출력(1)\n중단\n"), "[2행] " + leaving);
     EXPECT_EQ(firstLine("만약 참 라면:\n    계속\n"), "[2행] 에러: '계속'은 반복문 안에서만 쓸 수 있습니다.");
-    EXPECT_EQ(firstLine("반복 정수 i = 0 부터 2 까지:\n    중단\n중단\n"), "[3행] " + leaving);
-    EXPECT_EQ(firstLine("반복 정수 i = 0 부터 2 까지:\n    함수 f():\n        중단\n    f()\n"), "[3행] " + leaving);
+    EXPECT_EQ(firstLine("반복 정수 i = 0 부터 2 전까지:\n    중단\n중단\n"), "[3행] " + leaving);
+    EXPECT_EQ(firstLine("반복 정수 i = 0 부터 2 전까지:\n    함수 f():\n        중단\n    f()\n"), "[3행] " + leaving);
     EXPECT_EQ(firstLine("클래스 점:\n    함수 f():\n        중단\n"), "[3행] " + leaving);
     EXPECT_EQ(firstLine("클래스 점:\n    생성():\n        중단\n"), "[3행] " + leaving);
-    EXPECT_EQ(firstLine("반복 정수 i = 0 부터 2 까지:\n    함수 f = 함수() 중단\n"),
+    EXPECT_EQ(firstLine("반복 정수 i = 0 부터 2 전까지:\n    함수 f = 함수() 중단\n"),
         "[2행] 에러: 값이나 식이 와야 할 자리에 '중단'이 있습니다.");
 }
 
@@ -91,7 +91,7 @@ TEST(ParseMessageTest, ImportIsAllowedOnlyAtTheTop) {
 TEST(ParseMessageTest, ConstructorDoesNotReturnAValue) {
     const std::string noValue = "에러: 생성자는 값을 돌려줄 수 없습니다. '리턴'만 씁니다.";
     EXPECT_EQ(firstLine("클래스 A:\n    생성():\n        리턴 1\n"), "[3행] " + noValue);
-    EXPECT_EQ(firstLine("클래스 A:\n    생성():\n        반복 정수 i = 0 부터 2 까지:\n            리턴 없음\n"),
+    EXPECT_EQ(firstLine("클래스 A:\n    생성():\n        반복 정수 i = 0 부터 2 전까지:\n            리턴 없음\n"),
         "[4행] " + noValue);
 }
 
@@ -129,7 +129,7 @@ TEST(ParseMessageTest, NamesThatCannotBeUsedAreExplained) {
     EXPECT_EQ(firstLine("정수 1등 = 3\n"), "[1행] 에러: 이름은 숫자로 시작할 수 없습니다.");
     EXPECT_EQ(firstLine("정수? 1등 = 3\n"), "[1행] 에러: 이름은 숫자로 시작할 수 없습니다.");
     EXPECT_EQ(
-        firstLine("반복 정수 1번 = 0 부터 3 까지:\n    출력(1)\n"), "[1행] 에러: 이름은 숫자로 시작할 수 없습니다.");
+        firstLine("반복 정수 1번 = 0 부터 3 전까지:\n    출력(1)\n"), "[1행] 에러: 이름은 숫자로 시작할 수 없습니다.");
     EXPECT_EQ(firstLine("정수 내 점수 = 3\n"), "[1행] 에러: 이름에는 빈칸을 쓸 수 없습니다. (예: 내_점수)");
     EXPECT_EQ(firstLine("정수 학생 1 = 3\n"), "[1행] 에러: 이름에는 빈칸을 쓸 수 없습니다. (예: 학생_1)");
     EXPECT_EQ(firstLine("문자 e-mail = \"a\"\n"), "[1행] 에러: 이름에는 글자, 숫자, _만 쓸 수 있습니다.");
