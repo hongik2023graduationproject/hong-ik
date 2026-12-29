@@ -286,25 +286,21 @@ TEST(ParticleMethodTest, ErrorsShowTheMethodCall) {
         return "'" + name + "'" + (name == "비우기" ? "는" : "은") + " 메서드라서 점과 괄호로 부릅니다. (예: " + example
              + ")";
     };
-    expectError(kPiggyBank + "철수를 비우기\n", "[12행] 에러: " + advice("비우기", "철수.비우기()"));
-    expectError(kPiggyBank + "철수.짝을 비우기\n", advice("비우기", "철수.짝.비우기()"));
-    expectError(
-        kPiggyBank + "함수 f():\n    통장 것 = 통장()\n    것을 비우기\nf()\n", advice("비우기", "것.비우기()"));
     expectError(kPiggyBank + "철수를 입금\n", advice("입금", "철수.입금(…)"));
-    expectError(kPiggyBank + "철수에 500을 입금\n", "[12행] 에러: " + advice("입금", "철수.입금(500)"));
-    expectError(kPiggyBank + "월급을 철수에게 입금\n", advice("입금", "철수.입금(월급)"));
     expectError(kPiggyBank + "철수에 (1 + 2)를 \"용돈\"으로 입금\n", advice("입금", "철수.입금(…, \"용돈\")"));
 }
 
-TEST(ParticleMethodTest, SentencesThatCannotBeCallsAlsoShowTheMethodCall) {
-    expectError(kPiggyBank + "철수에게 비우기\n", "(예: 철수.비우기())");
-    expectError(kPiggyBank + "만약 철수가 비우기 라면:\n    출력(1)\n", "(예: 철수.비우기())");
-    expectError(kPiggyBank + "3에 500을 입금\n", "(예: 객체.입금(3, 500))");
+TEST(ParticleMethodTest, SentencesCallMethods) {
+    for (const std::string sentence : {"철수를 비우기", "철수에게 비우기", "철수.짝을 비우기\n철수의 짝을 비우기\n철수를 비우기"}) {
+        expectSameOutputOnBoth(kPiggyBank + sentence + "\n출력(철수.잔액)\n", "0\n");
+    }
+    expectSameOutputOnBoth(kPiggyBank + "철수에 500을 입금\n월급을 철수에게 입금\n출력(철수.잔액)\n", "512\n");
+    expectError(kPiggyBank + "3에 500을 입금\n", "정수에는 '입금'이 없습니다");
 }
 
 // 깨지면: 객체가 아닌 값이나 다시 선언한 함수에도 메서드로 부르라고 알린다.
 TEST(ParticleMethodTest, FunctionsAndOtherValuesAreLeftAlone) {
-    expectError(kPiggyBank + "수를 비우기\n", "'비우기'를 찾을 수 없습니다");
+    expectError(kPiggyBank + "수를 비우기\n", "정수에는 '비우기'가 없습니다");
     expectError(kPiggyBank + "함수 입금(정수 가, 정수 나):\n    출력(가)\n1에 2를 입금\n", "조사를 정하지 않은 함수");
     expectSameOutputOnBoth(kPiggyBank
                                + "함수 비우기(통장 것):\n    출력(\"함수\")\n철수를 비우기\n"

@@ -64,6 +64,7 @@ set(HONGIK_CORE_SOURCES
         src/syntax/lexer.cpp
         src/syntax/interpolation.cpp
         src/syntax/particles.cpp
+        src/syntax/word_order.cpp
         src/syntax/parser.cpp
         src/syntax/parser_stmt.cpp
         src/syntax/parser_expr.cpp
@@ -251,6 +252,7 @@ else()
             tests/language/expression_depth_test.cpp
             tests/language/else_if_test.cpp
             tests/language/ending_test.cpp
+            tests/language/word_order_test.cpp
             tests/language/control_flow_test.cpp
             tests/language/class_test.cpp
             tests/language/function_test.cpp

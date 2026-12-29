@@ -98,6 +98,8 @@ public:
     std::shared_ptr<Expression> object;
     std::string method;
     std::vector<std::shared_ptr<Expression>> arguments;
+    std::shared_ptr<Token> verb; // 조사로 부른 문장의 서술어. 점과 괄호로 불렀으면 nullptr
+    CallExpression::Ending ending = CallExpression::Ending::None;
 
     std::string String() override {
         std::string s = (object ? object->String() : "<null>") + "." + method + "(";

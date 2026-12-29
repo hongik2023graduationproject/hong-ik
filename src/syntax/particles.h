@@ -30,6 +30,8 @@ struct KnownNames {
     std::unordered_map<std::string, std::vector<std::string>> functions;
     // 클래스의 메서드 → 인자를 받는지. 메서드를 조사로 부른 문장에 바른 꼴을 알려 줄 때 쓴다.
     std::unordered_map<std::string, bool> methods;
+    // 함수를 담은 변수와 매개변수. 같은 이름의 메서드보다 우선한다.
+    std::unordered_set<std::string> functionVariables;
 
     // 논리를 돌려주는 내장 함수. 이 이름으로 끝난 문장은 '그리고'와 '또는'으로 잇는다. 다시 선언한 이름은 뺀다.
     std::unordered_set<std::string> logicalSentences;

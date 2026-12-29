@@ -96,7 +96,11 @@ case = "경우", (pattern | operand, rangeWord), block ;
 conditional = head, block, { "아니면", head, block }, [ "아니면", block ] ;
 while = [ "반복" ], condition, "동안", block ;
 range = "반복", "정수", name, "=", expr, "부터", expr, [ "전" ], "까지", [ "포함" ], [ expr, "씩" ], block ;
-each = "각각", type, name, expr, "에서", block ;
+each = "각각", type, [ "?" ], name, expr, "에서", block ;
+repeat = operatorExpr, "번", "반복", block
+       | [ "정수", name, ("을" | "를") ], expr, "부터", expr, [ "전" ], "까지", [ expr, "씩" ], "반복", block
+       | expr, "의", type, [ "?" ], name, "마다", block
+       | "계속", "반복", block ;
 ```
 
 `크다`, `있다`, `아니다`는 자리에 맞게 활용한다. 아래 문장은 `만약`과 `반복 … 동안`의 조건에서만 읽는다.
@@ -137,6 +141,8 @@ each = "각각", type, name, expr, "에서", block ;
 
 반복은 매번 본문을 실행하기 전에 조건을 검사한다. `1부터 3까지`는 끝 값을 포함하고 `0부터 3 전까지`는 포함하지 않는다. `까지 포함`은 `까지`와 같다.
 
+`3번 반복`은 횟수를 시작할 때 한 번 계산한다. 0이나 음수면 돌지 않고, 정수가 아니면 오류다. `정수 i를 1부터 3까지 반복`은 `반복 정수 i = 1부터 3까지`와, `명단의 문자 이름마다`는 `각각 문자 이름 명단에서`와 같다. `계속 반복`은 `중단한다`를 만날 때까지 돈다.
+
 `파일존재`는 경로 문자열 하나를 받는다. CLI에서는 작업 디렉터리 기준의 일반 파일을, 웹에서는 메모리 파일을 검사한다. 빈 파일도 참이다. 디렉터리와 없는 파일은 거짓이다. 허용하지 않는 경로와 기타 조회 오류는 오류로 보고한다. 파일을 생성하거나 내용을 읽지 않는다.
 
 ## 5. 함수 선언과 호출
@@ -150,6 +156,8 @@ sentence = operatorExpr, role, { operatorExpr, role }, name ;
 ```
 
 한국어 어순의 머리는 일반 함수에만 쓴다. 기본값·메서드·생성자는 기존 머리를 사용한다. 괄호 호출은 매개변수 순서를 따르고 조사 호출은 조사로 자리를 찾는다. 인자 하나의 일반 함수는 별도로 선언한 조사가 없으면 을/를로 부를 수 있다.
+
+메서드도 조사로 부른다. 인자 없는 메서드는 `통장을 비운다`처럼 객체에 을/를을 붙인다. 인자가 하나면 `철수에게 3을 입금한다`처럼 두 값을 적는다. `이/가`, `에게`, `에`, `에서` 순서로 먼저 찾은 값이 객체이고 나머지가 인자다. 인자가 둘 이상이면 점과 괄호로 부른다. 같은 이름의 함수가 있으면 함수를 부른다. `입금`은 `입금한다`로, `비우기`는 `비운다`로 활용한다.
 
 ```text
 함수 (정수 원본)에서 (정수 양)을 차감하다 -> 정수:
@@ -321,7 +329,8 @@ override = ("종결" | "연결" | "관형"), "=", STRING ;
 program = { statement } ;
 statement = simple, NL | conditional | while | range | each | function | class | attempt | match ;
 simple = declaration | fieldInit | assignment | change | expr | "중단" | "계속"
-       | "리턴", [ expr ] | "생산", expr | "가져오기", STRING ;
+       | "리턴", [ expr ] | "생산", expr | "가져오기", STRING
+       | [ expr, ("을" | "를") ], "돌려준다" | expr, ("을" | "를"), "생산한다" | "중단한다" | "계속한다" ;
 class = "클래스", name, [ "<", name ], ":", NL, IN, member, { member }, OUT ;
 member = type, [ "?" ], name, [ "=", expr ], NL | function
        | "생성", "(", [ param, { ",", param } ], ")", block ;
