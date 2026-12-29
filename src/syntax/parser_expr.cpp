@@ -293,6 +293,14 @@ shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
             }
         }
         setNextToken();
+        if (next_token && next_token->type == TokenType::고르기) {
+            value = parsePick(std::move(value));
+            if (!next_token || next_token->type != TokenType::조사) {
+                return value;
+            }
+            afterParticle = current_token;
+            continue;
+        }
         arguments.push_back({current_token, std::move(value)});
         setNextToken();
         afterParticle         = current_token;

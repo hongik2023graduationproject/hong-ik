@@ -217,7 +217,12 @@ shared_ptr<Environment> Evaluator::extendFunctionEnvironment(Function* function,
     auto env = make_shared<Environment>(function->env);
     for (size_t i = 0; i < function->parameters.size(); i++) {
         const bool optional = i < function->parameterOptionals.size() && function->parameterOptionals[i];
-        env->Declare(function->parameters[i]->name, arguments[i], function->parameterTypes[i]->text, optional);
+        const auto& name    = function->parameters[i]->name;
+        if (const auto& type = function->parameterTypes[i]) {
+            env->Declare(name, arguments[i], type->text, optional);
+        } else {
+            env->Set(name, arguments[i]);
+        }
     }
     return env;
 }
@@ -393,6 +398,9 @@ void Evaluator::checkArguments(const string& callee, const string& label, const 
         throw RuntimeException(argumentCountMessage(label, required, types.size(), given), current_line);
     }
     for (size_t i = 0; i < given; i++) {
+        if (types[i] == nullptr) {
+            continue; // 타입을 적지 않은 '고른 값'
+        }
         const bool matches = arguments[i]->type == ObjectType::NULL_OBJ
                                ? i < optionals.size() && optionals[i]
                                : matchesTypeName(*arguments[i], types[i]->text);

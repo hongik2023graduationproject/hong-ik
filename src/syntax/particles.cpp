@@ -296,6 +296,119 @@ namespace {
 
     // ── 문법 낱말 떼기 ──────────────────────────────────────────────────────────────────────
 
+    // '점수에서 0보다 큰 것만 고른 결과'를 '점수 에서 [고르기] (고른 값)이 0보다 크다면 결과'로 옮긴다.
+    // 조건은 파서가 만약의 조건과 같은 규칙으로 읽는다.
+    class PickReader {
+    public:
+        PickReader(TokenList input, const KnownNames& names) : words(std::move(input)), names(names) {}
+
+        TokenList read() {
+            for (size_t i = 0; i + 2 < words.size(); i++) {
+                if (isWord(i, "것만") && isWord(i + 1, "고른") && words[i + 2]->type == TokenType::IDENTIFIER
+                    && words[i + 2]->text.starts_with("결과")) {
+                    i = rewrite(i);
+                }
+            }
+            return std::move(words);
+        }
+
+    private:
+        TokenList words;
+        const KnownNames& names;
+
+        bool isWord(size_t i, const string& text) const {
+            return words[i]->type == TokenType::IDENTIFIER && words[i]->text == text && !names.declared.contains(text);
+        }
+
+        [[noreturn]] static void fail(const Token& at, const string& message) {
+            throw ParseError("[줄 " + to_string(at.line) + "] " + message
+                                 + " (예: 점수에서 0보다 큰 것만 고른 결과)",
+                at.line, at.column, at.endColumn);
+        }
+
+        // only는 '것만'의 자리. 바꾼 뒤 '결과'의 자리를 돌려준다
+        size_t rewrite(size_t only) {
+            const Token& word = *words[only];
+            const size_t from = sourceEnd(only);
+            TokenList clause(words.begin() + static_cast<ptrdiff_t>(from) + 1,
+                words.begin() + static_cast<ptrdiff_t>(only));
+            if (clause.empty() || !endCondition(clause)) {
+                fail(word, "'것만' 앞에 조건을 적습니다.");
+            }
+            const auto mark = [&](TokenType type, const string& text) {
+                return make_shared<Token>(Token{type, text, word.line, word.column, word.endColumn});
+            };
+            TokenList result;
+            const Token& source = *words[from];
+            if (source.text == "에서") {
+                result.push_back(make_shared<Token>(source));
+                result.back()->type = TokenType::조사;
+            } else {
+                auto [stem, particle] = split(source, "에서", TokenType::조사);
+                result.push_back(std::move(stem));
+                result.push_back(std::move(particle));
+            }
+            result.push_back(mark(TokenType::고르기, "것만"));
+            result.push_back(mark(TokenType::IDENTIFIER, "고른 값"));
+            result.push_back(mark(TokenType::조사, "이"));
+            const auto condition = ConditionWords(std::move(clause), names).read();
+            result.insert(result.end(), condition.begin(), condition.end());
+            const auto first = words.erase(words.begin() + static_cast<ptrdiff_t>(from),
+                words.begin() + static_cast<ptrdiff_t>(only) + 2);
+            words.insert(first, result.begin(), result.end());
+            return from + result.size();
+        }
+
+        // 같은 괄호 안에서 가장 가까운 '…에서'의 자리
+        size_t sourceEnd(size_t only) const {
+            int depth = 0;
+            for (size_t i = only; i-- > 0 && !isLayout(words[i]->type);) {
+                const auto type = words[i]->type;
+                depth += type == TokenType::RPAREN || type == TokenType::RBRACKET || type == TokenType::RBRACE ? 1 : 0;
+                depth -= type == TokenType::LPAREN || type == TokenType::LBRACKET || type == TokenType::LBRACE ? 1 : 0;
+                if (depth < 0) {
+                    break;
+                }
+                if (depth == 0 && type != TokenType::STRING && words[i]->text.ends_with("에서")
+                    && !names.declared.contains(words[i]->text)) {
+                    return i;
+                }
+            }
+            fail(*words[only], "어디에서 고르는지 적습니다.");
+        }
+
+        // 큰 → 크다면, 이상인 → 이상 라면. 조건으로 읽을 수 없는 낱말이면 false
+        bool endCondition(TokenList& clause) const {
+            const Token last  = *clause.back();
+            const auto put    = [&](const string& text) {
+                clause.back() = make_shared<Token>(last);
+                clause.back()->text = text;
+            };
+            if (last.type != TokenType::IDENTIFIER || names.declared.contains(last.text)) {
+                return false;
+            }
+            const bool negative = clause.size() > 1 && clause[clause.size() - 2]->text.ends_with("지");
+            for (const auto& predicate : condition::predicates()) {
+                if (last.text == predicate.forms.modifier && predicate.plain.starts_with("않") == negative) {
+                    put(predicate.plain);
+                    return true;
+                }
+            }
+            const string ending = "인";
+            if (!last.text.ends_with(ending)) {
+                return false;
+            }
+            clause.pop_back();
+            if (last.text != ending) {
+                clause.push_back(split(last, ending, TokenType::조사).first);
+            }
+            clause.push_back(make_shared<Token>(last));
+            clause.back()->type = TokenType::라면;
+            clause.back()->text = "라면";
+            return clause.size() > 1;
+        }
+    };
+
     class ClauseReader {
     public:
         ClauseReader(TokenList& tokens, const KnownNames& names) : tokens(tokens), names(names) {}
@@ -1327,7 +1440,7 @@ namespace particles {
     }
 
     TokenList separate(const TokenList& tokens, const KnownNames& names) {
-        TokenList words = tokens;
+        TokenList words = PickReader(tokens, names).read();
         ClauseReader(words, names).readAll();
         const auto separated = ParticleReader(words, names).read();
         return QuantityReader(separated, names).read();

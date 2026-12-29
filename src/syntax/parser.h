@@ -297,6 +297,7 @@ private:
     std::shared_ptr<Expression> parseNameOrResult();
     std::shared_ptr<CallExpression> callWithoutArguments(const Token& word, VerbForm form) const;
     std::shared_ptr<CallExpression> parseVerbAlone();
+    std::shared_ptr<Expression> parsePick(std::shared_ptr<Expression> source);
     std::shared_ptr<Expression> callMethod(
         const Token& verb, const std::string& name, const std::vector<ParticleArgument>& arguments) const;
     void finishSentence(Statement& statement);
