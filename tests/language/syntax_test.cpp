@@ -184,18 +184,18 @@ TEST(SyntaxTest, KoreanLogicalOperators) {
 }
 
 TEST(SyntaxTest, RangeStep) {
-    expectSameOutputOnBoth(R"(반복 정수 i = 0 부터 10 까지 3씩:
+    expectSameOutputOnBoth(R"(반복 정수 i = 0 부터 10 전까지 3씩:
     출력(i)
 정수 간격 = -2
-반복 정수 i = 5 부터 0 까지 간격 씩:
+반복 정수 i = 5 부터 0 전까지 간격 씩:
     만약 i == 3 라면:
         계속
     출력(i)
-반복 정수 i = 3 부터 0 까지:
+반복 정수 i = 3 부터 0 전까지:
     출력("안 나옴")
 )",
         "0\n3\n6\n9\n5\n1\n");
-    expectErrorOnBoth("반복 정수 i = 0 부터 3 까지 0씩:\n    출력(i)\n", "반복 간격은 0일 수 없습니다.");
+    expectErrorOnBoth("반복 정수 i = 0 부터 3 전까지 0씩:\n    출력(i)\n", "반복 간격은 0일 수 없습니다.");
 }
 
 TEST(SyntaxTest, RangeIncludesTheEndWhenAsked) {

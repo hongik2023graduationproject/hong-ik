@@ -34,7 +34,7 @@ TEST(ValueTest, FloatsPrintTheShortestExactForm) {
 
 TEST(ValueTest, GeneratorYieldsFromEveryKindOfBlock) {
     expectSameOutputOnBoth(R"(함수 세기(정수 끝) -> 정수:
-    반복 정수 i = 0 부터 끝 까지:
+    반복 정수 i = 0 부터 끝 전까지:
         비교 i:
             경우 1:
                 계속

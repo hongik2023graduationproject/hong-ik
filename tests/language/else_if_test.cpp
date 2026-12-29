@@ -139,7 +139,7 @@ TEST(ElseIfRunTest, ChainInsideFunctionWithReturnsAndNoFinalElse) {
 
 TEST(ElseIfRunTest, NestedChainsAndLoopControl) {
     const std::string program = "정수 합 = 0\n"
-                                "반복 정수 i = 0 부터 10 까지:\n"
+                                "반복 정수 i = 0 부터 10 전까지:\n"
                                 "    만약 i == 3 라면:\n"
                                 "        계속\n"
                                 "    아니면 만약 i == 8 라면:\n"

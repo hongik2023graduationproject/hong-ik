@@ -790,7 +790,7 @@ TEST_F(VMTest, GeneratorBasic) {
 
 TEST_F(VMTest, GeneratorWithLoop) {
     auto output = runVMWithOutput("함수 범위(정수 n) -> 정수:\n"
-                                  "    반복 정수 i = 0 부터 n 까지:\n"
+                                  "    반복 정수 i = 0 부터 n 전까지:\n"
                                   "        생산 i\n"
                                   "각각 정수 x 범위(3) 에서:\n"
                                   "    출력(x)\n");
@@ -809,7 +809,7 @@ TEST_F(VMTest, GeneratorEmpty) {
 TEST_F(VMTest, IntegrationDefaultsAndIndexAssignment) {
     auto output = runVMWithOutput("함수 초기화(정수 크기 = 3) -> 배열:\n"
                                   "    배열 결과 = [0, 0, 0]\n"
-                                  "    반복 정수 i = 0 부터 크기 까지:\n"
+                                  "    반복 정수 i = 0 부터 크기 전까지:\n"
                                   "        결과[i] = i * 2\n"
                                   "    리턴 결과\n"
                                   "배열 목록 = 초기화()\n"
@@ -820,7 +820,7 @@ TEST_F(VMTest, IntegrationDefaultsAndIndexAssignment) {
 
 TEST_F(VMTest, IntegrationGeneratorWithDefaults) {
     auto output = runVMWithOutput("함수 짝수(정수 최대 = 6) -> 정수:\n"
-                                  "    반복 정수 i = 0 부터 최대 까지:\n"
+                                  "    반복 정수 i = 0 부터 최대 전까지:\n"
                                   "        만약 i % 2 == 0 라면:\n"
                                   "            생산 i\n"
                                   "각각 정수 n 짝수() 에서:\n"
@@ -861,7 +861,7 @@ TEST_F(VMTest, DeadCodeAfterReturn) {
 
 TEST_F(VMTest, OptimizationVerification) {
     auto result = runVM("정수 합 = 0\n"
-                        "반복 정수 i = 0 부터 100 까지:\n"
+                        "반복 정수 i = 0 부터 100 전까지:\n"
                         "    합 = 합 + i\n"
                         "합\n");
     auto* i     = dynamic_cast<Integer*>(result.get());

@@ -312,7 +312,7 @@ TEST(InterpolationRunTest, EvaluatedLeftToRightEveryTime) {
                                 "함수 다음() -> 정수:\n"
                                 "    횟수 += 1\n"
                                 "    리턴 횟수\n"
-                                "반복 정수 i = 1 부터 3 까지:\n"
+                                "반복 정수 i = 1 부터 3 전까지:\n"
                                 "    출력(\"{다음()}-{다음()}\")\n";
     expectSameOutputOnBoth(program, "1-2\n3-4\n");
 }

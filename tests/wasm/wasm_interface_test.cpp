@@ -161,7 +161,7 @@ TEST(WasmInterfaceTest, LoopsAfterAnImportSeeTheirOwnVariables) {
         w.SetBackend(backend);
         w.WriteFile("수.hik", "정수 하나 = 1\n");
         const auto result = w.Execute("가져오기 \"수.hik\"\n가져오기 \"수.hik\"\n각각 정수 d [7] 에서:\n    출력(d + "
-                                      "하나)\n반복 정수 i = 5 부터 7 까지:\n    정수 k = i\n    출력(k)\n");
+                                      "하나)\n반복 정수 i = 5 부터 7 전까지:\n    정수 k = i\n    출력(k)\n");
         EXPECT_NE(result.find(R"("output":"8\n5\n6\n")"), std::string::npos) << backend << result;
     }
 }

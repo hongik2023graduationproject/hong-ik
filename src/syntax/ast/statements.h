@@ -221,13 +221,13 @@ public:
     std::shared_ptr<Token> nameToken;  // 이름 토큰 (LSP 위치용, 없으면 nullptr)
     std::shared_ptr<Expression> startExpr;
     std::shared_ptr<Expression> endExpr;
-    bool includesEnd = false; // '까지 포함'
+    bool includesEnd = true; // '전까지'면 거짓
     std::shared_ptr<Expression> stepExpr; // '3씩'. 없으면 1
     std::shared_ptr<BlockStatement> body;
 
     std::string String() override {
         std::string s = "반복 " + varType->text + " " + varName + " = ";
-        s += startExpr->String() + " 부터 " + endExpr->String() + " 까지" + (includesEnd ? " 포함" : "") + ":\n";
+        s += startExpr->String() + " 부터 " + endExpr->String() + (includesEnd ? " 까지" : " 전까지") + ":\n";
         s += body->String();
         return s;
     }

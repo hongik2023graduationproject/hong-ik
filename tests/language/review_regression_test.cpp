@@ -39,7 +39,7 @@ TEST(DeepValueTest, LongLinkedListIsReleased) {
     생성(노드? 다음):
         자기.다음 = 다음
 노드? 머리 = 없음
-반복 정수 i = 0 부터 100000 까지:
+반복 정수 i = 0 부터 100000 전까지:
     머리 = 노드(머리)
 머리 = 없음
 출력("끝")
@@ -49,7 +49,7 @@ TEST(DeepValueTest, LongLinkedListIsReleased) {
 
 TEST(DeepValueTest, NestedArraysAreReleased) {
     expectSameOutputOnBoth(
-        "배열 a = []\n반복 정수 i = 0 부터 200000 까지:\n    a = [a]\na = []\n출력(\"끝\")\n", "끝\n");
+        "배열 a = []\n반복 정수 i = 0 부터 200000 전까지:\n    a = [a]\na = []\n출력(\"끝\")\n", "끝\n");
 }
 
 TEST(DeepValueTest, ChainedClosuresAreReleased) {
@@ -60,7 +60,7 @@ TEST(DeepValueTest, ChainedClosuresAreReleased) {
 함수 처음() -> 함수:
     리턴 처음
 함수 g = 처음
-반복 정수 i = 0 부터 200000 까지:
+반복 정수 i = 0 부터 200000 전까지:
     g = 만들기(g)
 g = 처음
 출력("끝")
@@ -99,7 +99,7 @@ f(1, 5, [])
 }
 
 TEST(RangeLoopTest, EndCanUseAnOuterVariableWithTheSameName) {
-    expectSameOutputOnBoth("정수 i = 3\n반복 정수 i = 0 부터 i 까지:\n    출력(i)\n", "0\n1\n2\n");
+    expectSameOutputOnBoth("정수 i = 3\n반복 정수 i = 0 부터 i 전까지:\n    출력(i)\n", "0\n1\n2\n");
 }
 
 TEST(ReturnTypeTest, ClassReturnTypeIsChecked) {
