@@ -1,6 +1,8 @@
 // VSCode 문법 파일이 칠하는 키워드·내장 함수가 언어의 실제 표와 같은지 본다. hongik-new-web도 이 파일을 받아 쓴다.
 #include "runtime/builtin_registry.h"
 #include "syntax/keywords.h"
+#include "syntax/particles.h"
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
@@ -56,4 +58,23 @@ TEST(VscodeGrammarTest, BuiltinsMatchRegistry) {
     registered.insert(BuiltinRegistry::specialOperatorNames().begin(), BuiltinRegistry::specialOperatorNames().end());
 
     EXPECT_EQ(wordsInGroups(loadGrammar(), {"builtins"}), registered);
+}
+
+// 깨지면: '출력'은 내장 함수 색인데 '출력한다', '추가하고', '정렬한'은 일반 이름처럼 보인다.
+TEST(VscodeGrammarTest, VerbEndingsMatchLanguage) {
+    KnownNames names;
+    names.collect({}, nullptr);
+    std::set<std::string> forms;
+    for (const auto& index : names.originals) {
+        for (const auto& [form, original] : index) {
+            forms.insert(form);
+        }
+    }
+
+    const auto grammar = loadGrammar();
+    ASSERT_TRUE(grammar["repository"].contains("verb-endings"));
+    EXPECT_EQ(wordsInGroups(grammar, {"verb-endings"}), forms);
+
+    const auto& included = grammar["patterns"];
+    EXPECT_NE(std::find(included.begin(), included.end(), nlohmann::json{{"include", "#verb-endings"}}), included.end());
 }
