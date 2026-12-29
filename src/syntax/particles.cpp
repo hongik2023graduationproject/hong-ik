@@ -90,6 +90,16 @@ namespace {
         return true;
     }
 
+    // 앞에 '-'가 붙을 수 있는 수 리터럴에서 숫자 토큰의 위치
+    optional<size_t> numberAt(const TokenList& tokens, size_t pos) {
+        const size_t digits = pos + (pos < tokens.size() && tokens[pos]->type == TokenType::MINUS ? 1 : 0);
+        if (digits < tokens.size()
+            && (tokens[digits]->type == TokenType::INTEGER || tokens[digits]->type == TokenType::FLOAT)) {
+            return digits;
+        }
+        return nullopt;
+    }
+
     void checkParticle(const Token& stem, const Token& ending) {
         if (stem.type == TokenType::IDENTIFIER && !stem.text.empty() && !fits(stem.text, ending.text)) {
             throw ParseError("[줄 " + to_string(ending.line) + "] '" + stem.text + "' 뒤의 조사 '"
@@ -140,24 +150,27 @@ namespace {
 
         // '점수가 80 이상이고'를 '점수 >= 80 그리고'로 읽는다.
         // 비교 기호는 조사의 자리에 둬서 토큰의 열 순서가 바뀌지 않는다.
-        bool readBound(size_t pos) {
-            if (!is(pos, TokenType::IDENTIFIER) || !is(pos + 2, TokenType::IDENTIFIER)) {
-                return false;
+        // 읽었으면 '라면'·'그리고'·'또는'으로 바꾼 토큰의 위치를 돌려준다.
+        optional<size_t> readBound(size_t pos) {
+            const size_t boundAt = numberAt(tokens, pos + 1).value_or(pos + 1);
+            const size_t predicateAt = boundAt + 1;
+            if (!is(pos, TokenType::IDENTIFIER) || !is(predicateAt, TokenType::IDENTIFIER)) {
+                return nullopt;
             }
             const auto subject = tokens[pos];
-            const auto bound = tokens[pos + 1];
-            const auto predicate = tokens[pos + 2];
+            const auto bound = tokens[boundAt];
+            const auto predicate = tokens[predicateAt];
             if (bound->type != TokenType::INTEGER && bound->type != TokenType::FLOAT
                 && !(bound->type == TokenType::IDENTIFIER && names.declared.contains(bound->text))) {
-                return false;
+                return nullopt;
             }
             if (!(subject->text.ends_with("이") || subject->text.ends_with("가"))) {
-                return false;
+                return nullopt;
             }
             const string particle = subject->text.ends_with("이") ? "이" : "가";
             auto [name, op] = split(*subject, particle, TokenType::IDENTIFIER);
             if (!names.declared.contains(name->text)) {
-                return false;
+                return nullopt;
             }
             struct Comparison {
                 const char* word;
@@ -175,24 +188,23 @@ namespace {
                 }
                 const string ending = predicate->text.substr(prefix.size());
                 const bool shortForm = (prefix == "이하" || prefix == "초과") && ending == "라면";
-                const bool final = (ending == "이라면" || shortForm) && is(pos + 3, TokenType::COLON);
+                const bool final = (ending == "이라면" || shortForm) && is(predicateAt + 1, TokenType::COLON);
                 if (!final && ending != "이고" && ending != "이거나") {
-                    return false;
+                    return nullopt;
                 }
                 checkParticle(*name, *op);
                 op->type = type;
                 op->text = symbol;
                 tokens[pos] = name;
-                tokens[pos + 1] = op;
-                tokens[pos + 2] = bound;
                 const auto tailType = final ? TokenType::라면
                     : ending == "이고" ? TokenType::LOGICAL_AND : TokenType::LOGICAL_OR;
                 auto tail = split(*predicate, ending, tailType).second;
                 tail->text = final ? "라면" : ending == "이고" ? "그리고" : "또는";
-                tokens.insert(tokens.begin() + static_cast<ptrdiff_t>(pos + 3), tail);
-                return true;
+                tokens[predicateAt] = tail;
+                tokens.insert(tokens.begin() + static_cast<ptrdiff_t>(pos + 1), op);
+                return predicateAt + 1;
             }
-            return false;
+            return nullopt;
         }
 
         void readLine(size_t first) {
@@ -200,10 +212,10 @@ namespace {
                 first++;
             }
             const bool explicitIf = is(first, TokenType::만약);
-            size_t pos = first + (explicitIf ? 1 : 0);
-            if (readBound(pos)) {
-                while (!is(pos + 3, TokenType::라면) && readBound(pos + 4)) {
-                    pos += 4;
+            auto tail = readBound(first + (explicitIf ? 1 : 0));
+            if (tail) {
+                while (tail && !is(*tail, TokenType::라면)) {
+                    tail = readBound(*tail + 1);
                 }
                 if (!explicitIf) {
                     const auto& start = *tokens[first];
@@ -553,6 +565,12 @@ namespace {
             return pos;
         }
 
+        // 수 리터럴이나 변수·필드가 끝나는 위치
+        size_t amountEnd(size_t start, size_t end) const {
+            const auto number = numberAt(words, start);
+            return number ? *number + 1 : targetEnd(start, end);
+        }
+
         // 완성된 조건 머리만 변환한다. 조건에 들어간 값은 한 번만 평가한다.
         bool predicate(size_t start, size_t end, TokenList& out) const {
             if (end - start < 4 || words[end - 1]->type != TokenType::COLON) {
@@ -606,9 +624,9 @@ namespace {
                         return false;
                     }
                     const auto kind = words[value]->type;
-                    const bool literal = kind == TokenType::STRING || kind == TokenType::INTEGER
-                        || kind == TokenType::FLOAT || kind == TokenType::TRUE || kind == TokenType::FALSE;
-                    if ((literal ? value + 1 : targetEnd(value, verb - 1)) != verb - 1) {
+                    const bool literal = kind == TokenType::STRING || kind == TokenType::TRUE
+                        || kind == TokenType::FALSE;
+                    if ((literal ? value + 1 : amountEnd(value, verb - 1)) != verb - 1) {
                         return false;
                     }
                     condition.push_back(token(TokenType::COMMA, ","));
@@ -626,8 +644,7 @@ namespace {
                 if (value >= limit || (attached && names.declared.contains(word.text))) {
                     return false;
                 }
-                const bool literal = words[value]->type == TokenType::INTEGER || words[value]->type == TokenType::FLOAT;
-                if ((literal ? value + 1 : targetEnd(value, limit)) != limit) {
+                if (amountEnd(value, limit) != limit) {
                     return false;
                 }
                 condition.insert(condition.end(), words.begin() + subject, words.begin() + role);
@@ -704,8 +721,7 @@ namespace {
             if (value >= limit) {
                 return false;
             }
-            const bool literal = words[value]->type == TokenType::INTEGER || words[value]->type == TokenType::FLOAT;
-            if ((literal ? value + 1 : targetEnd(value, limit)) != limit) {
+            if ((!loop && words[value]->type == TokenType::MINUS) || amountEnd(value, limit) != limit) {
                 return false;
             }
             if (loop) {
