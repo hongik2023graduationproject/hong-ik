@@ -34,6 +34,9 @@
             "include": "#builtins"
         },
         {
+            "include": "#verb-endings"
+        },
+        {
             "include": "#constants"
         },
         {
@@ -217,6 +220,15 @@
                     "comment": "optional type annotation",
                     "name": "storage.modifier.optional.hongik",
                     "match": "\\b(정수|실수|문자|논리|배열|사전)\\?"
+                }
+            ]
+        },
+        "verb-endings": {
+            "patterns": [
+                {
+                    "comment": "활용한 내장 함수: 출력한다, 추가하고, 정렬한 결과",
+                    "name": "support.function.hongik",
+                    "match": "\\b(출력한다|출력하고|출력한|추가한다|추가하고|추가한|정렬한다|정렬하고|정렬한)\\b"
                 }
             ]
         },
