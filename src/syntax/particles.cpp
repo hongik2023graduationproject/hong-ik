@@ -309,6 +309,9 @@ namespace {
                     i = rewrite(i);
                 }
             }
+            for (size_t i = 0; i < words.size(); i++) {
+                i = readTruth(i);
+            }
             return std::move(words);
         }
 
@@ -348,15 +351,169 @@ namespace {
                 result.push_back(std::move(stem));
                 result.push_back(std::move(particle));
             }
-            result.push_back(mark(TokenType::고르기, "것만"));
-            result.push_back(mark(TokenType::IDENTIFIER, "고른 값"));
-            result.push_back(mark(TokenType::조사, "이"));
+            result.push_back(mark(TokenType::고르기, "고른 값"));
             const auto condition = ConditionWords(std::move(clause), names).read();
-            result.insert(result.end(), condition.begin(), condition.end());
+            TokenList subject{mark(TokenType::IDENTIFIER, "고른 값"), mark(TokenType::조사, "이")};
+            const TokenList element = subject;
+            for (size_t start = 0; start < condition.size();) {
+                const size_t end = clauseEnd(condition, start);
+                putClause(result, TokenList(condition.begin() + static_cast<ptrdiff_t>(start),
+                    condition.begin() + static_cast<ptrdiff_t>(end)), element, subject);
+                start = end;
+            }
             const auto first = words.erase(words.begin() + static_cast<ptrdiff_t>(from),
                 words.begin() + static_cast<ptrdiff_t>(only) + 2);
             words.insert(first, result.begin(), result.end());
             return from + result.size();
+        }
+
+        static int depthChange(TokenType type) {
+            const bool opens  = type == TokenType::LPAREN || type == TokenType::LBRACKET || type == TokenType::LBRACE;
+            const bool closes = type == TokenType::RPAREN || type == TokenType::RBRACKET || type == TokenType::RBRACE;
+            return opens ? 1 : closes ? -1 : 0;
+        }
+
+        // 괄호 밖의 '이고'나 '이거나' 바로 뒤, 없으면 끝
+        static size_t clauseEnd(const TokenList& condition, size_t start) {
+            int depth = 0;
+            for (size_t i = start; i < condition.size(); i++) {
+                const auto type = condition[i]->type;
+                depth += depthChange(type);
+                if (depth == 0 && (type == TokenType::LOGICAL_AND || type == TokenType::LOGICAL_OR)) {
+                    return i + 1;
+                }
+            }
+            return condition.size();
+        }
+
+        // 주어를 채운다. 0보다 큰 → 고른 값이, 나이가 19 이상인 → 고른 값의 나이가, 짝수인 → 짝수(고른 값)
+        void putClause(TokenList& out, const TokenList& clause, const TokenList& element, TokenList& subject) const {
+            const auto rest = [&](size_t from) {
+                out.insert(out.end(), clause.begin() + static_cast<ptrdiff_t>(from), clause.end());
+            };
+            const auto particle = [](const Token& word) -> string {
+                for (const string each : {"이", "가"}) {
+                    if (word.type == TokenType::IDENTIFIER && word.text.size() > each.size()
+                        && word.text.ends_with(each)) {
+                        return each;
+                    }
+                }
+                return "";
+            };
+            const auto symbol = [&](TokenType type, const string& text) {
+                return make_shared<Token>(Token{type, text, clause[0]->line, clause[0]->endColumn, clause[0]->endColumn});
+            };
+            const bool notEqual   = clause.size() > 1 && clause[1]->text == "아니라면";
+            const string& first   = clause[0]->text;
+            const string attached = particle(*clause[0]);
+            const string callee   = notEqual ? first.substr(0, first.size() - attached.size()) : first;
+            const bool alone      = notEqual || clause.size() == 1 || clause[1]->type == TokenType::라면
+                            || clause[1]->type == TokenType::LOGICAL_AND || clause[1]->type == TokenType::LOGICAL_OR;
+            if (alone && names.functions.contains(callee) && !names.functionVariables.contains(callee)) {
+                out.push_back(notEqual ? split(*clause[0], attached, TokenType::조사).first : clause[0]);
+                out.push_back(symbol(TokenType::LPAREN, "("));
+                out.push_back(element[0]);
+                out.push_back(symbol(TokenType::RPAREN, ")"));
+                if (notEqual) {
+                    out.push_back(symbol(TokenType::조사, "이"));
+                }
+                rest(1);
+                return;
+            }
+            size_t field = 0;
+            while (field + 1 < clause.size() && clause[field]->type == TokenType::IDENTIFIER
+                   && clause[field]->text.ends_with("의")) {
+                field++;
+            }
+            const string ending = particle(*clause[field]);
+            const bool hasField = !ending.empty() && !names.declared.contains(clause[field]->text)
+                               && field + 1 < clause.size() && clause[field + 1]->text != "아니라면"
+                               && startsValue(clause[field + 1]->type);
+            if (hasField) {
+                subject = {element[0], symbol(TokenType::의, "의")};
+                for (size_t i = 0; i <= field; i++) {
+                    auto [stem, tail] = split(*clause[i], i == field ? ending : "의",
+                        i == field ? TokenType::조사 : TokenType::의);
+                    stem->type = TokenType::IDENTIFIER;
+                    subject.push_back(std::move(stem));
+                    subject.push_back(std::move(tail));
+                }
+            }
+            out.insert(out.end(), subject.begin(), subject.end());
+            rest(hasField ? field + 1 : 0);
+        }
+
+        // 나이가 19 이상인지, 회원이 아닌지를, 논리 성인 = 나이가 19 이상. 다음에 볼 자리를 돌려준다
+        size_t readTruth(size_t i) {
+            const Token word = *words[i];
+            if (word.type != TokenType::IDENTIFIER || names.declared.contains(word.text)
+                || names.functions.contains(word.text)) {
+                return i;
+            }
+            string text = word.text;
+            string particle;
+            for (const string each : {"를", "가", "로"}) {
+                if (text.ends_with("지" + each)) {
+                    particle = each;
+                    text.resize(text.size() - each.size());
+                }
+            }
+            const auto next = i + 1 < words.size() ? words[i + 1]->type : TokenType::NEW_LINE;
+            const bool bare = condition::bound(text)
+                           && (next == TokenType::NEW_LINE || next == TokenType::RPAREN || next == TokenType::COMMA);
+            const string ending = "지";
+            if (!bare && !text.ends_with(ending)) {
+                return i;
+            }
+            size_t start = i;
+            int depth    = 0;
+            while (start > 0) {
+                const auto type = words[start - 1]->type;
+                depth -= depthChange(type);
+                if (isLayout(type) || depth < 0
+                    || (depth == 0 && (type == TokenType::ASSIGN || type == TokenType::COMMA || type == TokenType::리턴
+                                       || type == TokenType::COLON || type == TokenType::만약))) {
+                    break;
+                }
+                start--;
+            }
+            const auto at = [&](size_t index) { return words.begin() + static_cast<ptrdiff_t>(index); };
+            TokenList clause(at(start), at(i));
+            const bool hasSubject = ranges::any_of(clause, [](const auto& token) {
+                return token->text.ends_with("이") || token->text.ends_with("가");
+            });
+            const bool inCondition = start > 0 && words[start - 1]->type == TokenType::만약;
+            if (bare && (!hasSubject || inCondition)) {
+                return i;
+            }
+            auto last  = make_shared<Token>(word);
+            last->text = bare ? text + "인" : text.substr(0, text.size() - ending.size());
+            last->endColumn += static_cast<long long>(utf8::toCodePoints(last->text).size())
+                             - static_cast<long long>(utf8::toCodePoints(word.text).size());
+            const string noun = "인";
+            if (last->text.ends_with(noun)) {
+                const string stem = last->text.substr(0, last->text.size() - noun.size());
+                const bool known  = stem.empty() ? !clause.empty() && endsValue(clause.back()->type)
+                                                 : condition::bound(stem) || names.declared.contains(stem)
+                                                      || names.functions.contains(stem) || keywords().contains(stem);
+                if (!known) {
+                    return i;
+                }
+            }
+            clause.push_back(std::move(last));
+            if (!endCondition(clause)) {
+                return i;
+            }
+            const auto mark = [&](TokenType type, const string& text) {
+                return make_shared<Token>(Token{type, text, word.line, word.column, word.endColumn});
+            };
+            TokenList result = ConditionWords(std::move(clause), names).read();
+            result.insert(result.begin(), mark(TokenType::여부, "인지"));
+            if (!particle.empty()) {
+                result.push_back(mark(TokenType::조사, particle));
+            }
+            words.insert(words.erase(at(start), at(i + 1)), result.begin(), result.end());
+            return start + result.size() - 1;
         }
 
         // 같은 괄호 안에서 가장 가까운 '…에서'의 자리
@@ -364,8 +521,7 @@ namespace {
             int depth = 0;
             for (size_t i = only; i-- > 0 && !isLayout(words[i]->type);) {
                 const auto type = words[i]->type;
-                depth += type == TokenType::RPAREN || type == TokenType::RBRACKET || type == TokenType::RBRACE ? 1 : 0;
-                depth -= type == TokenType::LPAREN || type == TokenType::LBRACKET || type == TokenType::LBRACE ? 1 : 0;
+                depth -= depthChange(type);
                 if (depth < 0) {
                     break;
                 }
@@ -1196,6 +1352,24 @@ void KnownNames::collectImports(const TokenList& tokens, const SourceReader& rea
     }
 }
 
+namespace {
+    // 함수 머리가 아닌 괄호 안인지. '출력(회원이 아닌지)'의 '아닌지'는 선언한 이름이 아니다
+    bool isArgument(const TokenList& tokens, size_t i) {
+        int depth = 0;
+        while (i-- > 0 && !isLayout(tokens[i]->type)) {
+            const auto type = tokens[i]->type;
+            if (type == TokenType::RPAREN) {
+                depth++;
+            } else if (type == TokenType::LPAREN && depth-- == 0) {
+                const auto before = i > 0 ? tokens[i - 1]->type : TokenType::NEW_LINE;
+                const bool named  = i > 1 && tokens[i - 2]->type == TokenType::함수;
+                return !named && before != TokenType::함수 && before != TokenType::생성;
+            }
+        }
+        return false;
+    }
+} // namespace
+
 void KnownNames::collectDeclared(const TokenList& tokens) {
     const auto at = [&](size_t i) { return i < tokens.size() ? tokens[i]->type : TokenType::END_OF_FILE; };
     int depth     = 0;
@@ -1222,7 +1396,8 @@ void KnownNames::collectDeclared(const TokenList& tokens) {
         const bool typed        = isType(previous) || previous == TokenType::QUESTION || previous == TokenType::클래스
                                || previous == TokenType::실패;
         const bool typedByClass = previous == TokenType::IDENTIFIER
-                               && (next == TokenType::ASSIGN || next == TokenType::COMMA || next == TokenType::RPAREN);
+                               && (next == TokenType::ASSIGN || next == TokenType::COMMA || next == TokenType::RPAREN)
+                               && !isArgument(tokens, i);
         if (typed || (typedByClass && !isParticleText(name))) { // (고양이 대상 을,)의 '을'은 이름이 아니다
             declared.insert(name);
         }
