@@ -562,3 +562,16 @@ TEST(QuantitySentenceTest, DeclaredVerbAndQuotedText) {
 TEST(QuantitySentenceTest, MissingAmountIsRejected) {
     expectError("정수 값 = 2\n값을 만큼 늘린다\n", "[2행] 에러");
 }
+
+TEST(SentenceGrammarTest, CompletePatternWinsOverUnrelatedDeclarations) {
+    expectSameOutputOnBoth("정수 체력 = 10\n체력을 1만큼 줄인다\n"
+                           "함수 줄인다(정수 수):\n    출력(수)\n줄인다(체력)\n"
+                           "정수 나이 = 20\n정수 나이가 = 0\n"
+                           "나이가 19 이상이라면:\n    출력(나이가)\n", "9\n0\n");
+}
+
+TEST(SentenceGrammarTest, RejectsWrongAttachedParticles) {
+    expectError("정수 사과 = 1\n사과을 출력\n", "받침에 맞지 않습니다");
+    expectError("정수 이름 = 1\n이름를 출력\n", "받침에 맞지 않습니다");
+    expectError("정수 나이 = 20\n나이이 19 이상이라면:\n    출력(1)\n", "받침에 맞지 않습니다");
+}

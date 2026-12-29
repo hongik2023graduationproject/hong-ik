@@ -69,6 +69,9 @@ namespace {
             const string expected = josa(stem, withFinal, withoutFinal);
             return expected == particle || expected.ends_with(")");
         };
+        if (particle == "이" || particle == "가") {
+            return agrees("이", "가");
+        }
         if (particle == "을" || particle == "를") {
             return agrees("을", "를");
         }
@@ -84,6 +87,14 @@ namespace {
             return endsWithRieul ? particle == "로" : agrees("으로", "로");
         }
         return true;
+    }
+
+    void checkParticle(const Token& stem, const Token& ending) {
+        if (stem.type == TokenType::IDENTIFIER && !stem.text.empty() && !fits(stem.text, ending.text)) {
+            throw ParseError("[줄 " + to_string(ending.line) + "] '" + stem.text + "' 뒤의 조사 '"
+                + ending.text + "'가 받침에 맞지 않습니다. " + particles::describe(particles::canonical(ending.text))
+                + " 중 받침에 맞는 꼴을 쓰세요.", ending.line, ending.column, ending.endColumn);
+        }
     }
 
     shared_ptr<Token> wordToken(const Token& source, const string& text, long long column, long long endColumn) {
@@ -139,13 +150,12 @@ namespace {
                 && !(bound->type == TokenType::IDENTIFIER && names.declared.contains(bound->text))) {
                 return false;
             }
-            if (names.declared.contains(subject->text)
-                || !(subject->text.ends_with("이") || subject->text.ends_with("가"))) {
+            if (!(subject->text.ends_with("이") || subject->text.ends_with("가"))) {
                 return false;
             }
             const string particle = subject->text.ends_with("이") ? "이" : "가";
             auto [name, op] = split(*subject, particle, TokenType::IDENTIFIER);
-            if (!names.declared.contains(name->text) || !fits(name->text, particle)) {
+            if (!names.declared.contains(name->text)) {
                 return false;
             }
             struct Comparison {
@@ -168,6 +178,7 @@ namespace {
                 if (!final && ending != "이고" && ending != "이거나") {
                     return false;
                 }
+                checkParticle(*name, *op);
                 op->type = type;
                 op->text = symbol;
                 tokens[pos] = name;
@@ -283,9 +294,11 @@ namespace {
                 } else if (isStandalone(i)) {
                     auto particle  = make_shared<Token>(*tokens[i]);
                     particle->type = typeOf(particle->text);
+                    checkParticle(*tokens[i - 1], *particle);
                     result.push_back(std::move(particle));
                 } else if (const string ending = attachedParticle(i); !ending.empty()) {
                     auto [stem, particle] = split(*tokens[i], ending, typeOf(ending));
+                    checkParticle(*stem, *particle);
                     result.push_back(std::move(stem));
                     result.push_back(std::move(particle));
                 } else {
@@ -475,7 +488,7 @@ namespace {
             const bool loop = words[end - 1]->type == TokenType::COLON && words[end - 2]->type == TokenType::동안;
             const size_t verb = end - (loop ? 3 : 1);
             const auto& action = *words[verb];
-            if (action.type != TokenType::IDENTIFIER || names.declared.contains(action.text)) {
+            if (action.type != TokenType::IDENTIFIER) {
                 return false;
             }
             const bool positive = action.text == (loop ? "큰" : "늘린다");
