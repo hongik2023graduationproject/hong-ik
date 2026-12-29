@@ -194,3 +194,15 @@ TEST(WasmInterfaceTest, InputReadsThePreparedLines) {
         EXPECT_NE(w.Execute("출력(입력())\n").find(R"("output":"\n\n")"), std::string::npos) << backend;
     }
 }
+
+TEST_F(WasmInterfaceBackendTest, PredicateUsesMemoryFilesOnly) {
+    for (const auto* backend : {"vm", "evaluator"}) {
+        WasmInterface w;
+        w.SetBackend(backend);
+        w.WriteFile("empty.txt", "");
+        const std::string code = "파일은 \"empty.txt\"이다\n파일이 존재한다면:\n    출력(1)\n아니면:\n    출력(0)\n";
+        EXPECT_EQ(extractField(w.Execute(code), "output"), "\"1\\n\"");
+        w.DeleteFile("empty.txt");
+        EXPECT_EQ(extractField(w.Execute(code), "output"), "\"0\\n\"");
+    }
+}

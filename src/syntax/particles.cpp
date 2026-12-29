@@ -530,7 +530,7 @@ namespace {
                 while (i < words.size() && !isLayout(words[i]->type) && words[i]->type != TokenType::END_OF_FILE) {
                     ++i;
                 }
-                if (!rewrite(start, i, result)) {
+                if (!predicate(start, i, result) && !rewrite(start, i, result)) {
                     result.insert(result.end(), words.begin() + start, words.begin() + i);
                 }
             }
@@ -551,6 +551,106 @@ namespace {
                 pos += 2;
             }
             return pos;
+        }
+
+        // 완성된 조건 머리만 변환한다. 조건에 들어간 값은 한 번만 평가한다.
+        bool predicate(size_t start, size_t end, TokenList& out) const {
+            if (end - start < 4 || words[end - 1]->type != TokenType::COLON) {
+                return false;
+            }
+            const size_t first = start + (words[start]->type == TokenType::아니면);
+            const size_t subject = first + (words[first]->type == TokenType::만약);
+            const size_t tail = end - 2;
+            if (subject >= tail || words[tail]->type != TokenType::IDENTIFIER) {
+                return false;
+            }
+            const auto& ending = words[tail]->text;
+            const bool negative = ending == "않다면" || ending == "않는다면";
+            const size_t verb = tail - negative;
+            if (verb <= subject || words[verb]->type != TokenType::IDENTIFIER) {
+                return false;
+            }
+            const auto& text = words[verb]->text;
+            const bool greater = text == "크다면" || (text == "크지" && ending == "않다면");
+            const bool less = text == "작다면" || (text == "작지" && ending == "않다면");
+            const bool member = text == "있다면" || text == "없다면";
+            const bool file = text == "존재한다면" || (text == "존재하지" && ending == "않는다면");
+            if ((!greater && !less && !member && !file)
+                || (negative && text != "크지" && text != "작지" && text != "존재하지")) {
+                return false;
+            }
+            const size_t role = file && words[subject]->type == TokenType::STRING
+                ? subject + 1 : targetEnd(subject, verb);
+            const auto hasRole = [&](size_t pos, const char* particle) {
+                return pos < verb && words[pos]->type == TokenType::조사
+                    && particles::canonical(words[pos]->text) == particle;
+            };
+            if (role == subject || !hasRole(role, member ? "에" : "이")) {
+                return false;
+            }
+            const auto token = [&](TokenType type, const string& spelling) {
+                const auto& at = *words[verb];
+                return make_shared<Token>(Token{type, spelling, at.line, at.column, at.endColumn});
+            };
+            TokenList condition;
+            if (file || member) {
+                if (file && role + 1 != verb) {
+                    return false;
+                }
+                condition.push_back(token(TokenType::IDENTIFIER, file ? "파일존재" : "포함"));
+                condition.push_back(token(TokenType::LPAREN, "("));
+                condition.insert(condition.end(), words.begin() + subject, words.begin() + role);
+                if (member) {
+                    const size_t value = role + 1;
+                    if (value >= verb - 1 || !hasRole(verb - 1, "이")) {
+                        return false;
+                    }
+                    const auto kind = words[value]->type;
+                    const bool literal = kind == TokenType::STRING || kind == TokenType::INTEGER
+                        || kind == TokenType::FLOAT || kind == TokenType::TRUE || kind == TokenType::FALSE;
+                    if ((literal ? value + 1 : targetEnd(value, verb - 1)) != verb - 1) {
+                        return false;
+                    }
+                    condition.push_back(token(TokenType::COMMA, ","));
+                    condition.insert(condition.end(), words.begin() + value, words.begin() + verb - 1);
+                }
+                condition.push_back(token(TokenType::RPAREN, ")"));
+            } else {
+                const size_t value = role + 1;
+                const auto& word = *words[verb - 1];
+                if (word.type != TokenType::IDENTIFIER || !word.text.ends_with("보다")) {
+                    return false;
+                }
+                const bool attached = word.text != "보다";
+                const size_t limit = verb - !attached;
+                if (value >= limit || (attached && names.declared.contains(word.text))) {
+                    return false;
+                }
+                const bool literal = words[value]->type == TokenType::INTEGER || words[value]->type == TokenType::FLOAT;
+                if ((literal ? value + 1 : targetEnd(value, limit)) != limit) {
+                    return false;
+                }
+                condition.insert(condition.end(), words.begin() + subject, words.begin() + role);
+                condition.push_back(greater ? token(TokenType::GREATER_THAN, ">") : token(TokenType::LESS_THAN, "<"));
+                condition.insert(condition.end(), words.begin() + value, words.begin() + limit);
+                if (attached) {
+                    condition.back() = split(word, "보다", TokenType::조사).first;
+                }
+            }
+            out.insert(out.end(), words.begin() + start, words.begin() + first);
+            out.push_back(wordToken(*words[first], "만약", words[first]->column, words[first]->endColumn));
+            const bool negate = negative || text == "없다면";
+            if (negate) {
+                out.push_back(token(TokenType::BANG, "!"));
+                out.push_back(token(TokenType::LPAREN, "("));
+            }
+            out.insert(out.end(), condition.begin(), condition.end());
+            if (negate) {
+                out.push_back(token(TokenType::RPAREN, ")"));
+            }
+            out.push_back(token(TokenType::라면, "라면"));
+            out.push_back(words[end - 1]);
+            return true;
         }
 
         bool rewrite(size_t start, size_t end, TokenList& out) const {
@@ -845,6 +945,7 @@ namespace particles {
             {"오류내기", "오류내기(\"값이 없습니다\")"},
             {"키목록", "키목록({\"가\": 1})"},
             {"값목록", "값목록({\"가\": 1})"},
+            {"파일존재", "파일존재(\"자료.txt\")"},
             {"파일읽기", "파일읽기(\"자료.txt\")"},
             {"절대값", "절대값(-3)"},
             {"제곱근", "제곱근(16)"},

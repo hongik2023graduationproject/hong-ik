@@ -2,6 +2,7 @@
 #include <cerrno>
 #include <cstring>
 #include <fstream>
+#include <filesystem>
 #include <iostream>
 #include <sstream>
 
@@ -21,6 +22,7 @@ IOContext IOContext::CreateConsoleIO() {
         return line;
     };
 
+    ctx.fileExists = [](const std::string& path) { return std::filesystem::is_regular_file(path); };
     ctx.fileRead = [](const std::string& path) -> std::string {
         std::ifstream file(path);
         if (!file.is_open()) {
@@ -57,6 +59,7 @@ IOContext IOContext::CreateWebIO() {
         return "";
     };
 
+    ctx.fileExists = [](const std::string& path) { return std::filesystem::is_regular_file(path); };
     ctx.fileRead = [](const std::string& path) -> std::string {
         throw std::runtime_error("파일 I/O는 웹 환경에서 지원되지 않습니다.");
     };

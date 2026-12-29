@@ -511,9 +511,9 @@ Other integer arithmetic (`+`, `-`, `*`, ...) raises a runtime error ("정수 �
 
 > `~` is not bitwise NOT -- it is only used for range patterns in `비교` (`경우 1~5:`). `...` is recognized by the lexer, but variadic parameters are not implemented yet.
 
-## Built-in Functions (54 + 3 higher-order)
+## Built-in Functions (55 + 3 higher-order)
 
-There are 54 regular built-ins (registered in `src/runtime/builtin_registry.cpp`) plus 3 higher-order functions (`매핑`, `걸러내기`, `줄이기`) executed directly by each backend.
+There are 55 regular built-ins (registered in `src/runtime/builtin_registry.cpp`) plus 3 higher-order functions (`매핑`, `걸러내기`, `줄이기`) executed directly by each backend.
 
 ### I/O (4)
 
@@ -521,6 +521,7 @@ There are 54 regular built-ins (registered in `src/runtime/builtin_registry.cpp`
 |----------|-------------|---------|
 | `출력(value)` | Print to console | `출력("안녕")` |
 | `입력(prompt)` | Read user input | `입력("이름: ")` |
+| `파일존재(path)` | Test for a regular file or an in-memory file in the web playground | `파일존재("data.txt")` |
 | `파일읽기(path)` | Read a file | `파일읽기("data.txt")` |
 | `파일쓰기(path, content)` | Write to a file | `파일쓰기("out.txt", "내용")` |
 

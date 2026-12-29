@@ -683,3 +683,56 @@ TEST(GeneralVerbTest, InvalidAnnotationAndCrossRoleConflict) {
     expectError("함수 듣다(정수 값) 활용(연결=\"읽는다\"):\n    출력(값)\n"
                 "함수 읽다(정수 값) 활용:\n    출력(값)\n1을 읽는다\n", "모호합니다");
 }
+
+TEST(PredicateTest, ComparisonBoundariesAndElseIf) {
+    expectSameOutputOnBoth(R"(체력은 10이다
+한도는 10이다
+체력이 한도보다 크다면:
+    출력(0)
+아니면 체력이 한도보다 작다면:
+    출력(1)
+아니면:
+    출력(2)
+만약 체력이 0보다 크다면:
+    출력(3)
+체력이 10보다 크지 않다면:
+    출력(4)
+체력이 한도보다 작지 않다면:
+    출력(5)
+)", "2\n3\n4\n5\n");
+}
+
+TEST(PredicateTest, MembershipAndFields) {
+    expectSameOutputOnBoth(R"(클래스 팀:
+    정수 인원 = 2
+팀 우리 = 팀()
+우리의 인원이 3보다 작다면:
+    출력(1)
+배열 명단 = ["영희", "민수"]
+이름은 "철수"이다
+명단에 "영희"가 있다면:
+    출력(2)
+만약 명단에 이름이 없다면:
+    출력(3)
+명단에 "민수"가 없다면:
+    출력(4)
+)", "1\n2\n3\n");
+}
+
+TEST(PredicateTest, RegularFileAndPathPolicy) {
+    const std::string file = "hongik_empty_predicate_test.txt";
+    std::ofstream(file).close();
+    expectSameOutputOnBoth("파일은 \"" + file + "\"이다\n파일이 존재한다면:\n    출력(1)\n"
+                           "\"hongik_missing_x47.txt\"가 존재하지 않는다면:\n    출력(2)\n"
+                           "출력(파일존재(\".\"))\n", "1\n2\n거짓\n");
+    std::remove(file.c_str());
+    expectError("출력(파일존재(\"../금지\"))\n", "파일 경로");
+    expectError("출력(파일존재(1))\n", "문자열");
+}
+
+TEST(PredicateTest, PhrasesAreNotReservedAndMalformedHeadersFail) {
+    expectSameOutputOnBoth("정수 크다면 = 2\n정수 있다면 = 3\n출력(크다면 + 있다면)\n"
+                           "출력(\"파일이 존재하지 않는다면:\")\n", "5\n파일이 존재하지 않는다면:\n");
+    expectError("값은 3이다\n값이 0 크다면:\n    출력(1)\n", "[2행] 에러");
+    expectError("배열 명단 = [1]\n명단에 1을 있다면:\n    출력(1)\n", "[2행] 에러");
+}

@@ -16,6 +16,7 @@ public:
     InputCallback input;
     FileReadCallback fileRead;
     FileWriteCallback fileWrite;
+    std::function<bool(const std::string&)> fileExists;
 
     // 기본 콘솔 구현
     static IOContext CreateConsoleIO();

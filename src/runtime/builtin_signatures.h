@@ -36,6 +36,7 @@ inline constexpr BuiltinSignature kBuiltinSignatures[] = {
     // I/O (io.cpp)
     {"출력", 0, INT_MAX, true, ObjectType::NULL_OBJ, false, BuiltinUse::Acts}, // io.cpp:13 (arity 검사 없음, 0개 허용)
     {"입력", 0, 1, true, ObjectType::STRING, false, BuiltinUse::Acts}, // io.cpp:56
+    {"파일존재", 1, 1, true, ObjectType::BOOLEAN, false, BuiltinUse::Computes},
     {"파일읽기", 1, 1, true, ObjectType::STRING, false, BuiltinUse::Acts}, // io.cpp:81
     {"파일쓰기", 2, 2, true, ObjectType::NULL_OBJ, false, BuiltinUse::Acts}, // io.cpp:119
 
@@ -109,7 +110,7 @@ inline constexpr BuiltinSignature kBuiltinSignatures[] = {
 inline constexpr std::size_t kBuiltinSignatureCount =
     sizeof(kBuiltinSignatures) / sizeof(kBuiltinSignatures[0]);
 
-static_assert(kBuiltinSignatureCount == 54, "빌트인 시그니처는 레지스트리와 같은 54개");
+static_assert(kBuiltinSignatureCount == 55, "빌트인 시그니처는 레지스트리와 같은 55개");
 
 constexpr const BuiltinSignature* findBuiltinSignature(std::string_view name) {
     for (const auto& signature : kBuiltinSignatures) {
