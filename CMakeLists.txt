@@ -254,6 +254,7 @@ else()
             tests/language/ending_test.cpp
             tests/language/word_order_test.cpp
             tests/language/pick_test.cpp
+            tests/language/truth_test.cpp
             tests/language/control_flow_test.cpp
             tests/language/class_test.cpp
             tests/language/function_test.cpp

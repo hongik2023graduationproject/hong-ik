@@ -178,6 +178,7 @@ private:
         {TokenType::LBRACE, &Parser::parseHashMapLiteral},
         {TokenType::없음, &Parser::parseNullLiteral},
         {TokenType::함수, &Parser::parseLambdaExpression},
+        {TokenType::여부, &Parser::parseTruth},
     };
     std::map<TokenType, InfixParseFunction> infixParseFunctions = {
         {TokenType::PLUS, &Parser::parseInfixExpression},
@@ -297,6 +298,8 @@ private:
     std::shared_ptr<Expression> parseNameOrResult();
     std::shared_ptr<CallExpression> callWithoutArguments(const Token& word, VerbForm form) const;
     std::shared_ptr<CallExpression> parseVerbAlone();
+    std::shared_ptr<Expression> parseInnerCondition();
+    std::shared_ptr<Expression> parseTruth();
     std::shared_ptr<Expression> parsePick(std::shared_ptr<Expression> source);
     std::shared_ptr<Expression> callMethod(
         const Token& verb, const std::string& name, const std::vector<ParticleArgument>& arguments) const;

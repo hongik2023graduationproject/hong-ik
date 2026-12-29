@@ -58,6 +58,31 @@ TEST(PickTest, ResultIsAValue) {
     expectOutput("점수에서 0보다 큰 것만 고른 결과를 출력하고\n점수를 출력한다\n", "[5, 12]\n[-3, 0, 5, 12]\n");
 }
 
+TEST(PickTest, PicksByField) {
+    const std::string students = "클래스 학생:\n    문자 이름\n    정수 나이\n    생성(문자 이름, 정수 나이):\n"
+                                 "        자기.이름 = 이름\n        자기.나이 = 나이\n"
+                                 "배열 학생들 = [학생(\"영희\", 20), 학생(\"민수\", 17), 학생(\"지아\", 31)]\n";
+    const auto expectNames = [&](const std::string& condition, const std::string& names) {
+        expectOutput(students + "학생들에서 " + condition + " 것만 고른 결과의 학생 하나마다:\n    하나의 이름을 출력한다\n", names);
+    };
+    expectNames("나이가 19 이상인", "영희\n지아\n");
+    expectNames("나이가 기준보다 큰", "영희\n민수\n지아\n");
+    expectNames("나이가 19 이상이고 30 미만인", "영희\n");
+    expectNames("나이가 19 미만이거나 이름이 \"지아\"인", "민수\n지아\n");
+    expectNames("이름이 명단에 있는", "영희\n");
+    expectNames("이름이 \"영희\"가 아닌", "민수\n지아\n");
+    expectNames("이름의 길이가 2인", "영희\n민수\n지아\n");
+    expectOutput(students + "정수 나이 = 1\n학생들에서 나이가 19 이상인 것만 고른 결과의 길이를 출력한다\n", "2\n");
+}
+
+TEST(PickTest, PicksByFunction) {
+    const std::string function = "함수 짝수(정수 수) -> 논리:\n    리턴 수 % 2 == 0\n";
+    expectOutput(function + "점수에서 짝수인 것만 고른 결과를 출력한다\n", "[0, 12]\n");
+    expectOutput(function + "점수에서 짝수가 아닌 것만 고른 결과를 출력한다\n", "[-3, 5]\n");
+    expectOutput(function + "점수에서 짝수이고 5보다 큰 것만 고른 결과를 출력한다\n", "[12]\n");
+    expectOutput(function + "점수에서 0보다 크고 짝수인 것만 고른 결과를 출력한다\n", "[12]\n");
+}
+
 TEST(PickTest, NamesStillWork) {
     expectOutput("정수 것만 = 1\n정수 고른 = 2\n출력(것만 + 고른)\n", "3\n");
 }

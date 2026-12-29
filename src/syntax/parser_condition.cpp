@@ -371,6 +371,30 @@ void Parser::rejectSymbolInsideEquality(size_t valueStart) const {
     }
 }
 
+// 바깥 문장도 조건일 수 있다: 만약 점수에서 0보다 큰 것만 고른 결과의 길이가 2 이상이라면
+shared_ptr<Expression> Parser::parseInnerCondition() {
+    const auto outer = tuple(
+        readsCondition_, readsSentenceValue_, comparedSubject_, searchedCollection_, sharedCollection_);
+    readsSentenceValue_ = false;
+    auto condition      = parseCondition();
+    tie(readsCondition_, readsSentenceValue_, comparedSubject_, searchedCollection_, sharedCollection_) = outer;
+    return condition;
+}
+
+// 나이가 19 이상인지: 조건을 논리 값으로 읽는다
+shared_ptr<Expression> Parser::parseTruth() {
+    const Token word = *current_token;
+    setNextToken();
+    auto condition = parseInnerCondition();
+    if (next_token == nullptr || next_token->type != TokenType::라면) {
+        throw ParseError("[줄 " + to_string(word.line)
+                             + "] 조건으로 읽을 수 없습니다. (예: 논리 성인 = 나이가 19 이상인지)",
+            word.line, word.column, word.endColumn);
+    }
+    setNextToken();
+    return condition;
+}
+
 // 점수에서 0보다 큰 것만 고른 결과: 걸러내기(점수, 함수(고른 값) 고른 값 > 0). '에서'에서 시작해 '결과' 뒤의 연산까지 읽는다.
 shared_ptr<Expression> Parser::parsePick(shared_ptr<Expression> source) {
     setNextToken();
@@ -378,19 +402,14 @@ shared_ptr<Expression> Parser::parsePick(shared_ptr<Expression> source) {
     setNextToken();
     auto element   = make_shared<IdentifierExpression>();
     element->line  = word.line;
-    element->name  = current_token->text;
-    element->token = current_token;
+    element->name  = word.text;
+    element->token = make_shared<Token>(Token{TokenType::IDENTIFIER, word.text, word.line, word.column, word.endColumn});
     auto picks     = make_shared<LambdaExpression>();
     picks->line    = word.line;
     picks->parameters.push_back(std::move(element));
     picks->parameterTypes.push_back(nullptr); // 원소의 타입은 배열마다 다르다
 
-    // 바깥 문장도 조건일 수 있다: 만약 점수에서 0보다 큰 것만 고른 결과의 길이가 2 이상이라면
-    const auto outer = tuple(
-        readsCondition_, readsSentenceValue_, comparedSubject_, searchedCollection_, sharedCollection_);
-    readsSentenceValue_ = false;
-    picks->body         = parseCondition();
-    tie(readsCondition_, readsSentenceValue_, comparedSubject_, searchedCollection_, sharedCollection_) = outer;
+    picks->body = parseInnerCondition();
     if (next_token == nullptr || next_token->type != TokenType::라면) {
         throw ParseError("[줄 " + to_string(word.line)
                              + "] '것만' 앞에 조건을 적습니다. (예: 점수에서 0보다 큰 것만 고른 결과)",
