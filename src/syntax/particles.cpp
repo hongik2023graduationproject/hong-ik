@@ -1193,7 +1193,7 @@ namespace {
             if (end - start < 4) {
                 return false;
             }
-            const bool after   = words[end - 1]->text == "뒤";
+            const bool after   = words[end - 1]->type == TokenType::IDENTIFIER && words[end - 1]->text == "뒤";
             const size_t verb  = end - (after ? 2 : 1);
             const auto& word   = *words[verb];
             const auto action  = ranges::find_if(actions(), [&](const Action& each) {

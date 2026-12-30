@@ -165,12 +165,25 @@ shared_ptr<Expression> Parser::parseOperatorExpression(Precedence precedence) {
 // expression 뒤에 이어지는 연산자를 읽는다. nestedExpressionDepth_는 expression의 깊이에서 시작해 이은 식의 깊이가
 // 된다.
 shared_ptr<Expression> Parser::parseFollowingOperators(shared_ptr<Expression> expression, Precedence precedence) {
-    int depth = nestedExpressionDepth_;
+    // 괄호 안은 새 식이다. == 오른쪽의 < 등은 우선순위 때문에 별도 호출에서 읽는다.
+    bool compared = precedence == Precedence::EQUALS;
+    int depth     = nestedExpressionDepth_;
     while (next_token != nullptr) {
         auto precIt         = getPrecedence.find(next_token->type);
         Precedence nextPrec = (precIt != getPrecedence.end()) ? precIt->second : Precedence::LOWEST;
         if (precedence >= nextPrec || (readsSentenceValue_ && isLinkingWord(*next_token))) {
             break;
+        }
+        if (nextPrec == Precedence::EQUALS || nextPrec == Precedence::LESS_GREATER) {
+            if (compared) {
+                throw ParseError("[줄 " + to_string(next_token->line)
+                                     + "] 비교를 연달아 쓸 수 없습니다. '1 < 값 그리고 값 < 3'처럼 잇거나 "
+                                       "'(값 == 1) == 참'처럼 괄호로 묶습니다.",
+                    next_token->line, next_token->column, next_token->endColumn);
+            }
+            compared = true;
+        } else if (nextPrec == Precedence::LOGICAL_AND || nextPrec == Precedence::LOGICAL_OR) {
+            compared = false;
         }
         if (!infixParseFunctions.contains(next_token->type)) {
             throw UnknownInfixParseFunctionException(*next_token);
@@ -241,8 +254,8 @@ shared_ptr<CallExpression> Parser::parseVerbAlone() {
     if (current_token->type != TokenType::IDENTIFIER || next_token == nullptr) {
         return nullptr;
     }
-    const bool after = next_token->text == "뒤" && next_next_token != nullptr
-                    && next_next_token->type == TokenType::NEW_LINE;
+    const bool after = next_token->type == TokenType::IDENTIFIER && next_token->text == "뒤"
+                    && next_next_token != nullptr && next_next_token->type == TokenType::NEW_LINE;
     if (!after && next_token->type != TokenType::NEW_LINE) {
         return nullptr;
     }

@@ -189,3 +189,80 @@ TEST(ParseMessageTest, FunctionWithoutAResultHasNoArrow) {
     EXPECT_EQ(firstLine("클래스 점:\n    함수 f() -> 없음:\n        출력(1)\n"), "[2행] " + noArrow);
     EXPECT_EQ(firstLine("함수 f = 함수() -> 없음 출력(1)\n"), "[1행] " + noArrow);
 }
+
+TEST(ParseMessageTest, RangeMarkersMustAgree) {
+    for (const auto& header : {"반복 정수 i = 1부터 3 전까지 포함", "반복 정수 i = 0 부터 3 전 까지 포함",
+                               "1부터 3 전까지 포함 2씩 반복"}) {
+        EXPECT_NE(firstLine(std::string(header) + ":\n    출력(1)\n").find("'전까지'와 '포함'"), std::string::npos);
+    }
+}
+
+TEST(ParseMessageTest, QuotedTextCannotMarkRange) {
+    for (const auto& end : {"3 \"전\" 까지", "3까지 \"포함\"", "3까지 2 \"씩\""}) {
+        EXPECT_NE(firstLine(std::string("반복 정수 i = 1부터 ") + end + ":\n    출력(i)\n").find("에러"), std::string::npos);
+    }
+}
+
+TEST(ParseMessageTest, RangeNameRequiresGrouping) {
+    for (const auto& step : {"포함씩", "포함 씩", "포함 + 1씩"}) {
+        EXPECT_NE(firstLine(std::string("정수 포함 = 2\n정수 i를 1부터 5까지 ") + step + " 반복:\n    출력(i)\n")
+                      .find("(포함)씩"), std::string::npos);
+    }
+}
+
+TEST(ParseMessageTest, QuotedAfterCannotLinkStatements) {
+    EXPECT_NE(firstLine("체력은 10이다\n체력을 2만큼 줄인 \"뒤\"\n체력을 출력한다\n").find("에러"), std::string::npos);
+    EXPECT_NE(firstLine("함수 시작하다():\n    출력(1)\n시작한 \"뒤\"\n2를 출력한다\n").find("에러"), std::string::npos);
+}
+
+TEST(ParseMessageTest, ComparisonChainNeedsExplicitGrouping) {
+    for (const auto& expr : {"1 < 2 < 3", "1 == 2 == 거짓", "1 <= 2 != 참", "참 == 2 >= 1", "1 < (2) < 3"}) {
+        const auto message = firstLine(std::string("출력(") + expr + ")\n");
+        EXPECT_NE(message.find("그리고"), std::string::npos) << expr;
+        EXPECT_NE(message.find("괄호"), std::string::npos) << expr;
+    }
+}
+
+TEST(GrammarV2Test, ComparisonBoundaries) {
+    test_helper::expectSameOutputOnBoth(R"(출력((1 == 2) == 거짓)
+출력(참 == (2 >= 1))
+출력(1 < 2 그리고 2 < 3 또는 4 < 5)
+출력(1 < 2, 3 > 4)
+출력(-2 ** 2, -(2 ** 2))
+)", "참\n참\n참\n참 거짓\n4 -4\n");
+}
+
+TEST(GrammarV2Test, LiteralsCannotDeclareTypesOrParticles) {
+    for (const auto& source : {
+             "명단의 \"정수\" 값마다:\n    출력(값)\n",
+             "각각 3 값 [] 에서:\n    출력(값)\n",
+             "함수 f(\"정수\" x):\n    출력(x)\n",
+             "함수 f() -> \"정수\":\n    리턴 2\n",
+             "함수 f = 함수(\"정수\" x) x\n",
+             "클래스 A:\n    생성(\"정수\" x):\n        출력(x)\n",
+             "함수 f(정수 x \"을\"):\n    출력(x)\n"}) {
+        EXPECT_NE(firstLine(std::string("배열 명단 = [1]\n") + source).find("에러"), std::string::npos) << source;
+    }
+}
+
+TEST(GrammarV2Test, DefaultBranchIsUniqueAndLast) {
+    const std::string start = "비교 3:\n    경우 1:\n        출력(1)\n    기본:\n        출력(2)\n";
+    EXPECT_NE(firstLine(start + "    기본:\n        출력(3)\n").find("한 번"), std::string::npos);
+    EXPECT_NE(firstLine(start + "    경우 3:\n        출력(3)\n").find("마지막"), std::string::npos);
+    test_helper::expectSameOutputOnBoth("비교 1:\n    기본:\n        출력(1)\n", "1\n");
+}
+
+TEST(GrammarV2Test, TypeGuardsAndNestedDefaults) {
+    test_helper::expectSameOutputOnBoth(R"(비교 3:
+    경우 정수 만약 거짓:
+        출력(0)
+    경우 정수 만약 참:
+        비교 "정수":
+            경우 정수:
+                출력(1)
+            기본:
+                출력(2)
+    기본:
+        출력(3)
+)", "2\n");
+}

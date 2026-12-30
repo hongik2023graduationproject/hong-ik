@@ -788,3 +788,17 @@ TEST(BuiltinVerbTest, DeclaredVerbsWin) {
     expectSameOutputOnBoth("함수 분리한다(정수 값):\n    출력(\"내 분리\")\n1을 분리한다\n", "내 분리\n");
     expectError("함수 찾다(정수 값) -> 정수:\n    리턴 값\n1을 찾은 결과를 출력한다\n", "[3행] 에러");
 }
+
+TEST(GeneralVerbTest, ImportedAmbiguityIsIndependentOfOrder) {
+    const std::string a = "hongik_v2_cry.hik";
+    const std::string b = "hongik_v2_other.hik";
+    std::ofstream(a) << "함수 울다(정수 값) 활용:\n    출력(1)\n";
+    std::ofstream(b) << "함수 우다(정수 값) 활용:\n    출력(2)\n";
+    for (const auto& first : {a, b}) {
+        const auto imports = "가져오기 \"" + first + "\"\n가져오기 \"" + (first == a ? b : a) + "\"\n";
+        expectError(imports + "1을 운다\n", "모호합니다");
+        expectSameOutputOnBoth(imports + "울다(1)\n우다(1)\n", "1\n2\n");
+    }
+    std::remove(a.c_str());
+    std::remove(b.c_str());
+}

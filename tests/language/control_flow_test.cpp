@@ -241,7 +241,7 @@ TEST(ControlFlowTest, MatchRangeTakesOnlyNumbers) {
 
 TEST(RangeEndTest, UntilIncludesTheEnd) {
     const std::vector<std::pair<std::string, std::string>> cases = {{"1부터 3까지", "1\n2\n3\n"},
-        {"1부터 3까지 포함", "1\n2\n3\n"}, {"0부터 3 전까지", "0\n1\n2\n"}, {"0 부터 3 전 까지 포함", "0\n1\n2\n"},
+        {"1부터 3까지 포함", "1\n2\n3\n"}, {"0부터 3 전까지", "0\n1\n2\n"}, {"0 부터 3 전 까지", "0\n1\n2\n"},
         {"3부터 1까지 -1씩", "3\n2\n1\n"}, {"3부터 1 전까지 -1씩", "3\n2\n"}, {"0부터 5까지 2씩", "0\n2\n4\n"},
         {"0부터 4 전까지 2씩", "0\n2\n"}, {"2부터 1까지", ""}, {"0부터 명단의 길이 전까지", "0\n1\n"},
         {"0부터 (1 + 1) 전까지", "0\n1\n"}, {"0부터 전까지", "0\n1\n"}, {"0부터 전 전까지", "0\n"},
@@ -250,4 +250,15 @@ TEST(RangeEndTest, UntilIncludesTheEnd) {
         expectSameOutputOnBoth("배열 명단 = [1, 2]\n정수 전 = 1\n정수 끝까지 = 2\n반복 정수 i = " + range
                                    + ":\n    출력(i)\n", output);
     }
+}
+
+TEST(ControlFlowTest, RangeStepCanUseNameIncludingMarker) {
+    expectSameOutputOnBoth(R"(정수 포함 = 2
+반복 정수 i = 1부터 5까지 (포함)씩:
+    출력(i)
+정수 j를 1부터 5 전까지 (포함 + 1)씩 반복:
+    출력(j)
+반복 정수 k = 3부터 1까지 포함 -1씩:
+    출력(k)
+)", "1\n3\n5\n1\n4\n3\n2\n1\n");
 }

@@ -583,6 +583,7 @@ shared_ptr<ForEachStatement> Parser::parseForEachStatement() {
     skipToken(TokenType::각각);
 
     // 타입 원소명
+    checkTypeName(*current_token);
     statement->elementType = current_token;
     setNextToken();
     statement->elementOptional = skipOptionalMark();
@@ -683,13 +684,19 @@ void Parser::parseParameters(vector<shared_ptr<Token>>& types, vector<shared_ptr
     skipToken(TokenType::RPAREN);
 }
 
+void Parser::checkTypeName(const Token& word) {
+    if (!isTypeKeyword(word.type) && word.type != TokenType::IDENTIFIER) {
+        throw errorAt(word, "타입 이름을 적습니다. (예: 정수, 문자, 학생)");
+    }
+}
+
 // 함수 더하기(a, b): 처럼 낱말 하나만 적은 매개변수
 void Parser::rejectLoneParameter(const Token& word) const {
-    const bool isWord  = word.type == TokenType::IDENTIFIER || isTypeKeyword(word.type);
+    checkTypeName(word);
     const bool endsNow = current_token != nullptr
                       && (current_token->type == TokenType::COMMA || current_token->type == TokenType::RPAREN
                           || current_token->type == TokenType::ASSIGN);
-    if (isWord && endsNow) {
+    if (endsNow) {
         throw errorAt(word, "매개변수는 '타입 이름'으로 적습니다. (예: 정수 a)");
     }
 }
@@ -704,6 +711,9 @@ void Parser::rejectNothingAsReturnType() const {
 // 매개변수 이름 뒤의 조사: 문자 내용 을. 없으면 빈 문자열. 부를 때 쓰는 표는 KnownNames::collect가 만든다.
 // earlier는 앞의 매개변수들이 받는 조사다. 조사를 적을 수 없는 자리면 nullptr
 string Parser::parseParameterParticle(const vector<string>* earlier) {
+    if (current_token && current_token->type == TokenType::STRING) {
+        throw errorAt(*current_token, "매개변수의 조사는 따옴표 없이 적습니다. (예: 정수 값 을)");
+    }
     const string particle = current_token == nullptr ? "" : particles::canonical(current_token->text);
     const auto fail = [&](const string& message) {
         return ParseError("[줄 " + to_string(current_token->line) + "] " + message, current_token->line,
@@ -755,6 +765,7 @@ shared_ptr<FunctionStatement> Parser::parseFunctionStatement(bool isMethod) {
     if (current_token->type == TokenType::RIGHT_ARROW) {
         skipToken(TokenType::RIGHT_ARROW);
         rejectNothingAsReturnType();
+        checkTypeName(*current_token);
         statement->returnType = current_token;
         setNextToken();
         // Optional 리턴 타입: -> 타입?
@@ -802,6 +813,9 @@ shared_ptr<MatchStatement> Parser::parseMatchStatement() {
 
     while (current_token != nullptr && current_token->type != TokenType::END_BLOCK) {
         if (current_token->type == TokenType::경우) {
+            if (statement->defaultBody) {
+                throw errorAt(*current_token, "'기본'은 '비교'의 마지막에 적습니다.");
+            }
             skipToken(TokenType::경우);
 
             std::shared_ptr<Expression> caseValue;
@@ -811,7 +825,8 @@ shared_ptr<MatchStatement> Parser::parseMatchStatement() {
                 && (current_token->type == TokenType::정수 || current_token->type == TokenType::실수
                     || current_token->type == TokenType::문자 || current_token->type == TokenType::논리
                     || current_token->type == TokenType::배열 || current_token->type == TokenType::사전)
-                && next_token != nullptr && next_token->type == TokenType::COLON) {
+                && next_token != nullptr
+                && (next_token->type == TokenType::COLON || next_token->type == TokenType::만약)) {
                 auto typePattern       = std::make_shared<TypePatternExpression>();
                 typePattern->line      = current_token->line;
                 typePattern->typeToken = current_token;
@@ -860,6 +875,9 @@ shared_ptr<MatchStatement> Parser::parseMatchStatement() {
             skipToken(TokenType::NEW_LINE);
             statement->caseBodies.push_back(parseBlockStatement());
         } else if (current_token->type == TokenType::기본) {
+            if (statement->defaultBody) {
+                throw errorAt(*current_token, "'기본'은 한 번만 적습니다.");
+            }
             skipToken(TokenType::기본);
             skipToken(TokenType::COLON);
             skipToken(TokenType::NEW_LINE);
@@ -1026,14 +1044,21 @@ shared_ptr<ForRangeStatement> Parser::parseForRangeStatement() {
     setNextToken();
 
     // '전'은 이 자리에서만 뜻이 있어 키워드로 잡지 않는다.
-    if (current_token != nullptr && current_token->text == "전") {
+    if (current_token != nullptr && current_token->type == TokenType::IDENTIFIER && current_token->text == "전") {
         statement->includesEnd = false;
         setNextToken();
     }
     skipToken(TokenType::까지);
-    // '포함'은 내장 함수 이름이기도 해서 키워드로 잡지 않는다.
-    if (current_token != nullptr && current_token->text == "포함" && next_token != nullptr
-        && next_token->type != TokenType::LPAREN) {
+    // '포함(...)'은 함수 호출이다. '포함 -1씩'은 끝값을 포함하는 역순 반복이다.
+    if (current_token != nullptr && current_token->type == TokenType::IDENTIFIER && current_token->text == "포함"
+        && next_token != nullptr && next_token->type != TokenType::LPAREN) {
+        if ((next_token->type == TokenType::IDENTIFIER && next_token->text == "씩")
+            || (next_token->type != TokenType::MINUS && getPrecedence.count(next_token->type))) {
+            throw errorAt(*current_token, "간격에 변수 '포함'을 쓰려면 식을 괄호로 묶습니다. (예: (포함)씩)");
+        }
+        if (!statement->includesEnd) {
+            throw errorAt(*current_token, "'전까지'와 '포함'을 함께 쓸 수 없습니다.");
+        }
         setNextToken();
     }
     if (current_token != nullptr && current_token->type != TokenType::COLON
@@ -1041,7 +1066,7 @@ shared_ptr<ForRangeStatement> Parser::parseForRangeStatement() {
         statement->stepExpr = parseExpression(Precedence::LOWEST);
         setNextToken();
         // '씩'은 이 자리에서만 뜻이 있어 키워드로 잡지 않는다.
-        if (current_token == nullptr || current_token->text != "씩") {
+        if (current_token == nullptr || current_token->type != TokenType::IDENTIFIER || current_token->text != "씩") {
             throw ParseError(
                 "[줄 " + to_string(statement->line) + "] 반복 간격 뒤에는 '씩'이 와야 합니다. (예: 0 부터 10 까지 2씩)",
                 statement->line, 0, 0);

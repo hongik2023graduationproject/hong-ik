@@ -50,6 +50,7 @@ TEST_F(WasmInterfaceBackendTest, SetBackendToVMAndBack) {
 TEST_F(WasmInterfaceBackendTest, ArithProducesSameOutputAcrossBackends) {
     const std::string code = "출력(1 + 2)\n출력(10 * 3)\n";
     WasmInterface evalW;
+    evalW.SetBackend("evaluator");
     auto evalJson = evalW.Execute(code);
     WasmInterface vmW;
     vmW.SetBackend("vm");
@@ -70,6 +71,7 @@ TEST_F(WasmInterfaceBackendTest, ClassesProduceSameOutputAcrossBackends) {
         "출력(p.x)\n"
         "출력(p.두배())\n";
     WasmInterface evalW;
+    evalW.SetBackend("evaluator");
     auto evalJson = evalW.Execute(code);
     WasmInterface vmW;
     vmW.SetBackend("vm");
@@ -101,6 +103,7 @@ TEST_F(WasmInterfaceBackendTest, VMBackendRespectsExecutionLimiter) {
 TEST_F(WasmInterfaceBackendTest, ParseErrorSurfacesInBothBackends) {
     const std::string code = "정수 = 5\n";  // 변수 이름 누락
     WasmInterface evalW;
+    evalW.SetBackend("evaluator");
     auto evalJson = evalW.Execute(code);
     WasmInterface vmW;
     vmW.SetBackend("vm");
@@ -204,5 +207,20 @@ TEST_F(WasmInterfaceBackendTest, PredicateUsesMemoryFilesOnly) {
         EXPECT_EQ(extractField(w.Execute(code), "output"), "\"1\\n\"");
         w.DeleteFile("empty.txt");
         EXPECT_EQ(extractField(w.Execute(code), "output"), "\"0\\n\"");
+    }
+}
+
+TEST_F(WasmInterfaceBackendTest, V2SyntaxOnBothBackends) {
+    for (const auto* backend : {"evaluator", "vm"}) {
+        WasmInterface w;
+        w.SetBackend(backend);
+        ASSERT_EQ(w.GetBackend(), backend);
+        const auto result = w.Execute("정수 간격 = 2\n정수 i를 1부터 5 전까지 간격씩 반복:\n    i를 출력한다\n");
+        EXPECT_EQ(extractField(result, "success"), "true") << result;
+        EXPECT_EQ(extractField(result, "output"), R"("1\n3\n")");
+        for (const auto* code : {"출력(1 < 2 < 3)\n", "함수 f(\"정수\" x):\n    출력(x)\n",
+                                 "비교 1:\n    경우 1:\n        출력(1)\n    기본:\n        출력(2)\n    기본:\n        출력(3)\n"}) {
+            EXPECT_EQ(extractField(w.Execute(code), "success"), "false") << backend << code;
+        }
     }
 }
