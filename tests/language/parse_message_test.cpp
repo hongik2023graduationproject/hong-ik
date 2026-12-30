@@ -231,3 +231,16 @@ TEST(GrammarV2Test, ComparisonBoundaries) {
 출력(-2 ** 2, -(2 ** 2))
 )", "참\n참\n참\n참 거짓\n4 -4\n");
 }
+
+TEST(GrammarV2Test, LiteralsCannotDeclareTypesOrParticles) {
+    for (const auto& source : {
+             "명단의 \"정수\" 값마다:\n    출력(값)\n",
+             "각각 3 값 [] 에서:\n    출력(값)\n",
+             "함수 f(\"정수\" x):\n    출력(x)\n",
+             "함수 f() -> \"정수\":\n    리턴 2\n",
+             "함수 f = 함수(\"정수\" x) x\n",
+             "클래스 A:\n    생성(\"정수\" x):\n        출력(x)\n",
+             "함수 f(정수 x \"을\"):\n    출력(x)\n"}) {
+        EXPECT_NE(firstLine(std::string("배열 명단 = [1]\n") + source).find("에러"), std::string::npos) << source;
+    }
+}

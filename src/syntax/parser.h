@@ -102,6 +102,7 @@ private:
     void rejectUntypedRange() const;
     void rejectForeignInheritance(const std::string& child) const;
     void rejectUntypedElement(const Token& type) const;
+    static void checkTypeName(const Token& word);
     void rejectLoneParameter(const Token& word) const;
     void rejectNothingAsReturnType() const;
     std::shared_ptr<UnpackStatement> parseUnpackedDeclarations(std::shared_ptr<InitializationStatement> first);
