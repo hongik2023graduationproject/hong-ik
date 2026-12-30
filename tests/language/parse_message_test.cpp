@@ -244,3 +244,25 @@ TEST(GrammarV2Test, LiteralsCannotDeclareTypesOrParticles) {
         EXPECT_NE(firstLine(std::string("배열 명단 = [1]\n") + source).find("에러"), std::string::npos) << source;
     }
 }
+
+TEST(GrammarV2Test, DefaultBranchIsUniqueAndLast) {
+    const std::string start = "비교 3:\n    경우 1:\n        출력(1)\n    기본:\n        출력(2)\n";
+    EXPECT_NE(firstLine(start + "    기본:\n        출력(3)\n").find("한 번"), std::string::npos);
+    EXPECT_NE(firstLine(start + "    경우 3:\n        출력(3)\n").find("마지막"), std::string::npos);
+    test_helper::expectSameOutputOnBoth("비교 1:\n    기본:\n        출력(1)\n", "1\n");
+}
+
+TEST(GrammarV2Test, TypeGuardsAndNestedDefaults) {
+    test_helper::expectSameOutputOnBoth(R"(비교 3:
+    경우 정수 만약 거짓:
+        출력(0)
+    경우 정수 만약 참:
+        비교 "정수":
+            경우 정수:
+                출력(1)
+            기본:
+                출력(2)
+    기본:
+        출력(3)
+)", "2\n");
+}

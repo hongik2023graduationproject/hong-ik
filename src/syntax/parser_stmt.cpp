@@ -813,6 +813,9 @@ shared_ptr<MatchStatement> Parser::parseMatchStatement() {
 
     while (current_token != nullptr && current_token->type != TokenType::END_BLOCK) {
         if (current_token->type == TokenType::경우) {
+            if (statement->defaultBody) {
+                throw errorAt(*current_token, "'기본'은 '비교'의 마지막에 적습니다.");
+            }
             skipToken(TokenType::경우);
 
             std::shared_ptr<Expression> caseValue;
@@ -822,7 +825,8 @@ shared_ptr<MatchStatement> Parser::parseMatchStatement() {
                 && (current_token->type == TokenType::정수 || current_token->type == TokenType::실수
                     || current_token->type == TokenType::문자 || current_token->type == TokenType::논리
                     || current_token->type == TokenType::배열 || current_token->type == TokenType::사전)
-                && next_token != nullptr && next_token->type == TokenType::COLON) {
+                && next_token != nullptr
+                && (next_token->type == TokenType::COLON || next_token->type == TokenType::만약)) {
                 auto typePattern       = std::make_shared<TypePatternExpression>();
                 typePattern->line      = current_token->line;
                 typePattern->typeToken = current_token;
@@ -871,6 +875,9 @@ shared_ptr<MatchStatement> Parser::parseMatchStatement() {
             skipToken(TokenType::NEW_LINE);
             statement->caseBodies.push_back(parseBlockStatement());
         } else if (current_token->type == TokenType::기본) {
+            if (statement->defaultBody) {
+                throw errorAt(*current_token, "'기본'은 한 번만 적습니다.");
+            }
             skipToken(TokenType::기본);
             skipToken(TokenType::COLON);
             skipToken(TokenType::NEW_LINE);
