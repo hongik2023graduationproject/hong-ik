@@ -1031,13 +1031,15 @@ shared_ptr<ForRangeStatement> Parser::parseForRangeStatement() {
         setNextToken();
     }
     skipToken(TokenType::까지);
-    // '포함씩', '포함 + 1씩', '포함(...)' 등은 간격 식이다. '포함 -1씩'은 내림차순 표기를 유지한다.
+    // '포함(...)'은 함수 호출이다. '포함 -1씩'은 끝값을 포함하는 역순 반복이다.
     if (current_token != nullptr && current_token->type == TokenType::IDENTIFIER && current_token->text == "포함"
-        && next_token != nullptr && !(next_token->type == TokenType::IDENTIFIER && next_token->text == "씩")
-        && (next_token->type == TokenType::MINUS || !getPrecedence.count(next_token->type))) {
+        && next_token != nullptr && next_token->type != TokenType::LPAREN) {
+        if ((next_token->type == TokenType::IDENTIFIER && next_token->text == "씩")
+            || (next_token->type != TokenType::MINUS && getPrecedence.count(next_token->type))) {
+            throw errorAt(*current_token, "간격에 변수 '포함'을 쓰려면 식을 괄호로 묶습니다. (예: (포함)씩)");
+        }
         if (!statement->includesEnd) {
-            throw ParseError("[줄 " + to_string(statement->line) + "] '전까지'와 '포함'을 함께 쓸 수 없습니다.",
-                             statement->line, 0, 0);
+            throw errorAt(*current_token, "'전까지'와 '포함'을 함께 쓸 수 없습니다.");
         }
         setNextToken();
     }

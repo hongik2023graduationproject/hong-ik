@@ -254,9 +254,9 @@ TEST(RangeEndTest, UntilIncludesTheEnd) {
 
 TEST(ControlFlowTest, RangeStepCanUseNameIncludingMarker) {
     expectSameOutputOnBoth(R"(정수 포함 = 2
-반복 정수 i = 1부터 5까지 포함씩:
+반복 정수 i = 1부터 5까지 (포함)씩:
     출력(i)
-정수 j를 1부터 5 전까지 포함 + 1씩 반복:
+정수 j를 1부터 5 전까지 (포함 + 1)씩 반복:
     출력(j)
 반복 정수 k = 3부터 1까지 포함 -1씩:
     출력(k)

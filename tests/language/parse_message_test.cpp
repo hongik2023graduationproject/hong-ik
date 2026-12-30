@@ -202,3 +202,15 @@ TEST(ParseMessageTest, QuotedTextCannotMarkRange) {
         EXPECT_NE(firstLine(std::string("반복 정수 i = 1부터 ") + end + ":\n    출력(i)\n").find("에러"), std::string::npos);
     }
 }
+
+TEST(ParseMessageTest, RangeNameRequiresGrouping) {
+    for (const auto& step : {"포함씩", "포함 씩", "포함 + 1씩"}) {
+        EXPECT_NE(firstLine(std::string("정수 포함 = 2\n정수 i를 1부터 5까지 ") + step + " 반복:\n    출력(i)\n")
+                      .find("(포함)씩"), std::string::npos);
+    }
+}
+
+TEST(ParseMessageTest, QuotedAfterCannotLinkStatements) {
+    EXPECT_NE(firstLine("체력은 10이다\n체력을 2만큼 줄인 \"뒤\"\n체력을 출력한다\n").find("에러"), std::string::npos);
+    EXPECT_NE(firstLine("함수 시작하다():\n    출력(1)\n시작한 \"뒤\"\n2를 출력한다\n").find("에러"), std::string::npos);
+}

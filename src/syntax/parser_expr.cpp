@@ -241,8 +241,8 @@ shared_ptr<CallExpression> Parser::parseVerbAlone() {
     if (current_token->type != TokenType::IDENTIFIER || next_token == nullptr) {
         return nullptr;
     }
-    const bool after = next_token->text == "뒤" && next_next_token != nullptr
-                    && next_next_token->type == TokenType::NEW_LINE;
+    const bool after = next_token->type == TokenType::IDENTIFIER && next_token->text == "뒤"
+                    && next_next_token != nullptr && next_next_token->type == TokenType::NEW_LINE;
     if (!after && next_token->type != TokenType::NEW_LINE) {
         return nullptr;
     }

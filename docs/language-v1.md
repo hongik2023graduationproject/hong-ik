@@ -53,7 +53,7 @@ target = name, { "의", name } ;
 declaration = type, [ "?" ], name, "=", expr
             | name, ("은" | "는"), known, "이다"
             | type, [ "?" ], name, ("은" | "는"), expr, "이다" ;
-known = scalar | arrayLiteral | dictLiteral | className, "(", [ arguments ], ")" ;
+known = scalar | arrayLiteral | dictLiteral | className, "(", [ args ], ")" ;
 fieldInit = name, "의", name, ("은" | "는"), expr, "이다" ;
 assignment = place, ("=" | "+=" | "-=" | "*=" | "/=" | "%="), expr
            | target, { "[", expr, "]" }, ("을" | "를"), expr, ("로" | "으로"), 바꾸다 ;
@@ -66,7 +66,7 @@ place = name | primary, ".", name | primary, "[", expr, "]" | target ;
 - 변수 선언은 이미 선언된 변수의 값을 덮어쓰지 않는다. `나이는 29이다`를 같은 범위에서 다시 쓰면 오류다. `나이를 29로 바꾼다`는 기존 변수에만 대입한다. 정수 변수에 문자를 대입할 수 없다.
 - `플레이어의 체력은 100이다`는 기존 필드 대입이다. 필드를 새로 만들지 않는다. 필드가 없거나 타입이 다르면 오류다.
 - 배열과 사전의 원소도 바꾼다: `점수[0]을 5로 바꾼다`.
-- `바꾸다`, `늘리다`, `줄이다`는 `줄인다`로 맺고 `줄이고`, `줄인 뒤`로 다음 문장에 잇는다(7절).
+- `바꾸다`, `늘리다`, `줄이다`는 각각 `바꾼다`, `늘린다`, `줄인다`로 맺는다. 다음 문장과 이을 때는 `바꾸고`, `늘린 뒤`, `줄이고`처럼 쓴다(7절).
 - `늘린다`와 `줄인다`는 각각 +=, -=와 같다. `만큼` 앞에는 `힘 * 2` 같은 계산식을 쓴다. 조사로 부르는 문장은 괄호로 묶는다. 음수 방지, 범위 제한, 자동 반올림을 추가하지 않는다.
 
 ### 이름이 조사와 겹치는 경우
@@ -92,7 +92,6 @@ subject = operand, ("이" | "가") ;
 rangeWord = "이상" | "이하" | "초과" | "미만" ;
 condition = clause, { ("이고" | "이거나" | logicalOperator), clause } ;
 head = [ "만약" ], condition, ("라면" | "이라면" | "면" | "이면") ;
-case = "경우", (pattern | operand, rangeWord), block ;
 conditional = head, block, { "아니면", head, block }, [ "아니면", block ] ;
 while = [ "반복" ], condition, "동안", block ;
 rangeEnd = "까지", [ "포함" ] | "전", "까지" ;
@@ -142,7 +141,7 @@ repeat = operatorExpr, "번", "반복", block
 
 반복은 매번 본문을 실행하기 전에 조건을 검사한다. `1부터 3까지`는 끝 값을 포함하고 `0부터 3 전까지`는 포함하지 않는다. `까지 포함`은 `까지`와 같다. 두 어순 모두 `전까지 포함`은 오류다. 이전 코드에서 `전 까지 포함`으로 끝 값을 뺐다면 `전까지`로 고친다.
 
-`전`, `포함`, `씩`에 따옴표를 붙이면 문자열이므로 반복 표지로 쓸 수 없다. `포함씩`과 `포함 + 1씩`의 `포함`은 변수 이름이다. `까지 포함 -1씩`은 끝 값을 포함해 1씩 거꾸로 센다. 변수에서 1을 빼려면 `(포함 - 1)씩`으로 쓴다.
+`전`, `포함`, `씩`에 따옴표를 붙이면 문자열이므로 반복 표지로 쓸 수 없다. 보통은 `2씩`이나 `간격씩`으로 쓴다. 변수 이름이 `포함`이면 `(포함)씩` 또는 `(포함 + 1)씩`처럼 식 전체를 괄호로 묶는다. `까지 포함 -1씩`은 끝 값을 포함해 1씩 거꾸로 센다. 변수에서 1을 빼려면 `(포함 - 1)씩`으로 쓴다.
 
 `3번 반복`은 횟수를 시작할 때 한 번 계산한다. 0이나 음수면 돌지 않고, 정수가 아니면 오류다. `정수 i를 1부터 3까지 반복`은 `반복 정수 i = 1부터 3까지`와, `명단의 문자 이름마다`는 `각각 문자 이름 명단에서`와 같다. `계속 반복`은 `중단한다`를 만날 때까지 돈다.
 
@@ -158,7 +157,7 @@ repeat = operatorExpr, "번", "반복", block
 param = type, [ "?" ], name, [ role ], [ "=", expr ] ;
 slot = "(", type, [ "?" ], name, ")", role ;
 signature = name, "(", [ param, { ",", param } ], ")" | slot, { slot }, name ;
-function = "함수", signature, [ "->", type, [ "?" ] ], block ;
+function = "함수", signature, [ "->", type, [ "?" ] ], [ annotation ], block ;
 sentence = operatorExpr, role, { operatorExpr, role }, name ;
 ```
 
@@ -320,9 +319,9 @@ annotation = "활용", [ "(", override, { ",", override }, ")" ] ;
 override = ("종결" | "연결" | "관형"), "=", STRING ;
 ```
 
-각 항목은 한 번만 쓴다. 값은 공백 없는 한글 한 낱말이고 예약어는 허용하지 않는다. 지정한 항목만 바꾼다. 관형형 뒤에는 뒤 또는 결과를 별도 낱말로 쓴다. 연결형 뒤에는 같은 블록의 다음 호출이 필요하다. 마지막은 종결형으로 닫는다.
+각 항목은 한 번만 쓴다. 값은 공백 없는 한글 한 낱말이고 예약어는 허용하지 않는다. 지정한 항목만 바꾼다. 관형형 뒤에는 `뒤` 또는 `결과`를 따옴표 없이 별도 낱말로 쓴다. 연결형 뒤에는 같은 블록의 다음 호출이 필요하다. 마지막은 종결형으로 닫는다.
 
-완전한 함수 이름이 활용형보다 우선한다. 종결형과 연결형은 줄 끝 자리를 공유한다. 같은 자리에 여러 원형이 대응하면 호출을 거부하고 원래 이름을 쓰도록 안내한다. 같은 활용에서 종결형과 연결형이 같으면 선언 오류다. 관형형은 뒤·결과가 구분하므로 별도로 해석한다. 기존 인자·조사·타입 규칙을 그대로 적용한다. 메서드와 생성자, 인자 없는 괄호 호출에는 활용을 적용하지 않는다.
+완전한 함수 이름이 활용형보다 우선한다. 종결형과 연결형은 줄 끝 자리를 공유한다. 같은 자리에 여러 원형이 대응하면 호출을 거부하고 원래 이름을 쓰도록 안내한다. 같은 활용에서 종결형과 연결형이 같으면 선언 오류다. 관형형은 뒤·결과가 구분하므로 별도로 해석한다. 기존 인자·조사·타입 규칙을 그대로 적용한다. 메서드의 조사 호출과 활용은 5절을 따른다. 생성자와 괄호 호출에는 활용을 적용하지 않는다.
 
 #### 오류를 피하는 방법
 
@@ -334,7 +333,7 @@ override = ("종결" | "연결" | "관형"), "=", STRING ;
 
 ```ebnf
 program = { statement } ;
-statement = simple, NL | conditional | while | range | each | function | class | attempt | match ;
+statement = simple, NL | conditional | while | range | each | repeat | function | class | attempt | match ;
 simple = declaration | fieldInit | assignment | change | expr | "중단" | "계속"
        | "리턴", [ expr ] | "생산", expr | "가져오기", STRING
        | [ expr, ("을" | "를") ], "돌려준다" | expr, ("을" | "를"), "생산한다" | "중단한다" | "계속한다" ;
@@ -343,7 +342,7 @@ member = type, [ "?" ], name, [ "=", expr ], NL | function
        | "생성", "(", [ param, { ",", param } ], ")", block ;
 attempt = "시도", block, "실패", name, block ;
 match = "비교", expr, ":", NL, IN, branch, { branch }, [ "기본", block ], OUT ;
-branch = "경우", expr, [ "~", number ], block ;
+branch = "경우", (expr, [ "~", number ] | operand, rangeWord), [ "만약", condition ], block ;
 ```
 
 - 클래스와 가져오기는 최상위에서만 쓴다. 메서드에서 자기는 수신 객체이고 부모는 상위 클래스 구현을 가리킨다. 선언된 필드에만 대입한다.
