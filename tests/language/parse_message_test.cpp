@@ -214,3 +214,20 @@ TEST(ParseMessageTest, QuotedAfterCannotLinkStatements) {
     EXPECT_NE(firstLine("체력은 10이다\n체력을 2만큼 줄인 \"뒤\"\n체력을 출력한다\n").find("에러"), std::string::npos);
     EXPECT_NE(firstLine("함수 시작하다():\n    출력(1)\n시작한 \"뒤\"\n2를 출력한다\n").find("에러"), std::string::npos);
 }
+
+TEST(ParseMessageTest, ComparisonChainNeedsExplicitGrouping) {
+    for (const auto& expr : {"1 < 2 < 3", "1 == 2 == 거짓", "1 <= 2 != 참", "참 == 2 >= 1", "1 < (2) < 3"}) {
+        const auto message = firstLine(std::string("출력(") + expr + ")\n");
+        EXPECT_NE(message.find("그리고"), std::string::npos) << expr;
+        EXPECT_NE(message.find("괄호"), std::string::npos) << expr;
+    }
+}
+
+TEST(GrammarV2Test, ComparisonBoundaries) {
+    test_helper::expectSameOutputOnBoth(R"(출력((1 == 2) == 거짓)
+출력(참 == (2 >= 1))
+출력(1 < 2 그리고 2 < 3 또는 4 < 5)
+출력(1 < 2, 3 > 4)
+출력(-2 ** 2, -(2 ** 2))
+)", "참\n참\n참\n참 거짓\n4 -4\n");
+}
