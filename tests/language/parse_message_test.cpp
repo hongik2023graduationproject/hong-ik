@@ -189,3 +189,16 @@ TEST(ParseMessageTest, FunctionWithoutAResultHasNoArrow) {
     EXPECT_EQ(firstLine("클래스 점:\n    함수 f() -> 없음:\n        출력(1)\n"), "[2행] " + noArrow);
     EXPECT_EQ(firstLine("함수 f = 함수() -> 없음 출력(1)\n"), "[1행] " + noArrow);
 }
+
+TEST(ParseMessageTest, RangeMarkersMustAgree) {
+    for (const auto& header : {"반복 정수 i = 1부터 3 전까지 포함", "반복 정수 i = 0 부터 3 전 까지 포함",
+                               "1부터 3 전까지 포함 2씩 반복"}) {
+        EXPECT_NE(firstLine(std::string(header) + ":\n    출력(1)\n").find("'전까지'와 '포함'"), std::string::npos);
+    }
+}
+
+TEST(ParseMessageTest, QuotedTextCannotMarkRange) {
+    for (const auto& end : {"3 \"전\" 까지", "3까지 \"포함\"", "3까지 2 \"씩\""}) {
+        EXPECT_NE(firstLine(std::string("반복 정수 i = 1부터 ") + end + ":\n    출력(i)\n").find("에러"), std::string::npos);
+    }
+}

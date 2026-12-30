@@ -1026,14 +1026,19 @@ shared_ptr<ForRangeStatement> Parser::parseForRangeStatement() {
     setNextToken();
 
     // '전'은 이 자리에서만 뜻이 있어 키워드로 잡지 않는다.
-    if (current_token != nullptr && current_token->text == "전") {
+    if (current_token != nullptr && current_token->type == TokenType::IDENTIFIER && current_token->text == "전") {
         statement->includesEnd = false;
         setNextToken();
     }
     skipToken(TokenType::까지);
-    // '포함'은 내장 함수 이름이기도 해서 키워드로 잡지 않는다.
-    if (current_token != nullptr && current_token->text == "포함" && next_token != nullptr
-        && next_token->type != TokenType::LPAREN) {
+    // '포함씩', '포함 + 1씩', '포함(...)' 등은 간격 식이다. '포함 -1씩'은 내림차순 표기를 유지한다.
+    if (current_token != nullptr && current_token->type == TokenType::IDENTIFIER && current_token->text == "포함"
+        && next_token != nullptr && !(next_token->type == TokenType::IDENTIFIER && next_token->text == "씩")
+        && (next_token->type == TokenType::MINUS || !getPrecedence.count(next_token->type))) {
+        if (!statement->includesEnd) {
+            throw ParseError("[줄 " + to_string(statement->line) + "] '전까지'와 '포함'을 함께 쓸 수 없습니다.",
+                             statement->line, 0, 0);
+        }
         setNextToken();
     }
     if (current_token != nullptr && current_token->type != TokenType::COLON
@@ -1041,7 +1046,7 @@ shared_ptr<ForRangeStatement> Parser::parseForRangeStatement() {
         statement->stepExpr = parseExpression(Precedence::LOWEST);
         setNextToken();
         // '씩'은 이 자리에서만 뜻이 있어 키워드로 잡지 않는다.
-        if (current_token == nullptr || current_token->text != "씩") {
+        if (current_token == nullptr || current_token->type != TokenType::IDENTIFIER || current_token->text != "씩") {
             throw ParseError(
                 "[줄 " + to_string(statement->line) + "] 반복 간격 뒤에는 '씩'이 와야 합니다. (예: 0 부터 10 까지 2씩)",
                 statement->line, 0, 0);
