@@ -53,6 +53,7 @@ void Repl::Run() {
 
     vector<shared_ptr<Token>> tokens;
     int indent = 0;
+    bool afterPick = false;
     // 입력이 바뀌어도 전역 변수와 클로저가 이어지도록 VM 하나를 계속 쓴다.
     VM vm;
     Compiler compiler;
@@ -60,7 +61,7 @@ void Repl::Run() {
     bool reachedEof = false;
     while (!reachedEof) {
         try {
-            if (indent == 0) {
+            if (indent == 0 && !afterPick) {
                 cout << ">>> ";
             } else {
                 cout << "    ";
@@ -86,6 +87,20 @@ void Repl::Run() {
             vector<shared_ptr<Token>> new_tokens = lexer->Tokenize(utf8_strings);
             tokens.insert(tokens.end(), new_tokens.begin(), new_tokens.end());
 
+            // '것만 골라' 뒤의 들여쓰기는 실제로 들어왔을 때만 센다.
+            if (afterPick) {
+                if (new_tokens.empty() || new_tokens.front()->type != TokenType::START_BLOCK
+                    || (new_tokens.size() > 1 && new_tokens[1]->type == TokenType::START_BLOCK)) {
+                    throw RuntimeException("'골라' 뒤의 호출은 한 단계 들여씁니다.");
+                }
+                ++indent;
+            }
+            const auto endsWithWord = [&](size_t offset, const string& text) {
+                return new_tokens.size() >= offset
+                    && new_tokens[new_tokens.size() - offset]->type == TokenType::IDENTIFIER
+                    && new_tokens[new_tokens.size() - offset]->text == text;
+            };
+            afterPick = endsWithWord(3, "것만") && endsWithWord(2, "골라");
             if (tokens.size() >= 2 && (tokens[tokens.size() - 2]->type == TokenType::COLON)) {
                 indent += 1;
             }
@@ -95,7 +110,7 @@ void Repl::Run() {
                 }
             }
 
-            if (indent != 0) {
+            if (indent != 0 || afterPick) {
                 continue;
             }
 
@@ -129,6 +144,7 @@ void Repl::Run() {
             tokens.clear();
             lexer  = make_unique<Lexer>(); // 블록 안에서 끊긴 들여쓰기 상태를 버린다
             indent = 0;
+            afterPick = false;
         }
     }
 }

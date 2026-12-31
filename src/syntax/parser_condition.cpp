@@ -416,6 +416,10 @@ shared_ptr<Expression> Parser::parsePick(shared_ptr<Expression> source) {
             word.line, word.column, word.endColumn);
     }
     setNextToken();
+    if (next_token == nullptr || next_token->type != TokenType::IDENTIFIER || next_token->text != "결과") {
+        throw ParseError("[줄 " + to_string(word.line) + "] '고른' 뒤에는 '결과'를 적습니다.",
+            word.line, word.column, word.endColumn);
+    }
     setNextToken();
     return parseFollowingOperators(callBuiltin(word, "걸러내기", {std::move(source), std::move(picks)}), Precedence::LOWEST);
 }

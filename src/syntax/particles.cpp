@@ -303,8 +303,14 @@ namespace {
         PickReader(TokenList input, const KnownNames& names) : words(std::move(input)), names(names) {}
 
         TokenList read() {
-            for (size_t i = 0; i + 2 < words.size(); i++) {
-                if (isWord(i, "것만") && isWord(i + 1, "고른") && words[i + 2]->type == TokenType::IDENTIFIER
+            for (size_t i = 0; i + 1 < words.size(); i++) {
+                if (!isWord(i, "것만")) {
+                    continue;
+                }
+                if (isWord(i + 1, "골라") && !names.functions.contains("골라")) {
+                    expandConnector(i + 1);
+                    i = rewrite(i);
+                } else if (i + 2 < words.size() && isWord(i + 1, "고른") && words[i + 2]->type == TokenType::IDENTIFIER
                     && words[i + 2]->text.starts_with("결과")) {
                     i = rewrite(i);
                 }
@@ -327,6 +333,36 @@ namespace {
             throw ParseError("[줄 " + to_string(at.line) + "] " + message
                                  + " (예: 점수에서 0보다 큰 것만 고른 결과)",
                 at.line, at.column, at.endColumn);
+        }
+
+        // '골라'를 '고른 결과를'로 읽는다. 줄을 나눴다면 이어지는 한 줄만 같은 식에 넣는다.
+        void expandConnector(size_t pos) {
+            const auto token = words[pos];
+            const auto at = [&](size_t i) {
+                return i < words.size() ? words[i]->type : TokenType::END_OF_FILE;
+            };
+            const auto iter = [&](size_t i) { return words.begin() + static_cast<ptrdiff_t>(i); };
+            if (at(pos + 1) == TokenType::NEW_LINE) {
+                if (at(pos + 2) != TokenType::START_BLOCK) {
+                    fail(*token, "'골라' 뒤에 호출을 잇거나 다음 줄을 한 단계 들여씁니다.");
+                }
+                size_t end = pos + 3;
+                while (!isLayout(at(end)) && at(end) != TokenType::END_OF_FILE) {
+                    ++end;
+                }
+                if (end == pos + 3 || at(end) != TokenType::NEW_LINE || at(end + 1) != TokenType::END_BLOCK) {
+                    fail(*token, "'골라' 뒤에는 한 줄만 들여써서 호출합니다.");
+                }
+                words.erase(iter(end + 1));
+                words.erase(iter(pos + 1), iter(pos + 3));
+            }
+            if (at(pos + 1) != TokenType::IDENTIFIER) {
+                fail(*token, "'골라' 뒤에 호출할 함수를 적습니다.");
+            }
+            const auto marker = [&](TokenType type, const string& text) {
+                return make_shared<Token>(Token{type, text, token->line, token->column, token->endColumn});
+            };
+            words.insert(iter(pos + 1), {marker(TokenType::IDENTIFIER, "결과"), marker(TokenType::조사, "를")});
         }
 
         // only는 '것만'의 자리. 바꾼 뒤 '결과'의 자리를 돌려준다

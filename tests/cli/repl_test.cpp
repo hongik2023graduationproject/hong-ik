@@ -2048,3 +2048,18 @@ TEST_F(ReplTest, ShowsValuesWithoutWarningThatTheyAreDiscarded) {
     runRepl("배열 점수 = [3, 1]\n만약 참 라면:\n    점수를 정렬\n    길이\n\n점수를 정렬\n종료하기\n");
     EXPECT_EQ(testing::internal::GetCapturedStderr(), "");
 }
+
+TEST_F(ReplTest, PickContinuationKeepsTheNextStatementSeparate) {
+    for (bool vm : {true, false}) {
+        const auto result = runRepl("[2, 1, 0]에서 1 이상인 것만 골라\n    정렬한 결과를 출력한다\n\n출력(42)\n", vm);
+        EXPECT_NE(result.find("[1, 2]"), string::npos) << result;
+        EXPECT_NE(result.find("42"), string::npos) << result;
+        EXPECT_EQ(result.find("Error:"), string::npos) << result;
+    }
+}
+
+TEST_F(ReplTest, RecoversAfterOverIndentedPick) {
+    const auto result = runRepl("[2]에서 1 이상인 것만 골라\n        출력한다\n출력(42)\n", true);
+    EXPECT_NE(result.find("한 단계"), string::npos) << result;
+    EXPECT_NE(result.find("42"), string::npos) << result;
+}

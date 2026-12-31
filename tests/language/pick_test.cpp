@@ -94,3 +94,33 @@ TEST(PickTest, ErrorsExplainTheFix) {
     expectError("출력(기준에서 0보다 큰 것만 고른 결과)\n", "배열이어야 합니다");
     expectError("출력(명단에서 0보다 큰 것만 고른 결과)\n", "문자");
 }
+
+TEST(PickTest, PassesPickedArrayAsObject) {
+    expectOutput("점수에서 0보다 큰 것만 골라 출력한다\n", "[5, 12]\n");
+    expectOutput("점수에서 20 이상인 것만 골라 출력한다\n", "[]\n");
+    expectOutput("[85, 42, 90, 73, 100]에서 60 이상인 것만 골라\n    정렬한 결과를 출력한다\n출력(1)\n",
+                 "[73, 85, 90, 100]\n1\n");
+    expectOutput("함수 자료() -> 배열:\n    출력(1)\n    리턴 [2, 1]\n"
+                 "함수 표시하다(배열 값 을):\n    출력(값)\n"
+                 "만약 참 라면:\n    자료()에서 0보다 큰 것만 골라\n        표시한다\n출력(2)\n",
+                 "1\n[2, 1]\n2\n");
+    expectOutput("점수에서 0보다 큰 것만 골라 출력하고\n점수를 출력한다\n", "[5, 12]\n[-3, 0, 5, 12]\n");
+}
+
+TEST(PickTest, RejectsUnfinishedConnectorAndResultTypos) {
+    for (const auto* typo : {"결과물", "결과123", "결과값", "결과가짜"}) {
+        expectError(std::string("출력(점수에서 0보다 큰 것만 고른 ") + typo + ")\n", "결과");
+    }
+    expectError("점수에서 0보다 큰 것만 골라\n", "골라");
+    expectError("점수에서 0보다 큰 것만 골라\n출력한다\n", "들여");
+    expectError("점수에서 0보다 큰 것만 골라\n    출력한다\n    출력(2)\n", "한 줄");
+}
+
+TEST(PickTest, ConnectorPreservesRolesAndEvaluationOrder) {
+    expectOutput("함수 내림차순(정수 값) -> 정수:\n    리턴 -값\n"
+                 "점수에서 0보다 큰 것만 골라 내림차순으로 정렬한 결과의 정수 수마다:\n    수를 출력한다\n",
+                 "12\n5\n");
+    expectOutput("시도:\n    기준에서 0보다 큰 것만 골라 출력한다\n실패 오류:\n    출력(42)\n", "42\n");
+    expectOutput("정수 골라 = 2\n출력(골라, \"것만 골라\")\n", "2 것만 골라\n");
+    expectError("점수에서 0보다 큰 것만 골라 점수를 출력한다\n", "두 번");
+}
