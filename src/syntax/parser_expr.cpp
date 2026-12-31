@@ -309,6 +309,11 @@ shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
         if (next_token && next_token->type == TokenType::고르기) {
             value = parsePick(std::move(value));
             if (!next_token || next_token->type != TokenType::조사) {
+                if (!arguments.empty()) {
+                    const auto& pending = *arguments.front().particle;
+                    throw particleError(pending, "조사 '" + pending.text
+                        + "'로 시작한 호출을 끝내지 않았습니다. 고른 결과를 괄호로 묶고 바깥 함수를 적습니다.");
+                }
                 return value;
             }
             afterParticle = current_token;

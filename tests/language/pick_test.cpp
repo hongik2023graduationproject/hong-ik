@@ -124,3 +124,51 @@ TEST(PickTest, ConnectorPreservesRolesAndEvaluationOrder) {
     expectOutput("정수 골라 = 2\n출력(골라, \"것만 골라\")\n", "2 것만 골라\n");
     expectError("점수에서 0보다 큰 것만 골라 점수를 출력한다\n", "두 번");
 }
+
+TEST(PickTest, NeverDropsAnUnfinishedOuterArgument) {
+    expectError("출력(10과 점수에서 0보다 큰 것만 고른 결과의 합계)\n", "호출을 끝내");
+    expectError("출력(10과 점수에서 0보다 큰 것만 고른 결과)\n", "호출을 끝내");
+    expectOutput("함수 더하다(정수 가산 와, 정수 값 을) -> 정수:\n    리턴 가산 + 값\n"
+                 "출력(10과 점수에서 0보다 큰 것만 고른 결과의 합계를 더한 결과)\n"
+                 "출력(10과 (점수에서 0보다 큰 것만 고른 결과의 합계)를 더한 결과)\n", "27\n27\n");
+}
+
+TEST(PickTest, SumsFeedArithmeticWithoutDroppingFullPriceItems) {
+    expectSameOutputOnBoth(R"(상품가격은 [12000, 35000, 8000, 24000]이다
+정수 할인대상액 = 상품가격에서 10000 이상인 것만 골라 합산한 결과
+정수 결제금액 = 합계(상품가격) - 할인대상액 * 10 / 100
+출력(할인대상액, 결제금액)
+출력((상품가격에서 10000 이상인 것만 골라 합산한 결과) * 10 / 100)
+출력(상품가격에서 50000 이상인 것만 골라 합산한 결과)
+출력([1, 2.5]를 합산한 결과)
+)", "71000 71900\n7100\n0\n3.5\n");
+}
+
+TEST(PickTest, CustomSumVerbWins) {
+    expectOutput("함수 합산하다(배열 목록) -> 정수:\n    리턴 42\n"
+                 "점수에서 0보다 큰 것만 골라 합산한 결과를 출력한다\n", "42\n");
+}
+
+TEST(PickTest, ExistingSumMethodWins) {
+    expectSameOutputOnBoth(R"(클래스 장부:
+    정수 값 = 3
+    함수 합산() -> 정수:
+        리턴 자기.값
+장부 책 = 장부()
+책을 합산한 결과를 출력한다
+)", "3\n");
+}
+
+TEST(PickTest, CheckoutThreshold) {
+    expectSameOutputOnBoth(R"(
+함수 결제액(배열 상품가격) -> 정수:
+    정수 할인대상액 = 상품가격에서 10000 이상인 것만 골라 합산한 결과
+    정수 할인액 = 할인대상액 * 10 / 100
+    리턴 합계(상품가격) - 할인액
+
+상품가격은 [12000, 35000, 8000, 24000]이다
+결제금액은 결제액(상품가격)이다
+"결제 금액은 {결제금액}원입니다"를 출력한다
+출력(결제액([]), 결제액([9999]), 결제액([10000]), 결제액([10001]))
+)", "결제 금액은 71900원입니다\n0 9999 9000 9001\n");
+}
