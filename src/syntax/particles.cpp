@@ -303,8 +303,14 @@ namespace {
         PickReader(TokenList input, const KnownNames& names) : words(std::move(input)), names(names) {}
 
         TokenList read() {
-            for (size_t i = 0; i + 2 < words.size(); i++) {
-                if (isWord(i, "것만") && isWord(i + 1, "고른") && words[i + 2]->type == TokenType::IDENTIFIER
+            for (size_t i = 0; i + 1 < words.size(); i++) {
+                if (!isWord(i, "것만")) {
+                    continue;
+                }
+                if (isWord(i + 1, "골라") && !names.functions.contains("골라")) {
+                    expandConnector(i + 1);
+                    i = rewrite(i);
+                } else if (i + 2 < words.size() && isWord(i + 1, "고른") && words[i + 2]->type == TokenType::IDENTIFIER
                     && words[i + 2]->text.starts_with("결과")) {
                     i = rewrite(i);
                 }
@@ -327,6 +333,36 @@ namespace {
             throw ParseError("[줄 " + to_string(at.line) + "] " + message
                                  + " (예: 점수에서 0보다 큰 것만 고른 결과)",
                 at.line, at.column, at.endColumn);
+        }
+
+        // '골라'를 '고른 결과를'로 읽는다. 줄을 나눴다면 이어지는 한 줄만 같은 식에 넣는다.
+        void expandConnector(size_t pos) {
+            const auto token = words[pos];
+            const auto at = [&](size_t i) {
+                return i < words.size() ? words[i]->type : TokenType::END_OF_FILE;
+            };
+            const auto iter = [&](size_t i) { return words.begin() + static_cast<ptrdiff_t>(i); };
+            if (at(pos + 1) == TokenType::NEW_LINE) {
+                if (at(pos + 2) != TokenType::START_BLOCK) {
+                    fail(*token, "'골라' 뒤에 호출을 잇거나 다음 줄을 한 단계 들여씁니다.");
+                }
+                size_t end = pos + 3;
+                while (!isLayout(at(end)) && at(end) != TokenType::END_OF_FILE) {
+                    ++end;
+                }
+                if (end == pos + 3 || at(end) != TokenType::NEW_LINE || at(end + 1) != TokenType::END_BLOCK) {
+                    fail(*token, "'골라' 뒤에는 한 줄만 들여써서 호출합니다.");
+                }
+                words.erase(iter(end + 1));
+                words.erase(iter(pos + 1), iter(pos + 3));
+            }
+            if (at(pos + 1) != TokenType::IDENTIFIER) {
+                fail(*token, "'골라' 뒤에 호출할 함수를 적습니다.");
+            }
+            const auto marker = [&](TokenType type, const string& text) {
+                return make_shared<Token>(Token{type, text, token->line, token->column, token->endColumn});
+            };
+            words.insert(iter(pos + 1), {marker(TokenType::IDENTIFIER, "결과"), marker(TokenType::조사, "를")});
         }
 
         // only는 '것만'의 자리. 바꾼 뒤 '결과'의 자리를 돌려준다
@@ -943,14 +979,13 @@ namespace {
             if (name->type != TokenType::IDENTIFIER || !value) {
                 return nullopt;
             }
-            const string type = field || typed != start ? "" : typeOf(*value);
+            string type = field || typed != start ? "" : typeOf(*value);
             if (!field && typed == start && type.empty()) {
                 if (at(topic + 1) == TokenType::MINUS) {
                     return nullopt;
                 }
-                throw ParseError("[줄 " + to_string(word.line)
-                                     + "] 처음 값이 계산식이면 타입을 적습니다. (예: 정수 합은 점수의 합계이다)",
-                    word.line, word.column, word.endColumn);
+                // 이름과 호출을 해석한 뒤 타입을 결정한다. 소스에 쓸 수 없는 임시 이름이다.
+                type = "<추론>";
             }
             checkTopicParticle(word, *name, ending);
             result.insert(result.end(), source.begin() + static_cast<ptrdiff_t>(start),
@@ -1273,6 +1308,7 @@ KnownNames::KnownNames()
 namespace {
     // 동사로 활용하는 내장 함수의 기본형: 점수를 양수로 걸러낸 결과. '출력'·'추가'·'정렬'은 collect가 따로 다룬다.
     constexpr pair<const char*, const char*> kBuiltinVerbs[] = {
+        {"합계", "합산하다"},
         {"걸러내기", "걸러내다"}, {"매핑", "매핑하다"}, {"뒤집기", "뒤집다"}, {"합치기", "합치다"},
         {"분리", "분리하다"}, {"치환", "치환하다"}, {"찾기", "찾다"}, {"삭제", "삭제하다"}, {"설정", "설정하다"},
         {"자르기", "자르다"}, {"반올림", "반올림하다"}, {"올림", "올림하다"}, {"내림", "내림하다"},
@@ -1307,6 +1343,10 @@ void KnownNames::collect(const TokenList& tokens, const SourceReader& readImport
     }
     // 나머지 내장 함수는 같은 꼴로 활용하는 사용자 함수가 있으면 비켜선다
     for (const auto& [name, verb] : kBuiltinVerbs) {
+        // 기존 메서드의 '합산한다'를 새 내장 활용형으로 가로채지 않는다.
+        if (string_view(name) == "합계" && (methods.contains("합산") || methods.contains("합산하다"))) {
+            continue;
+        }
         const auto forms   = conjugation::regular(Token{TokenType::IDENTIFIER, verb, 0});
         const bool claimed = declared.contains(name) || declared.contains(verb)
                           || originals[0].contains(forms[0]) || originals[1].contains(forms[1])
