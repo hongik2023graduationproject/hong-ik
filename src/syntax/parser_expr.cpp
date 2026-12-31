@@ -209,6 +209,18 @@ namespace {
     ParseError particleError(const Token& at, const string& message) {
         return ParseError("[줄 " + to_string(at.line) + "] " + message, at.line, at.column, at.endColumn);
     }
+
+    bool isResultCandidate(const shared_ptr<Token>& token, bool inCondition) {
+        return token && token->type == TokenType::IDENTIFIER
+            && (token->text == "결과" || (inCondition && token->text == "결과가"));
+    }
+
+    void checkResultBoundary(const Token& token) {
+        if (token.text == "결과가") {
+            throw particleError(token, "호출 결과를 비교할 때는 안쪽 호출을 괄호로 묶고 '가'를 밖에 씁니다. "
+                                       "(예: (점수를 합산한 결과)가 100 이상이라면)");
+        }
+    }
     // 선언된 이름을 우선하며, 활용형은 호출 위치에서만 원래 함수로 해석한다.
     bool resolveVerb(IdentifierExpression& function, const KnownNames& names, VerbForm kind) {
         const auto& form = function.name;
@@ -337,9 +349,10 @@ shared_ptr<Expression> Parser::parseSentence(shared_ptr<Expression> first) {
                 return comparison;
             }
         }
-        if (next_token && next_token->type == TokenType::IDENTIFIER && next_token->text == "결과") {
+        if (isResultCandidate(next_token, readsCondition_)) {
             auto inner = dynamic_pointer_cast<IdentifierExpression>(value);
             if (inner && resolveVerb(*inner, *names_, VerbForm::Modifier)) {
+                checkResultBoundary(*next_token);
                 if (++nestedExpressionDepth_ > kMaxExpressionDepth) {
                     throw ExpressionTooDeepException(*current_token, kMaxExpressionDepth);
                 }
@@ -662,8 +675,9 @@ shared_ptr<Expression> Parser::parseIdentifierExpression() {
 
 // 이름, 또는 인자 없는 함수를 부른 '정한 결과'
 shared_ptr<Expression> Parser::parseNameOrResult() {
-    if (next_token != nullptr && next_token->type == TokenType::IDENTIFIER && next_token->text == "결과") {
+    if (isResultCandidate(next_token, readsCondition_)) {
         if (auto call = callWithoutArguments(*current_token, VerbForm::Modifier)) {
+            checkResultBoundary(*next_token);
             setNextToken();
             return call;
         }

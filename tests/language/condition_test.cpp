@@ -200,3 +200,30 @@ TEST(ConditionTest, LaterClausesShareTheCollection) {
     }
     expectError(kHead + "체력이 5 이상이고 20 이상이 아니라면:\n    출력(1)\n", "'이상이 아니다'는 '미만'으로 적습니다");
 }
+
+TEST(ConditionTest, NestedResultNeedsExplicitSubjectBoundary) {
+    expectError("함수 계산하다() -> 정수:\n    리턴 120\n만약 계산한 결과가 100 이상이라면:\n    출력(1)\n",
+                "안쪽 호출을 괄호로");
+    for (const auto* condition : {"점수를 합산한 결과가 100 이상이라면",
+                                  "회원이고 점수에서 60 이상인 것만 골라 합산한 결과가 100 이상이라면"}) {
+        expectError(kHead + "배열 점수 = [60, 70]\n만약 " + condition + ":\n    출력(1)\n",
+                    "(점수를 합산한 결과)가");
+    }
+}
+
+TEST(ConditionTest, MixedConditionsRespectGroupingAndShortCircuit) {
+    expectSameOutputOnBoth(R"(함수 확인() -> 논리:
+    출력(99)
+    리턴 참
+점수는 [40, 60, 70]이다
+회원은 참이다
+만약 회원이고 (점수에서 60 이상인 것만 골라 합산한 결과)가 100 이상이라면:
+    출력(1)
+만약 참 또는 확인() 그리고 거짓 라면:
+    출력(2)
+만약 (참 또는 확인()) 그리고 거짓 라면:
+    출력(3)
+만약 거짓 그리고 확인() 또는 (점수를 합산한 결과) == 170 라면:
+    출력(4)
+)", "1\n2\n4\n");
+}
