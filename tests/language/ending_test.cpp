@@ -103,6 +103,23 @@ TEST(EndingTest, TypedTopicsTakeAnyValue) {
     expectOutput("사람 영수는 사람(\"영\")이다\n영수의 별명을 출력한다\n", "영\n");
     expectOutput("정수? 답은 없음이다\n답을 출력한다\n", "없음\n");
     expectOutput("정수 높은 = 3\n출력(높은)\n", "3\n");
-    expectError("합은 점수의 합계이다\n", "처음 값이 계산식이면 타입을 적습니다. (예: 정수 합은 점수의 합계이다)");
+    expectError("합은 점수의 합계이다\n", "처음 값의 타입을 정할 수 없습니다.");
     expectError("정수 체력는 힘이다\n", "조사가 받침에 맞지 않습니다");
+}
+
+TEST(EndingTest, InferredTopicsKeepTheFullName) {
+    expectOutput("정수 길 = 3\n정수 길이 = 7\n가로는 길이다\n세로는 길이이다\n출력(가로, 세로)\n", "3 7\n");
+    expectOutput("정수 길이 = 7\n세로는 (길이)이다\n출력(세로)\n", "7\n");
+    expectError("정수 길이 = 7\n세로는 길이다\n", "'길'과 '이다'");
+    expectError("개수는 점수의 길이다\n", "대상의 길이");
+    expectOutput("통과는 점수에서 2 이상인 것만 고른 결과이다\n"
+                 "개수는 길이(통과)이다\n정수 수 = 통과의 길이\n출력(개수, 수)\n", "1 1\n");
+}
+
+TEST(EndingTest, InferredTopicsAreScopedAndEvaluateOnce) {
+    expectOutput("함수 두배(정수 수) -> 정수:\n    출력(1)\n    답은 수 * 2이다\n    리턴 답\n"
+                 "결과는 두배(4)이다\n출력(결과)\n", "1\n8\n");
+    expectOutput("다음은 체력 + 1이다\n성공은 다음이 10 이상이다\n출력(다음, 성공)\n", "11 참\n");
+    expectError("후보는 없음이다\n", "정수? 후보 = 없음");
+    expectError("정수? 후보 = 없음\n복사는 후보이다\n", "타입을 정할 수 없습니다");
 }

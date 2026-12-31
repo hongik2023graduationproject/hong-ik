@@ -46,6 +46,9 @@ private:
     // 문자열 보간 안의 식도 바깥에서 선언한 이름을 본다.
     std::shared_ptr<KnownNames> names_ = std::make_shared<KnownNames>();
 
+    // REPL 앞 입력에서 확정한 변수와 함수의 반환 타입.
+    std::map<std::string, std::pair<std::string, bool>> topicTypes_;
+
     // 바로 앞 비교의 주어. '체력이 5보다 크고 20보다 작다면'의 뒤쪽이 이어받는다.
     std::shared_ptr<Expression> comparedSubject_;
     // 앞 문장이 읽은 '명단에'와, 지금 문장이 이어받은 것: 명단에 이름이 있고 "철수"가 없다면

@@ -1,5 +1,6 @@
 #include "syntax/parser.h"
 #include "syntax/verb_chain.h"
+#include "syntax/topic_types.h"
 
 #include "syntax/interpolation.h"
 #include "syntax/keywords.h"
@@ -55,6 +56,7 @@ shared_ptr<Program> Parser::Parsing(const std::vector<std::shared_ptr<Token>>& t
     if (errors.empty()) {
         try {
             validateVerbChain(program->statements);
+            topicTypes_ = topic_types::Resolver().resolve(topicTypes_, program->statements);
         } catch (const ParseError& e) {
             addError(e.what(), e.line, e.column, e.endColumn);
         }

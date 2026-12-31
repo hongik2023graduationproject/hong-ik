@@ -979,14 +979,13 @@ namespace {
             if (name->type != TokenType::IDENTIFIER || !value) {
                 return nullopt;
             }
-            const string type = field || typed != start ? "" : typeOf(*value);
+            string type = field || typed != start ? "" : typeOf(*value);
             if (!field && typed == start && type.empty()) {
                 if (at(topic + 1) == TokenType::MINUS) {
                     return nullopt;
                 }
-                throw ParseError("[줄 " + to_string(word.line)
-                                     + "] 처음 값이 계산식이면 타입을 적습니다. (예: 정수 합은 점수의 합계이다)",
-                    word.line, word.column, word.endColumn);
+                // 이름과 호출을 해석한 뒤 타입을 결정한다. 소스에 쓸 수 없는 임시 이름이다.
+                type = "<추론>";
             }
             checkTopicParticle(word, *name, ending);
             result.insert(result.end(), source.begin() + static_cast<ptrdiff_t>(start),
